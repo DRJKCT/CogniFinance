@@ -19,6 +19,7 @@ from PyQt6.QtCore import Qt, QDate, QItemSelectionModel, QTimer
 from PyQt6.QtGui import QColor, QKeyEvent
 
 from ledger import GeneralLedger
+from reconciliation_errors import find_error_candidates, matches_error_pattern
 from ui_helpers import add_refresh_row, get_transaction_display_amount
 from report_engine import ReportEngine
 
@@ -409,38 +410,10 @@ class ReconcileTab(QWidget):
         responsible for the difference currently shown.
         """
         analysis = ErrorAnalysis(delta=delta)
-        if delta == 0:
-            return analysis
-
-        reconciled_txs = [
-            tx for tx in self.gl.transactions
-            if tx.reconciled and tx.date <= as_of_date
-            and any(line.account_name == account for line in tx.lines)
-        ]
-
-        if delta % 9 == 0:
-            for tx in reconciled_txs:
-                amt = abs(self._account_amount(tx, account))
-                if amt == 0:
-                    continue
-                sign, digits, exponent = amt.as_tuple()
-                digits = list(digits)
-                for i, j in itertools.combinations(range(len(digits)), 2):
-                    if digits[i] == digits[j]:
-                        continue
-                    swapped = digits[:]
-                    swapped[i], swapped[j] = swapped[j], swapped[i]
-                    new_amt = Decimal((sign, tuple(swapped), exponent))
-                    corrected_delta = new_amt - amt   # signed change to this tx's contribution
-                    if corrected_delta == -delta:
-                        analysis.transpositions.append((tx, new_amt))
-
-        if delta % 2 == 0:
-            target = abs(delta) / 2
-            for tx in reconciled_txs:
-                if abs(self._account_amount(tx, account)) == target:
-                    analysis.sign_reversals.append(tx)
-
+        transpositions, reversals = find_error_candidates(
+            self.gl, account, delta, as_of_date)
+        analysis.transpositions.extend(transpositions)
+        analysis.sign_reversals.extend(reversals)
         return analysis
 
     def _clear_flags(self):
@@ -510,7 +483,7 @@ class ReconcileTab(QWidget):
             if analysis.sign_reversals:
                 parts.append(f"{len(analysis.sign_reversals)} possible sign reversal(s)")
             msg += ", ".join(parts) + ". Flagged below."
-        elif delta % 9 == 0 or delta % 2 == 0:
+        elif matches_error_pattern(delta):
             msg = (
                 f"Out of balance by ${delta:.2f} — this matches a transposition or "
                 "sign-reversal pattern, but no single reconciled transaction matches "

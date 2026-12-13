@@ -308,7 +308,7 @@ class SimpleMoneyTab(QWidget):
         if dialog.exec() != dialog.DialogCode.Accepted:
             return False
         new_date, new_desc, new_lines = dialog.get_data()
-        ok, message = self.ledger.edit_transaction(tx.id, new_date, new_desc, new_lines)
+        ok, message, _new_tx_id = self.ledger.edit_transaction(tx.id, new_date, new_desc, new_lines)
         if not ok:
             QMessageBox.warning(self, "Transaction Not Updated",
                                 ledger_messages.for_simple_mode(message))

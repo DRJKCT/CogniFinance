@@ -90,7 +90,7 @@ def test_edit_transaction_creates_void_history(forensic_ledger):
     tx_id = gl.transactions[-1].id # The "Food" transaction
 
     # Edit the transaction
-    ok, msg = gl.edit_transaction(
+    ok, msg, _new_tx_id = gl.edit_transaction(
         tx_id, "2024-01-05", "Updated Food",
         [(None, "Groceries", 60, 0), (None, "Checking", 0, 60)]
     )

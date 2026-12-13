@@ -251,7 +251,7 @@ class MoneyEditDialog(QDialog):
         except ValueError as problem:
             return self._set_status(str(problem))
         when = self.date_edit.date().toString("yyyy-MM-dd")
-        ok, message = self.ledger.edit_transaction(self.tx.id, when, description, lines)
+        ok, message, _new_tx_id = self.ledger.edit_transaction(self.tx.id, when, description, lines)
         if not ok:
             return self._set_status(ledger_messages.for_simple_mode(message))
         self.changed = True

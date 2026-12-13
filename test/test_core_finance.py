@@ -151,7 +151,7 @@ def test_edit_preserves_old_state_in_history(temp_ledger):
 
     # 2. Edit the transaction to $15.00
     new_lines = [(None, "Checking Account", 0, 15.00), (None, "Groceries", 15.00, 0)]
-    ok2, msg2 = temp_ledger.edit_transaction(tx_id, "2026-01-01", "Updated Dinner", new_lines)
+    ok2, msg2, _new_tx_id = temp_ledger.edit_transaction(tx_id, "2026-01-01", "Updated Dinner", new_lines)
     assert ok2 is True, f"Update failed: {msg2}"
 
     # 3. Inspect the Audit Log

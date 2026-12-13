@@ -357,7 +357,8 @@ def export_income_statement_xlsx(
             if line.is_total:
                 label_cell.font = subtotal_font
 
-            amt_cell = ws.cell(row=row, column=2, value=num_cell(line.amount))
+            amt_cell = ws.cell(row=row, column=2,
+                               value=None if line.is_section_header else num_cell(line.amount))
             amt_cell.number_format = "#,##0.00;(#,##0.00)"
             amt_cell.alignment = right_align
             if line.is_total:
@@ -733,7 +734,8 @@ def export_balance_sheet_xlsx(
             if line.is_total or line.is_section_header:
                 label_cell.font = total_font if line.is_total else section_font
 
-            amt_cell = ws.cell(row=row, column=2, value=float(line.amount))
+            amt_cell = ws.cell(row=row, column=2,
+                               value=None if line.is_section_header else float(line.amount))
             amt_cell.number_format = "#,##0.00;(#,##0.00)"
             amt_cell.alignment = right_align
             if line.is_total:
@@ -741,7 +743,10 @@ def export_balance_sheet_xlsx(
                 amt_cell.border = thin_top
 
             if compare_label is not None:
-                cmp_cell = ws.cell(row=row, column=3, value=float(line.compare_amount) if line.compare_amount is not None else None)
+                cmp_cell = ws.cell(
+                    row=row, column=3,
+                    value=None if line.is_section_header or line.compare_amount is None
+                    else float(line.compare_amount))
                 cmp_cell.number_format = "#,##0.00;(#,##0.00)"
                 cmp_cell.alignment = right_align
                 if line.is_total:

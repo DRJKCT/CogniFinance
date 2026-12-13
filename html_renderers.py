@@ -471,10 +471,14 @@ def render_balance_sheet_statement_html(
 
     def line_row(line) -> str:
         cells = [cell(line.label, indent=line.indent, bold=line.is_total)]
-        cells.append(cell(f"{line.amount:,.2f}", align="right", bold=line.is_total))
+        amount_text = "" if line.is_section_header else f"{line.amount:,.2f}"
+        cells.append(cell(amount_text, align="right", bold=line.is_total))
         if compare_label is not None:
-            cmp = line.compare_amount if line.compare_amount is not None else ZERO
-            cells.append(cell(f"{cmp:,.2f}", align="right", bold=line.is_total))
+            if line.is_section_header:
+                cells.append(cell(""))
+            else:
+                cmp = line.compare_amount if line.compare_amount is not None else ZERO
+                cells.append(cell(f"{cmp:,.2f}", align="right", bold=line.is_total))
         return row(cells)
 
     for section in sections:

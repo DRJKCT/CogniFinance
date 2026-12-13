@@ -787,18 +787,20 @@ class ImportManager(QObject):
             bank_desc = p_tx.get("description", "")
             tx = next((t for t in self.gl.transactions if t.id == pending_id), None)
             if tx:
-                old_imp_id = tx.imported_id
                 # l.fx keeps a foreign-currency line's native amount and rate through the edit.
                 existing_lines = [(l.id, l.account_name, l.dr, l.cr, l.fx) for l in tx.lines]
-                ok, msg = self.gl.edit_transaction(pending_id, bank_date, bank_desc, existing_lines)
+                ok, msg, new_tx_id = self.gl.edit_transaction(
+                    pending_id, bank_date, bank_desc, existing_lines)
                 if ok:
-                    new_tx = next((t for t in self.gl.transactions if t.imported_id == old_imp_id), None)
-                    if new_tx:
-                        self.gl.mark_reconciled(new_tx.id, True)
+                    if new_tx_id is not None:
+                        self.gl.mark_reconciled(new_tx_id, True)
                     if match_type == "bank_to_bank":
                         duplicate_imp_id = p_tx.get("imported_id")
                         if duplicate_imp_id:
-                            duplicate_tx = next((t for t in self.gl.transactions if t.imported_id == duplicate_imp_id), None)
+                            duplicate_tx = next(
+                                (t for t in self.gl.transactions
+                                 if t.imported_id == duplicate_imp_id and not t.is_voided),
+                                None)
                             if duplicate_tx:
                                 self.gl.void_transaction(duplicate_tx.id)
                 else:

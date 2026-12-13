@@ -4334,21 +4334,23 @@ class GeneralLedger(PeriodLockMixin):
         self._load_from_db()
         return True, "Transaction voided and reversed."
 
-    def edit_transaction(self, tx_id: int, new_date: str, new_description: str, new_lines: List[tuple], reason: Optional[str] = None) -> Tuple[bool, str]:
+    def edit_transaction(self, tx_id: int, new_date: str, new_description: str, new_lines: List[tuple], reason: Optional[str] = None) -> Tuple[bool, str, Optional[int]]:
         """
         APPEND-ONLY EDIT: Voids the original transaction and creates a brand new
         one with the updated details. Preserves the immutable audit trail.
+
+        Returns (ok, msg, new_tx_id); new_tx_id is None on failure.
 
         new_lines items are (line_id, account, dr, cr) or, for a line on a
         foreign-currency account, (line_id, account, dr, cr, FxInfo).
         """
         guard_msg = self._investment_crypto_lock_message(tx_id)
         if guard_msg:
-            return False, guard_msg
+            return False, guard_msg, None
 
         # 1. Validate new lines (same logic as before)
         if len(new_lines) < 2:
-            return False, "A transaction must contain at least two lines."
+            return False, "A transaction must contain at least two lines.", None
 
         parsed: List[TransactionLine] = []
         try:
@@ -4359,24 +4361,29 @@ class GeneralLedger(PeriodLockMixin):
                 # We strip line_id for the new insert
                 parsed.append(TransactionLine(acc, dr_val, cr_val, fx=_rest[0] if _rest else None))
         except (InvalidOperation, ValueError, TypeError) as e:
-            return False, f"Invalid amount: {e}"
+            return False, f"Invalid amount: {e}", None
 
         for line in parsed:
-            if line.dr < ZERO or line.cr < ZERO: return False, "Negative amounts not allowed."
-            if line.dr > ZERO and line.cr > ZERO: return False, "Line cannot have both DR and CR."
-            if line.dr == ZERO and line.cr == ZERO: return False, "Line must have DR or CR."
-            if line.account_name not in self.accounts: return False, f"Account '{line.account_name}' does not exist."
+            if line.dr < ZERO or line.cr < ZERO:
+                return False, "Negative amounts not allowed.", None
+            if line.dr > ZERO and line.cr > ZERO:
+                return False, "Line cannot have both DR and CR.", None
+            if line.dr == ZERO and line.cr == ZERO:
+                return False, "Line must have DR or CR.", None
+            if line.account_name not in self.accounts:
+                return False, f"Account '{line.account_name}' does not exist.", None
             fx_msg = self._validate_fx_line(line)
-            if fx_msg: return False, fx_msg
+            if fx_msg:
+                return False, fx_msg, None
 
         total_dr = sum((l.dr for l in parsed), ZERO)
         total_cr = sum((l.cr for l in parsed), ZERO)
         if total_dr != total_cr:
-            return False, "Transaction out of balance."
+            return False, "Transaction out of balance.", None
 
         lock_msg = self.period_lock_violation(new_date, [l.account_name for l in parsed])
         if lock_msg:
-            return False, lock_msg
+            return False, lock_msg, None
 
         conn, cur = self._connect()
         try:
@@ -4384,16 +4391,16 @@ class GeneralLedger(PeriodLockMixin):
             cur.execute("SELECT date, description, reconciled, imported_id  FROM sql_transactions WHERE id = ? AND is_voided = 0", (tx_id,))
             row = cur.fetchone()
             if not row:
-                return False, "Transaction not found or already voided."
+                return False, "Transaction not found or already voided.", None
             old_date, old_desc, reconciled, old_imp_id = row
 
             cur.execute("SELECT DISTINCT account_name FROM sql_transaction_lines WHERE tx_id = ?", (tx_id,))
             lock_msg = self.period_lock_violation(old_date, [r[0] for r in cur.fetchall()])
             if lock_msg:
-                return False, lock_msg
+                return False, lock_msg, None
 
             if reconciled:
-                return False, "Cannot edit a reconciled transaction. Unreconcile it first."
+                return False, "Cannot edit a reconciled transaction. Unreconcile it first.", None
 
             cur.execute(self._LINE_SELECT_SQL, (tx_id,))
             old_lines = [self._line_from_row(r) for r in cur.fetchall()]
@@ -4437,12 +4444,12 @@ class GeneralLedger(PeriodLockMixin):
             conn.commit()
         except Exception as e:
             conn.rollback()
-            return False, str(e)
+            return False, str(e), None
         finally:
             conn.close()
 
         self._load_from_db()
-        return True, "Transaction edited (original voided, new created)."
+        return True, "Transaction edited (original voided, new created).", new_tx_id
 
     def verify_audit_chain_integrity(self) -> Tuple[bool, str]:
         """

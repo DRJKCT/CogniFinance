@@ -13,6 +13,35 @@ from PyQt6.QtCore import QDate
 from ui_helpers import AdvancedDisclosure
 from ledger import GeneralLedger, ZERO
 
+
+def _netted_by_account(ledger: GeneralLedger, start_date, end_date, account_type: str) -> Dict[str, Decimal]:
+    """Per-account net for one account type, with refunds and reversals applied."""
+    totals: Dict[str, Decimal] = {}
+    for tx in ledger.transactions:
+        try:
+            tx_date = datetime.strptime(tx.date[:10], "%Y-%m-%d")
+        except ValueError:
+            continue
+        if tx_date < start_date or tx_date > end_date:
+            continue
+        for line in tx.lines:
+            acc = ledger.accounts.get(line.account_name)
+            if not acc or acc.account_type != account_type:
+                continue
+            if account_type == "Expense":
+                amount = line.dr - line.cr
+            else:
+                amount = line.cr - line.dr
+            totals[line.account_name] = totals.get(line.account_name, ZERO) + amount
+    return totals
+
+
+def _positive_expense_totals(ledger: GeneralLedger, start_date, end_date) -> Dict[str, Decimal]:
+    """Expense categories with a positive net, the only ones a slice chart can draw."""
+    return {name: amount for name, amount in
+            _netted_by_account(ledger, start_date, end_date, "Expense").items()
+            if amount > ZERO}
+
 class ChartFactory:
     """Factory class for creating various financial charts directly onto an Axes."""
 
@@ -42,10 +71,10 @@ class ChartFactory:
             for line in tx.lines:
                 acc = ledger.accounts.get(line.account_name)
                 if not acc: continue
-                if acc.account_type == "Revenue" and line.cr > ZERO:
-                    months_data[group_key]["income"] += line.cr
-                elif acc.account_type == "Expense" and line.dr > ZERO:
-                    months_data[group_key]["expenses"] += line.dr
+                if acc.account_type == "Revenue":
+                    months_data[group_key]["income"] += line.cr - line.dr
+                elif acc.account_type == "Expense":
+                    months_data[group_key]["expenses"] += line.dr - line.cr
 
         sorted_keys = sorted(months_data.keys())
         if not sorted_keys:
@@ -90,18 +119,7 @@ class ChartFactory:
             end_date = datetime.now()
             start_date = end_date.replace(day=1)
 
-        spending = {}
-        for tx in ledger.transactions:
-            try:
-                tx_date = datetime.strptime(tx.date[:10], "%Y-%m-%d")
-            except ValueError:
-                continue
-            if tx_date < start_date or tx_date > end_date:
-                continue
-            for line in tx.lines:
-                acc = ledger.accounts.get(line.account_name)
-                if acc and acc.account_type == "Expense" and line.dr > ZERO:
-                    spending[line.account_name] = spending.get(line.account_name, ZERO) + line.dr
+        spending = _positive_expense_totals(ledger, start_date, end_date)
 
         if not spending:
             ax.text(0.5, 0.5, 'No expense data for this period.', ha='center', va='center', transform=ax.transAxes)
@@ -143,13 +161,24 @@ class ChartFactory:
         delta_days = (end_date - start_date).days
         group_by_day = delta_days <= 31
         monthly_net_worth = {}
+        cum_assets, cum_liab = ZERO, ZERO
 
         for tx in ledger.transactions:
             try:
                 tx_date = datetime.strptime(tx.date[:10], "%Y-%m-%d")
             except ValueError:
                 continue
-            if tx_date < start_date or tx_date > end_date:
+            if tx_date < start_date:
+                for line in tx.lines:
+                    acc = ledger.accounts.get(line.account_name)
+                    if not acc:
+                        continue
+                    if acc.account_type == "Asset":
+                        cum_assets += line.dr - line.cr
+                    elif acc.account_type == "Liability":
+                        cum_liab += line.cr - line.dr
+                continue
+            if tx_date > end_date:
                 continue
             group_key = tx.date[:10] if group_by_day else tx.date[:7]
             if group_key not in monthly_net_worth:
@@ -168,7 +197,6 @@ class ChartFactory:
             return
 
         net_worth_vals = []
-        cum_assets, cum_liab = ZERO, ZERO
         for key in sorted_keys:
             cum_assets += monthly_net_worth[key]["assets"]
             cum_liab += monthly_net_worth[key]["liabilities"]
@@ -200,18 +228,7 @@ class ChartFactory:
             end_date = datetime.now()
             start_date = end_date.replace(day=1)
 
-        spending = {}
-        for tx in ledger.transactions:
-            try:
-                tx_date = datetime.strptime(tx.date[:10], "%Y-%m-%d")
-            except ValueError:
-                continue
-            if tx_date < start_date or tx_date > end_date:
-                continue
-            for line in tx.lines:
-                acc = ledger.accounts.get(line.account_name)
-                if acc and acc.account_type == "Expense" and line.dr > ZERO:
-                    spending[line.account_name] = spending.get(line.account_name, ZERO) + line.dr
+        spending = _positive_expense_totals(ledger, start_date, end_date)
 
         if not spending:
             ax.text(0.5, 0.5, 'No expense data for this period.', ha='center', va='center', transform=ax.transAxes)
@@ -243,21 +260,14 @@ class ChartFactory:
         current_year = datetime.now().year
         years = [current_year - 1, current_year]
         year_month_data = {year: {m: ZERO for m in range(1, 13)} for year in years}
-
-        for tx in ledger.transactions:
-            try:
-                tx_date = datetime.strptime(tx.date[:10], "%Y-%m-%d")
-            except ValueError:
-                continue
-            year = tx_date.year
-            if year not in years: continue
-            month = tx_date.month
-            for line in tx.lines:
-                acc = ledger.accounts.get(line.account_name)
-                if not acc: continue
-                if category and line.account_name != category: continue
-                if acc.account_type == "Expense" and line.dr > ZERO:
-                    year_month_data[year][month] += line.dr
+        for year in years:
+            for month in range(1, 13):
+                report = ledger.monthly_income_expense_report(year, month)
+                if category:
+                    value = report["expense_by_account"].get(category, ZERO)
+                else:
+                    value = report["expense_total"]
+                year_month_data[year][month] = max(value, ZERO)
 
         months = list(range(1, 13))
         month_names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

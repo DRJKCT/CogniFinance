@@ -4,6 +4,7 @@ For CogniFinance ver 0.9.73
 Centralized PDF generation engine using ReportLab.
 """
 import os
+import html
 from datetime import datetime
 from decimal import Decimal
 from reportlab.lib.pagesizes import letter
@@ -13,6 +14,25 @@ from reportlab.lib.units import inch
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, HRFlowable
 from reportlab.lib.enums import TA_RIGHT, TA_CENTER, TA_LEFT
 from ledger import GeneralLedger
+from reconciliation_errors import account_amount
+
+
+def _money(value: Decimal) -> str:
+    """Accounting-style currency: negatives in parentheses."""
+    if value < 0:
+        return f"(${abs(value):,.2f})"
+    return f"${value:,.2f}"
+
+
+def reconciliation_pdf_totals(ledger: GeneralLedger, account_name: str,
+                              start_date: str, end_date: str):
+    """(signed uncleared amount, cleared ledger balance) for the PDF summary."""
+    txs = ledger.get_transactions_for_account(account_name, start_date, end_date)
+    uncleared = [tx for tx in txs if not tx.reconciled]
+    uncleared_amount = sum(
+        (account_amount(ledger, tx, account_name) for tx in uncleared), Decimal("0.00"))
+    cleared_balance = ledger.cleared_balance_as_of(account_name, end_date)
+    return uncleared_amount, cleared_balance
 
 class ReportEngine:
     """Generates formal PDF deliverables for CogniFinance."""
@@ -41,7 +61,7 @@ class ReportEngine:
 
         # --- 1. HEADER ---
         elements.append(Paragraph("Bank Reconciliation Report", styles['ReportTitle']))
-        elements.append(Paragraph(f"<b>Account:</b> {account_name}", styles['Normal']))
+        elements.append(Paragraph(f"<b>Account:</b> {html.escape(str(account_name))}", styles['Normal']))
         elements.append(Paragraph(f"<b>Statement Period:</b> {start_date} to {end_date}", styles['Normal']))
         elements.append(Paragraph(f"<b>Prepared On:</b> {datetime.now().strftime('%Y-%m-%d %H:%M')}", styles['Normal']))
         elements.append(Spacer(1, 0.2*inch))
@@ -54,28 +74,20 @@ class ReportEngine:
         cleared_txs = [tx for tx in txs if tx.reconciled]
         uncleared_txs = [tx for tx in txs if not tx.reconciled]
 
-        # Calculate totals (simplified logic for display)
-        # In a real app, you'd calculate the specific impact on the bank account balance
-        # For now, we'll just list them and sum their display amounts
-
-        from ui_helpers import get_transaction_display_amount
-
-        cleared_amount = sum(get_transaction_display_amount(ledger, tx) for tx in cleared_txs)
-        uncleared_amount = sum(get_transaction_display_amount(ledger, tx) for tx in uncleared_txs)
-
-        # The "Cleared Ledger Balance" is effectively the Statement Balance if reconciled
-        # But mathematically: Book Balance + Uncleared = Statement Balance (roughly)
-        # We will display the user's inputs and the counts.
+        uncleared_amount = sum(
+            (account_amount(ledger, tx, account_name) for tx in uncleared_txs),
+            Decimal("0.00"))
+        cleared_balance = ledger.cleared_balance_as_of(account_name, end_date)
 
         # --- 3. SUMMARY SECTION ---
         elements.append(Paragraph("Reconciliation Summary", styles['SectionHeader']))
 
         summary_data = [
-            ["Statement Ending Balance:", "", f"${statement_balance:,.2f}"],
+            ["Statement Ending Balance:", "", _money(statement_balance)],
             ["", "", ""],
-            ["Less: Uncleared Transactions:", f"({len(uncleared_txs)})", f"(${uncleared_amount:,.2f})"],
+            ["Uncleared Transactions (signed):", f"({len(uncleared_txs)})", _money(uncleared_amount)],
             ["", "", ""],
-            ["Cleared Ledger Balance:", "", f"${statement_balance - uncleared_amount:,.2f}"] # Simplified math
+            ["Cleared Ledger Balance:", "", _money(cleared_balance)]
         ]
 
         summary_table = Table(summary_data, colWidths=[3*inch, 1*inch, 1.5*inch])
@@ -114,11 +126,11 @@ class ReportEngine:
 
             uncleared_data = [["Date", "Description", "Amount"]]
             for tx in uncleared_txs:
-                amt = get_transaction_display_amount(ledger, tx)
+                amt = account_amount(ledger, tx, account_name)
                 uncleared_data.append([
                     tx.date,
-                    Paragraph(tx.description, styles['Normal']),
-                    Paragraph(f"${amt:,.2f}", styles['RightAlign'])
+                    Paragraph(html.escape(str(tx.description)), styles['Normal']),
+                    Paragraph(_money(amt), styles['RightAlign'])
                 ])
 
             uncleared_table = Table(uncleared_data, colWidths=[1*inch, 3.5*inch, 1*inch])
