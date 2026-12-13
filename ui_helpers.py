@@ -220,6 +220,30 @@ def get_transaction_display_amount(ledger, tx) -> Decimal:
     return Decimal("0.00")
 
 
+def get_signed_display_amount(ledger, tx) -> Decimal:
+    """Display amount with the sign a person expects.
+
+    Expenses are negative (a 20.00 spend is -20.00), revenue is positive, and a
+    transfer shows the amount moved. The unsigned reader above stays for the Pro
+    table, the phone payload and the duplicate matcher.
+    """
+    kinds = []
+    for line in tx.lines:
+        acc = ledger.accounts.get(line.account_name)
+        kinds.append(acc.account_type if acc else None)
+    expense = sum(
+        (line.dr - line.cr for line, kind in zip(tx.lines, kinds)
+         if kind == "Expense"), Decimal("0.00"))
+    revenue = sum(
+        (line.cr - line.dr for line, kind in zip(tx.lines, kinds)
+         if kind == "Revenue"), Decimal("0.00"))
+    if "Expense" in kinds:
+        return -expense
+    if "Revenue" in kinds:
+        return revenue
+    return sum((line.dr for line in tx.lines), Decimal("0.00"))
+
+
 # ---------------------------------------------------------------------------
 # Account combo helpers
 # ---------------------------------------------------------------------------

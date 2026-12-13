@@ -20,6 +20,8 @@ import time
 from datetime import datetime
 from typing import Callable, Optional, Tuple
 
+from crypto_envelope import passphrase_candidates
+
 from PyQt6.QtCore import QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox,
@@ -60,10 +62,9 @@ def _clear_lockout() -> None:
 
 
 def default_verify(passphrase: str) -> Tuple[bool, bool]:
-    """(ok, used_recovery) for one typed passphrase."""
+    """(ok, used_recovery) for one exact passphrase candidate."""
     from crypto_envelope import unlock_with_primary, unlock_with_recovery
 
-    passphrase = (passphrase or "").strip()
     if not passphrase:
         return False, False
     try:
@@ -223,14 +224,23 @@ class LockScreen(QWidget):
         """Check the typed passphrase; unlock, or record the failure."""
         if self._locked:
             return
-        passphrase = self.passphrase_edit.text().strip()
-        if not passphrase:
+        typed = self.passphrase_edit.text()
+        if typed == "":
             self.status_label.setText("Passphrase cannot be empty.")
             return
 
         self.status_label.setText("Checking passphrase...")
-        ok, used_recovery = self._verify(passphrase)
-        if ok:
+        matched = None
+        used_recovery = False
+        for candidate in passphrase_candidates(typed):
+            if not candidate:
+                continue
+            ok, used = self._verify(candidate)
+            if ok:
+                matched, used_recovery = candidate, bool(used)
+                break
+
+        if matched is not None:
             self.save_to_keyring = self.save_wallet_cb.isChecked()
             try:
                 _clear_lockout()
@@ -240,7 +250,7 @@ class LockScreen(QWidget):
             self.status_label.setText("")
             self._clock_timer.stop()
             self.hide()
-            self.unlocked.emit(passphrase, bool(used_recovery))
+            self.unlocked.emit(matched, used_recovery)
             return
 
         self.passphrase_edit.clear()

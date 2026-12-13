@@ -761,6 +761,16 @@ class ImportManager(QObject):
 
         summary_msg = f"Successfully imported {imported_count} transaction(s).\n"
         if total_skipped > 0: summary_msg += f"Skipped/Rejected by Ledger: {total_skipped}.\n"
+        needs_review = review.get("needs_review", [])
+        if needs_review:
+            summary_msg += f"\n{len(needs_review)} transaction(s) need review:\n"
+            for item in needs_review[:5]:
+                summary_msg += f"  {item['date']} {item['description']}: {item['reason']}\n"
+        for warning in review.get("balance_warnings", []):
+            summary_msg += (
+                f"\nBalance check for {warning['account']}: statement says "
+                f"{warning['statement_balance']}, ledger has {warning['ledger_balance']} "
+                f"as of {warning['end_date']}. Check for missing or duplicate rows.\n")
         summary_msg += "\nNote: Transactions are currently categorized as 'Uncategorized'. Please review them in the Transactions tab or set up Category Rules."
         QMessageBox.information(self.parent, "Import Complete", summary_msg)
 

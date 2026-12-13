@@ -11,7 +11,7 @@ from typing import Optional
 from PyQt6.QtGui import QGuiApplication
 from crypto_envelope import (
     load_envelope, create_new_envelope, unlock_with_primary,
-    unlock_with_recovery, ENVELOPE_PATH
+    unlock_with_recovery, passphrase_candidates, ENVELOPE_PATH
 )
 
 if "kde" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower():
@@ -314,30 +314,38 @@ class UnlockDialog(QDialog):
         if self.locked:
             return
 
-        passphrase = self.passphrase_edit.text().strip()
-        if not passphrase:
+        typed = self.passphrase_edit.text()
+        if typed == "":
             self.status_label.setText("Passphrase cannot be empty.")
             return
 
         self.status_label.setText("Checking passphrase...")
         success = False
+        matched = None
+        used_recovery = False
 
-        try:
-            unlock_with_primary(passphrase)
-            self.passphrase = passphrase
-            self.save_to_keyring = self.save_wallet_cb.isChecked()
-            self.used_recovery = False
-            success = True
-        except Exception:
+        for candidate in passphrase_candidates(typed):
+            if not candidate:
+                continue
             try:
-                unlock_with_recovery(passphrase)
-                self.passphrase = passphrase
-                self.used_recovery = True
+                unlock_with_primary(candidate)
+                matched, used_recovery = candidate, False
                 success = True
+                break
+            except Exception:
+                pass
+            try:
+                unlock_with_recovery(candidate)
+                matched, used_recovery = candidate, True
+                success = True
+                break
             except Exception:
                 pass
 
         if success:
+            self.passphrase = matched
+            self.save_to_keyring = self.save_wallet_cb.isChecked()
+            self.used_recovery = used_recovery
             self.passphrase_edit.clear()
             clear_lockout_state()
             super().accept()

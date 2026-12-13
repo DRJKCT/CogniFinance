@@ -34,8 +34,8 @@ PAGE_SIZE = 50
 
 def _default_amount_fn() -> Callable:
     try:
-        from ui_helpers import get_transaction_display_amount
-        return get_transaction_display_amount
+        from ui_helpers import get_signed_display_amount
+        return get_signed_display_amount
     except Exception:
         from simple_home_tab import _fallback_amount
         return _fallback_amount

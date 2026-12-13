@@ -92,11 +92,13 @@ class BackupManager:
         """
         try:
             ledger.checkpoint()
-            ledger.create_encrypted_backup(target_path)
-            self.reset_backup_status(len(ledger.transactions))
-            return True, target_path
+            ok, msg = ledger.create_encrypted_backup(target_path)
         except Exception as e:
             return False, str(e)
+        if not ok:
+            return False, msg
+        self.reset_backup_status(len(ledger.transactions))
+        return True, target_path
 
     def execute_restore(self, ledger: GeneralLedger, source_path: str) -> tuple[bool, str]:
         """

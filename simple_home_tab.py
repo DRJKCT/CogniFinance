@@ -30,7 +30,7 @@ from budget_summary import STATE_OVERSPENT
 from currency import format_money as _format_money
 from ledger import ZERO
 from quick_add import QuickAddBody
-from ui_helpers import get_transaction_display_amount
+from ui_helpers import get_signed_display_amount
 
 from simple_theme import LIGHT, DARK, fmt_money, stylesheet   # noqa: E402
 
@@ -43,8 +43,8 @@ def _fmt_native(amount: Decimal, currency: str, signed: bool = False) -> str:
 def _fallback_amount(ledger, tx) -> Decimal:
     """Net amount for a transaction, used by tests that want a Qt-free path.
 
-    The default is ui_helpers.get_transaction_display_amount; this stays as a
-    second, self-contained implementation for callers that inject it.
+    The production default is ui_helpers.get_signed_display_amount; this stays
+    as a second, self-contained implementation for callers that inject it.
     """
     kinds = [ledger.accounts[line.account_name].account_type for line in tx.lines]
     expense = sum((l.dr - l.cr for l, k in zip(tx.lines, kinds) if k == "Expense"), ZERO)
@@ -161,7 +161,7 @@ class SimpleHomeTab(QWidget):
                  now_fn: Optional[Callable] = None):
         super().__init__(parent)
         self.ledger = ledger
-        self._amount_fn = amount_fn or get_transaction_display_amount
+        self._amount_fn = amount_fn or get_signed_display_amount
         self._display_name_fn = display_name_fn or _default_display_name
         self._now_fn = now_fn or datetime.now
         self.is_dark_mode = False

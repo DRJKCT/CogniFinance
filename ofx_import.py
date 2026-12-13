@@ -10,6 +10,11 @@ from currency import normalize_currency
 
 logger = logging.getLogger(__name__)
 
+# OFX TRNTYPE values (ofxparse lowercases them). Sign stays primary; these
+# sets only disambiguate a positive amount on a liability account.
+PAYMENT_TYPES = frozenset({"payment", "repeatpmt", "xfer", "transfer"})
+REFUND_TYPES = frozenset({"credit", "refund", "dep", "directdep"})
+CHARGE_TYPES = frozenset({"debit", "pos", "check", "atm", "directdebit", "fee", "srvchg"})
 
 
 def inspect_ofx_account(file_path: str) -> Dict[str, Any]:
@@ -24,15 +29,17 @@ def inspect_ofx_account(file_path: str) -> Dict[str, Any]:
     if not account:
         raise ValueError("No account data found in the OFX file.")
 
-    is_cc = account.__class__.__name__ == 'CreditCardAccount'
-    raw_type = str(getattr(account, 'type', '') or '').strip().upper()
+    account_type_code = getattr(account, 'type', None)
+    is_cc = (account.__class__.__name__ == 'CreditCardAccount'
+             or account_type_code == 2)          # ofxparse AccountType.CreditCard
+    raw_type = str(account_type_code or '').strip().upper()
 
     liability_keywords = ("CREDIT", "CC", "CREDITLINE", "LOAN", "MORTGAGE", "LIABILITY")
 
     if is_cc or any(kw in raw_type for kw in liability_keywords):
         is_asset = False
     else:
-        asset_types = ("0", "1", "2", "CHECKING", "SAVINGS", "MONEYMRKT", "BANK", "ASSET")
+        asset_types = ("0", "1", "CHECKING", "SAVINGS", "MONEYMRKT", "BANK", "ASSET")
         is_asset = raw_type in asset_types
 
     statement = getattr(account, 'statement', None)
@@ -156,6 +163,14 @@ def import_ofx_transactions(
     foreign = target_acc is not None and target_acc.currency != ledger.base_currency
     rate_errors: Dict[str, str] = {}
 
+    ending_bal = getattr(statement, 'balance', None)
+    statement_end = getattr(statement, 'end_date', None)
+    statement_meta = {
+        "account": target_account_name,
+        "ending_balance": str(ending_bal) if ending_bal is not None else None,
+        "end_date": statement_end.strftime("%Y-%m-%d") if statement_end else None,
+    }
+
     for txn in statement.transactions:
         date_str = txn.date.strftime("%Y-%m-%d")
 
@@ -190,6 +205,7 @@ def import_ofx_transactions(
             fx_map[target_account_name] = target_fx
         rule_category = ledger.apply_category_rules(description)
         lines_data = []
+        review_reason = ""
 
         if is_asset:
             if raw_amount > 0:
@@ -206,10 +222,22 @@ def import_ofx_transactions(
                 lines_data.append((category, abs_amount, Decimal("0.00")))
                 lines_data.append((target_account_name, Decimal("0.00"), abs_amount))
             else:
-                category = rule_category or uncategorized_transfer
-                # Fixed double-credit bug from original code: DR category, CR target
-                lines_data.append((category, abs_amount, Decimal("0.00")))
-                lines_data.append((target_account_name, Decimal("0.00"), abs_amount))
+                txn_type = str(getattr(txn, "type", "") or "").strip().lower()
+                if txn_type in PAYMENT_TYPES:
+                    category = rule_category or uncategorized_transfer
+                elif txn_type in REFUND_TYPES:
+                    category = rule_category or uncategorized_expense
+                elif txn_type in CHARGE_TYPES:
+                    category = rule_category or uncategorized_expense
+                    review_reason = f"Positive {txn_type.upper()} amount treated as a refund"
+                else:
+                    category = rule_category or uncategorized_transfer
+                    review_reason = (
+                        f"Unknown transaction type '{txn_type.upper() or 'empty'}' "
+                        f"treated as a transfer")
+                # A payment or refund reduces the liability: debit the card.
+                lines_data.append((target_account_name, abs_amount, Decimal("0.00")))
+                lines_data.append((category, Decimal("0.00"), abs_amount))
 
         merchant_key, merchant_display = normalize_merchant(description)
         category_suggested = None
@@ -227,6 +255,8 @@ def import_ofx_transactions(
             "merchant_key": merchant_key,
             "merchant_display": merchant_display,
             "category_suggested": category_suggested,
+            "review_reason": review_reason,
+            "statement_meta": statement_meta,
         })
 
     if rate_errors:
@@ -235,29 +265,6 @@ def import_ofx_transactions(
             f"Can't import '{target_account_name}': {len(rate_errors)} date(s) have no exchange rate "
             f"(first: {first}). {rate_errors[first]} Nothing was imported."
         )
-
-    ending_bal = getattr(statement, 'balance', None)
-    starting_bal = getattr(statement, 'start_balance', None)
-
-    if ending_bal is not None and starting_bal is not None:
-        expected_delta = Decimal(str(ending_bal)) - Decimal(str(starting_bal))
-        actual_mapped_delta = Decimal("0.00")
-        for t in transactions_to_import:
-            for acc, debit, credit in t["lines"]:
-                if acc == target_account_name:
-                    # The statement is in the account's own currency, so compare native amounts.
-                    fx = (t.get("fx") or {}).get(acc)
-                    if fx is not None:
-                        debit = fx.native if debit > 0 else Decimal("0.00")
-                        credit = fx.native if credit > 0 else Decimal("0.00")
-                    actual_mapped_delta += (debit - credit) if is_asset else (credit - debit)
-
-        if actual_mapped_delta != expected_delta:
-            raise ValueError(
-                f"OFX Import Validation Failed for '{target_account_name}': "
-                f"Statement delta is {expected_delta}, but generated postings net to {actual_mapped_delta}. "
-                f"Check invert_signs flag or sign mapping rules."
-            )
 
     return transactions_to_import
 
@@ -327,6 +334,40 @@ def record_merchant_learning_for_last_transaction(ledger, description: str, merc
         logger.exception("Merchant learning: failed to stage draft (non-fatal)")
 
 
+def _balance_warning(ledger, meta) -> Optional[Dict[str, Any]]:
+    """Compare a statement's ending balance with the ledger in native currency.
+
+    Only runs when the statement ends at the account's latest activity, so a
+    historical import does not keep firing the same warning.
+    """
+    if not meta:
+        return None
+    account_name = meta.get("account")
+    ending = meta.get("ending_balance")
+    end_date = meta.get("end_date")
+    if not account_name or ending is None or not end_date:
+        return None
+    account = ledger.accounts.get(account_name)
+    if account is None:
+        return None
+    dates = [tx.date for tx in ledger.transactions
+             if any(line.account_name == account_name for line in tx.lines)]
+    if dates and max(dates) > end_date:
+        return None
+    expected = Decimal(str(ending))
+    if account.account_type == "Liability":
+        expected = -expected
+    actual = account.get_native_balance()
+    if abs(expected - actual) <= Decimal("0.01"):
+        return None
+    return {
+        "account": account_name,
+        "statement_balance": str(ending),
+        "ledger_balance": str(actual),
+        "end_date": end_date,
+    }
+
+
 class OFXImportThread(QThread):
     """Runs the heavy OFX parsing and DB insertion in a background thread."""
     progress_signal = pyqtSignal(int, str)
@@ -350,6 +391,8 @@ class OFXImportThread(QThread):
             total_skipped = 0
             all_suggested_matches = []
             all_new_accounts = []
+            all_review_reasons = []
+            all_balance_warnings = []
 
             for i, file_path in enumerate(self.files):
                 file_name = os.path.basename(file_path)
@@ -387,9 +430,20 @@ class OFXImportThread(QThread):
                                 merchant_display=tx.get("merchant_display"),
                                 category_suggested=tx.get("category_suggested"),
                             )
+                            if tx.get("review_reason"):
+                                all_review_reasons.append({
+                                    "date": tx["date"],
+                                    "description": tx["description"],
+                                    "reason": tx["review_reason"],
+                                })
                         else:
                             logger.warning(f"OFX Import: Ledger rejected '{tx['description']}': {msg}")
                             total_skipped += 1
+
+                    warning = _balance_warning(
+                        self.gl, txns[0].get("statement_meta") if txns else None)
+                    if warning:
+                        all_balance_warnings.append(warning)
                 except Exception as e:
                     logger.error(f"OFX Import failed for {file_name}: {e}")
                     # Emit error but continue to next file if possible, or abort.
@@ -401,7 +455,9 @@ class OFXImportThread(QThread):
             review = {
                 "suggested_matches": all_suggested_matches,
                 "skipped_count": total_skipped,
-                "new_accounts": all_new_accounts
+                "new_accounts": all_new_accounts,
+                "needs_review": all_review_reasons,
+                "balance_warnings": all_balance_warnings,
             }
             self.finished_signal.emit(total_imported, review)
         except Exception as e:

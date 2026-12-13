@@ -20,6 +20,17 @@ def generate_dek() -> bytes:
     """Generates a cryptographically secure 256-bit Data Encryption Key."""
     return os.urandom(32)
 
+
+def passphrase_candidates(typed: str) -> list[str]:
+    """The passphrase exactly as typed, then its stripped form if different.
+
+    Creation never strips, so the exact form is tried first. The stripped form
+    is a compatibility fallback for legacy passphrases and stray spaces.
+    """
+    raw = typed or ""
+    stripped = raw.strip()
+    return [raw] if stripped == raw else [raw, stripped]
+
 def load_envelope() -> dict:
     """Loads the envelope from disk. Returns None if it doesn't exist."""
     if not ENVELOPE_PATH.exists():

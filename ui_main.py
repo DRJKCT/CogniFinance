@@ -2381,7 +2381,9 @@ class BudgetApp(QMainWindow):
             backup_path = os.path.join(backup_dir, f"auto_backup_{trigger}_{timestamp}.db")
 
             self.gl.checkpoint()
-            self.gl.create_encrypted_backup(backup_path)
+            ok, msg = self.gl.create_encrypted_backup(backup_path)
+            if not ok:
+                raise RuntimeError(msg)
 
             cutoff_time = time.time() - (30 * 86400)
             for filename in os.listdir(backup_dir):
