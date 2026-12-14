@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import re
+import threading
 from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from typing import List, Dict, Any, Tuple, Optional
 from dataclasses import dataclass, field
@@ -561,6 +562,10 @@ class GeneralLedger(PeriodLockMixin):
         # connections as before.
         self._active_transaction_conn = None
         self._active_transaction_pending: List[Transaction] = []
+        self._active_transaction_owner: Optional[int] = None
+        # The id of the most recently posted transaction, set in both normal
+        # and batch postings, so callers never infer identity from list order.
+        self.last_posted_id: Optional[int] = None
         self._main_conn = None
         self._event_clock = None      # tests may inject a fixed UTC clock
 
@@ -1027,12 +1032,15 @@ class GeneralLedger(PeriodLockMixin):
 
         self._active_transaction_conn = conn
         self._active_transaction_pending = []
+        self._active_transaction_owner = threading.get_ident()
 
     def commit_transaction(self) -> None:
         """Commit the active batch and then publish its in-memory state."""
         conn = self._active_transaction_conn
         if conn is None:
             raise RuntimeError("No ledger transaction is active.")
+        if self._active_transaction_owner != threading.get_ident():
+            raise RuntimeError("Only the owning thread may commit this ledger transaction.")
 
         pending = self._active_transaction_pending
         try:
@@ -1046,11 +1054,13 @@ class GeneralLedger(PeriodLockMixin):
             finally:
                 self._active_transaction_conn = None
                 self._active_transaction_pending = []
+                self._active_transaction_owner = None
                 conn.close()
             raise
 
         self._active_transaction_conn = None
         self._active_transaction_pending = []
+        self._active_transaction_owner = None
         conn.close()
 
     def rollback_transaction(self) -> None:
@@ -1058,13 +1068,34 @@ class GeneralLedger(PeriodLockMixin):
         conn = self._active_transaction_conn
         if conn is None:
             return
+        if self._active_transaction_owner != threading.get_ident():
+            raise RuntimeError("Only the owning thread may roll back this ledger transaction.")
 
         try:
             conn.rollback()
         finally:
             self._active_transaction_conn = None
             self._active_transaction_pending = []
+            self._active_transaction_owner = None
             conn.close()
+
+    @property
+    def active_connection(self):
+        """The connection of the active batch, or None when no batch is open."""
+        return self._active_transaction_conn
+
+    def require_batch_connection(self):
+        """The active batch connection, refusing when absent or owned elsewhere.
+
+        Sub-ledgers (investment/crypto) use this to write their lot rows on the
+        same connection as the ledger post, so one commit covers both.
+        """
+        conn = self._active_transaction_conn
+        if conn is None:
+            raise RuntimeError("No ledger batch is active.")
+        if self._active_transaction_owner != threading.get_ident():
+            raise RuntimeError("The ledger batch is owned by another thread.")
+        return conn
 
     def _apply_transaction_to_accounts(self, tx: Transaction):
         for line in tx.lines:
@@ -1752,6 +1783,7 @@ class GeneralLedger(PeriodLockMixin):
             )
             tx_id = cur.lastrowid
             tx.id = tx_id
+            self.last_posted_id = tx_id
             for line in tx.lines:
                 cur.execute(self._LINE_INSERT_SQL, self._line_params(tx_id, line))
                 line.id = cur.lastrowid
@@ -1767,6 +1799,7 @@ class GeneralLedger(PeriodLockMixin):
             )
             tx_id = cur.lastrowid
             tx.id = tx_id
+            self.last_posted_id = tx_id
             for line in tx.lines:
                 cur.execute(self._LINE_INSERT_SQL, self._line_params(tx_id, line))
                 line.id = cur.lastrowid

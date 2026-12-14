@@ -39,10 +39,11 @@ logger = logging.getLogger(__name__)
 
 # Same template directories the Pro tab uses (tax_tab.py:33-36).
 import os
-_HOME = os.path.expanduser("~")
-SHIPPED_DIR = os.path.join(_HOME, "CogniSuite", "TaxTemplates", "shipped")
-USER_DIR = os.path.join(_HOME, "CogniSuite", "TaxTemplates", "user")
-COMMUNITY_DIR = os.path.join(_HOME, "CogniSuite", "TaxTemplates", "community")
+import config
+TAX_TEMPLATES_DIR = str(config.TAX_TEMPLATES_DIR)
+SHIPPED_DIR = os.path.join(TAX_TEMPLATES_DIR, "shipped")
+USER_DIR = os.path.join(TAX_TEMPLATES_DIR, "user")
+COMMUNITY_DIR = os.path.join(TAX_TEMPLATES_DIR, "community")
 
 DOT = "·"          # middle dot separator
 EMPTY = "—"        # em dash for "no value"
@@ -619,7 +620,8 @@ class SimpleTaxTab(QWidget):
         return w
 
     def _money(self, amount) -> str:
-        return fmt_money(amount)
+        code = self.current_set.currency if self.current_set else None
+        return fmt_money(amount, code=code)
 
     def _recompute(self):
         if not self.current_set:
@@ -684,10 +686,10 @@ class SimpleTaxTab(QWidget):
 
         total_tax = result["total_tax"]
         if total_tax < 0:
-            self.total_label.setText(fmt_money(abs(total_tax)))
+            self.total_label.setText(self._money(abs(total_tax)))
             self.total_caption.setText("Estimated net refund")
         else:
-            self.total_label.setText(fmt_money(total_tax))
+            self.total_label.setText(self._money(total_tax))
             self.total_caption.setText("Total estimated tax")
 
         # Details: the rows the Pro tree shows that Simple hides.
@@ -789,7 +791,8 @@ class SimpleTaxTab(QWidget):
         if not path.endswith(".xlsx"):
             path += ".xlsx"
         try:
-            self.gl.export_tax_report_xlsx(start, end, path, category_map={},
+            self.gl.export_tax_report_xlsx(start, end, path,
+                                           category_map=self.profile_manager.load_section(self._section_name()),
                                            include_medical=True, medical_accounts=[])
             QMessageBox.information(self, "Export complete", f"Tax report exported to:\n{path}")
         except Exception as e:

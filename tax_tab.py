@@ -31,7 +31,8 @@ try:
 except ImportError:
     investment_tax_feed = None
 
-TAX_TEMPLATES_DIR = Path.home() / "CogniSuite" / "TaxTemplates"
+import config
+TAX_TEMPLATES_DIR = Path(config.TAX_TEMPLATES_DIR)
 SHIPPED_DIR = TAX_TEMPLATES_DIR / "shipped"
 USER_DIR = TAX_TEMPLATES_DIR / "user"
 COMMUNITY_DIR = TAX_TEMPLATES_DIR / "community"
@@ -465,6 +466,9 @@ class TaxTab(QWidget):
             import traceback
             traceback.print_exc()
             self.current_set = None
+            self.status_label.setText(
+                "❌ " + self.tr("Could not load the template. See the console for details."))
+            self.status_label.setStyleSheet("color: #dc2626; font-weight: bold; font-size: 11px;")
             self.bucket_tree.clear()
 
     def _run_reconciliation_check(self):
@@ -763,10 +767,8 @@ class TaxTab(QWidget):
         if not path.endswith(".xlsx"):
             path += ".xlsx"
 
-        # The category map UI is explicitly deferred per the brief.
-        # We pass an empty map for now; the ledger will export income
-        # and flat expenses without bucket categorization.
-        category_map = {}
+        # Use the category map the user already configured on this tab.
+        category_map = self.profile_manager.load_section(self._section_name())
         medical_accounts = []
 
         try:
