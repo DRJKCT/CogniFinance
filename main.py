@@ -64,6 +64,23 @@ except Exception:
 
 DB_DIR = str(BUDGET_DIR)
 
+
+def _load_saved_geometry():
+    """Saved (width, height) from the UI config, with the legacy path fallback."""
+    path = str(UI_CONFIG_PATH)
+    if not os.path.exists(path):
+        legacy = os.path.join(DB_DIR, "ui_config.json")
+        if os.path.exists(legacy):
+            path = legacy
+    try:
+        if os.path.exists(path):
+            with open(path, "r") as f:
+                cfg = json.load(f)
+            return cfg.get("window_width"), cfg.get("window_height")
+    except Exception:
+        pass
+    return None, None
+
 LOCKOUT_STATE_PATH = str(UNLOCK_LOCKOUT_PATH)
 
 # Keyring service/key names. Namespaced by DB_DIR so switching between
@@ -542,9 +559,11 @@ def main():
         # "Forgot passphrase?" has something to actually recover later.
         write_recovery_escrow(DB_PATH, primary_pwd, recovery_key)
 
-        # Initialize the empty DB with the raw DEK
-        win_temp = BudgetApp(DB_PATH, dek_hex)
-        win_temp.gl.close() # Just let it create the schema and close
+        # Initialize the empty DB with the raw DEK. The explicit bootstrap
+        # owns the ledger schema and the lazily-created engine tables, so no
+        # second BudgetApp (and its timers/handlers) is needed.
+        from bootstrap import initialize_database
+        initialize_database(DB_PATH, dek_hex)
 
     # =========================================================================
     # SCENARIO B: Modern Setup (Envelope Exists)
@@ -613,16 +632,7 @@ def main():
     win_h = min(win_h, 1400)
 
     # Try to load last saved geometry for continuity across restarts.
-    ui_config_path = os.path.join(DB_DIR, "ui_config.json")
-    last_w, last_h = None, None
-    try:
-        if os.path.exists(ui_config_path):
-            with open(ui_config_path, "r") as f:
-                cfg = json.load(f)
-            last_w = cfg.get("window_width")
-            last_h = cfg.get("window_height")
-    except Exception:
-        pass
+    last_w, last_h = _load_saved_geometry()
 
     if last_w and last_h:
         # Use saved size, but clamp to availableGeometry so the window

@@ -195,16 +195,8 @@ QLabel { color: #F3F4F6; background: transparent; }
 
 def _save_window_geometry(width: int, height: int) -> None:
     """Persist current window size to ui_config.json for the next launch."""
-    config_path = str(UI_CONFIG_PATH)
     try:
-        config = {}
-        if os.path.exists(config_path):
-            with open(config_path, "r") as f:
-                config = json.load(f)
-        config["window_width"] = width
-        config["window_height"] = height
-        with open(config_path, "w") as f:
-            json.dump(config, f)
+        ui_config.update_ui_config({"window_width": width, "window_height": height})
     except Exception:
         # Best-effort — should not block shutdown
         pass
