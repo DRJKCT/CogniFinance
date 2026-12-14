@@ -55,6 +55,8 @@ _Tx = namedtuple("_Tx", "id")
 class FakeGL:
     base_currency = "CAD"
     _LINE_SELECT_SQL = "SELECT account_name, dr, cr FROM sql_lines WHERE tx_id = ?"
+    last_posted_id = None
+    _batch_conn = None
 
     def __init__(self, directory):
         self.db_path = os.path.join(directory, "ledger.db")
@@ -116,7 +118,33 @@ class FakeGL:
             cur.execute("INSERT INTO sql_lines VALUES (?, ?, ?, ?)", (tx_id, acct, str(dr), str(cr)))
         conn.commit()
         conn.close()
+        self.last_posted_id = tx_id
         return True, "ok"
+
+    def batch(self):
+        gl = self
+
+        class _Batch:
+            def __enter__(self):
+                gl._batch_conn, _cur = gl._connect()
+                return gl
+
+            def __exit__(self, exc_type, exc, tb):
+                conn = gl._batch_conn
+                gl._batch_conn = None
+                try:
+                    if exc_type is None:
+                        conn.commit()
+                    else:
+                        conn.rollback()
+                finally:
+                    conn.close()
+                return False
+
+        return _Batch()
+
+    def require_batch_connection(self):
+        return self._batch_conn
 
     def get_last_transaction(self):
         conn, cur = self._connect()

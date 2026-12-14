@@ -1004,32 +1004,28 @@ class InvestmentEngine:
         ccy = f" {fx.currency}" if fx else ""
         desc = description or f"Buy {quantity} {self._label(holding)} @ {price_per_unit}{ccy}"
 
-        ok, msg = self._post(
-            date, desc,
-            [(holding.account_name, total_cost, ZERO), (cash_account, ZERO, total_cost, fx)],
-        )
-        if not ok:
-            return False, msg
-
-        tx = self.gl.get_last_transaction()
-        cost_basis_per_unit = total_cost / quantity
-
-        conn, cur = self.gl._connect()
         try:
-            lots_before = self._open_lots(cur, holding.id)
-            self._log_undo_snapshot(cur, holding.id, tx.id if tx else None, "buy", lots_before)
-            self._insert_acquired_lot(cur, holding, date, quantity, cost_basis_per_unit, tx.id if tx else None)
-            self._log_acquisition(cur, holding.id, tx.id if tx else None, date, quantity, "buy")
-            conn.commit()
-            return True, f"Bought {quantity} {symbol}."
+            with self.gl.batch():
+                ok, msg = self._post(
+                    date, desc,
+                    [(holding.account_name, total_cost, ZERO), (cash_account, ZERO, total_cost, fx)],
+                )
+                if not ok:
+                    raise ValueError(msg)
+                tx_id = self.gl.last_posted_id
+                cost_basis_per_unit = total_cost / quantity
+                conn = self.gl.require_batch_connection()
+                cur = conn.cursor()
+                lots_before = self._open_lots(cur, holding.id)
+                self._log_undo_snapshot(cur, holding.id, tx_id, "buy", lots_before)
+                self._insert_acquired_lot(cur, holding, date, quantity, cost_basis_per_unit, tx_id)
+                self._log_acquisition(cur, holding.id, tx_id, date, quantity, "buy")
+        except ValueError as e:
+            return False, str(e)
         except Exception as e:
-            conn.rollback()
-            # Ledger side already posted -- surface this loudly rather
-            # than leaving a silent quantity/dollar mismatch.
-            logger.error(f"InvestmentEngine: ledger posted buy for '{symbol}' but lot insert failed: {e}")
-            return False, f"Ledger entry posted but lot tracking failed: {e}"
-        finally:
-            conn.close()
+            logger.error(f"InvestmentEngine: buy for '{symbol}' failed atomically: {e}")
+            return False, f"Buy failed; nothing was posted: {e}"
+        return True, f"Bought {quantity} {symbol}."
 
     def sell(self, symbol: str, date: str, quantity: Decimal, price_per_unit: Decimal,
               cash_account: str, fees: Decimal = ZERO,
@@ -1124,53 +1120,51 @@ class InvestmentEngine:
             lines.append((REALIZED_LOSSES_ACCOUNT, -gain, ZERO))
 
         desc = description or f"Sell {quantity} {self._label(holding)} @ {price_per_unit}{' ' + fx.currency if fx else ''}"
-        ok, msg = self._post(date, desc, lines)
-        if not ok:
-            return False, msg
-
-        tx = self.gl.get_last_transaction()
-
-        conn, cur = self.gl._connect()
         try:
-            # Log the pre-disposal snapshot (open_lots, captured above
-            # before any consumption math ran) before mutating anything,
-            # so void_last_transaction() can restore exactly this.
-            self._log_undo_snapshot(cur, holding.id, tx.id if tx else None, "sell", open_lots)
-            # Replace this holding's lot rows wholesale with the
-            # post-disposal state. Simplest correct approach -- avoids
-            # juggling which original row id survives a partial
-            # consumption vs. a full one.
-            cur.execute("DELETE FROM sql_investment_lots WHERE holding_id = ?", (holding.id,))
-            for lot in match.remaining_lots:
+            with self.gl.batch():
+                ok, msg = self._post(date, desc, lines)
+                if not ok:
+                    raise ValueError(msg)
+                tx_id = self.gl.last_posted_id
+                conn = self.gl.require_batch_connection()
+                cur = conn.cursor()
+                # Log the pre-disposal snapshot (open_lots, captured above
+                # before any consumption math ran) before mutating anything,
+                # so void_last_transaction() can restore exactly this.
+                self._log_undo_snapshot(cur, holding.id, tx_id, "sell", open_lots)
+                # Replace this holding's lot rows wholesale with the
+                # post-disposal state. Simplest correct approach -- avoids
+                # juggling which original row id survives a partial
+                # consumption vs. a full one.
+                cur.execute("DELETE FROM sql_investment_lots WHERE holding_id = ?", (holding.id,))
+                for lot in match.remaining_lots:
+                    cur.execute(
+                        "INSERT INTO sql_investment_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit),
+                         acq_tx.get(lot.id)),
+                    )
                 cur.execute(
-                    "INSERT INTO sql_investment_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
-                    "VALUES (?, ?, ?, ?, ?)",
-                    (holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit),
-                     acq_tx.get(lot.id)),
+                    "INSERT INTO sql_investment_realized (holding_id, date, quantity, cost_basis, proceeds, realized_gain, disposing_tx_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (holding.id, date, str(quantity), str(cost_basis), str(gross_proceeds), str(gain), tx_id),
                 )
-            cur.execute(
-                "INSERT INTO sql_investment_realized (holding_id, date, quantity, cost_basis, proceeds, realized_gain, disposing_tx_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (holding.id, date, str(quantity), str(cost_basis), str(gross_proceeds), str(gain), tx.id if tx else None),
-            )
-            realized_id = cur.lastrowid
-            for lr in lot_rows:
-                cur.execute(
-                    "INSERT INTO sql_investment_realized_lots "
-                    "(realized_id, date_acquired, quantity, cost_basis, proceeds, realized_gain, acquiring_tx_id, pooled) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (realized_id, lr["date_acquired"], str(lr["quantity"]), str(lr["cost_basis"]),
-                     str(lr["proceeds"]), str(lr["realized_gain"]), lr["acquiring_tx_id"],
-                     1 if lr["pooled"] else 0),
-                )
-            conn.commit()
-            return True, f"Sold {quantity} {symbol} (realized {'gain' if gain >= ZERO else 'loss'} {abs(gain)})."
+                realized_id = cur.lastrowid
+                for lr in lot_rows:
+                    cur.execute(
+                        "INSERT INTO sql_investment_realized_lots "
+                        "(realized_id, date_acquired, quantity, cost_basis, proceeds, realized_gain, acquiring_tx_id, pooled) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        (realized_id, lr["date_acquired"], str(lr["quantity"]), str(lr["cost_basis"]),
+                         str(lr["proceeds"]), str(lr["realized_gain"]), lr["acquiring_tx_id"],
+                         1 if lr["pooled"] else 0),
+                    )
+        except ValueError as e:
+            return False, str(e)
         except Exception as e:
-            conn.rollback()
-            logger.error(f"InvestmentEngine: ledger posted sale for '{symbol}' but lot update failed: {e}")
-            return False, f"Ledger entry posted but lot tracking failed: {e}"
-        finally:
-            conn.close()
+            logger.error(f"InvestmentEngine: sell for '{symbol}' failed atomically: {e}")
+            return False, f"Sell failed; nothing was posted: {e}"
+        return True, f"Sold {quantity} {symbol} (realized {'gain' if gain >= ZERO else 'loss'} {abs(gain)})."
 
     @staticmethod
     def _allocate_to_lots(match, cost_total: Decimal, proceeds_total: Decimal,
@@ -1281,34 +1275,32 @@ class InvestmentEngine:
         lines = [(cash_account, net_base, ZERO, fx), (income_account, ZERO, gross_base)]
         if withheld_base > ZERO:
             lines.append((WITHHOLDING_TAX_ACCOUNT, withheld_base, ZERO))
-        ok, msg = self._post(date, desc, lines)
-        if not ok:
-            return False, msg
-
-        # No lot-table effect, so lots_before is just the current
-        # (unchanged) state -- logged anyway so void_last_transaction()
-        # can still reverse the ledger side in the correct LIFO order
-        # relative to any buys/sells on this same holding.
-        tx = self.gl.get_last_transaction()
-        conn, cur = self.gl._connect()
         try:
-            lots_before = self._open_lots(cur, holding.id)
-            self._log_undo_snapshot(cur, holding.id, tx.id if tx else None, "dividend", lots_before)
-            if tx:
-                cur.execute(
-                    "INSERT INTO sql_investment_distributions "
-                    "(holding_id, tx_id, date, dist_type, gross_amount, withholding_tax, net_amount, reinvested) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
-                    (holding.id, tx.id, date, dist_type, str(gross_base), str(withheld_base), str(net_base)),
-                )
-            conn.commit()
+            with self.gl.batch():
+                ok, msg = self._post(date, desc, lines)
+                if not ok:
+                    raise ValueError(msg)
+                tx_id = self.gl.last_posted_id
+                conn = self.gl.require_batch_connection()
+                cur = conn.cursor()
+                # No lot-table effect, so lots_before is just the current
+                # (unchanged) state -- logged anyway so void_last_transaction()
+                # can still reverse the ledger side in the correct LIFO order
+                # relative to any buys/sells on this same holding.
+                lots_before = self._open_lots(cur, holding.id)
+                self._log_undo_snapshot(cur, holding.id, tx_id, "dividend", lots_before)
+                if tx_id:
+                    cur.execute(
+                        "INSERT INTO sql_investment_distributions "
+                        "(holding_id, tx_id, date, dist_type, gross_amount, withholding_tax, net_amount, reinvested) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
+                        (holding.id, tx_id, date, dist_type, str(gross_base), str(withheld_base), str(net_base)),
+                    )
+        except ValueError as e:
+            return False, str(e)
         except Exception as e:
-            conn.rollback()
-            logger.error(f"InvestmentEngine: ledger posted {dist_type} for '{symbol}' but the follow-up records failed: {e}")
-            return True, (f"{label} recorded in the ledger, but its distribution record / undo entry "
-                          f"could not be saved ({e}); it won't appear in distribution reports or be undoable here.")
-        finally:
-            conn.close()
+            logger.error(f"InvestmentEngine: {dist_type} for '{symbol}' failed atomically: {e}")
+            return False, f"{label} failed; nothing was posted: {e}"
         return True, f"{label} of {amount} recorded for {symbol}."
 
     def record_dividend(self, symbol: str, date: str, amount: Decimal, cash_account: str,
@@ -1549,63 +1541,60 @@ class InvestmentEngine:
                     f"Undo that adjustment first (most recent action on that holding), then undo the sale."
                 )
 
-        if tx_id != NO_LEDGER_TX:
-            original = self._fetch_tx_for_undo(tx_id)
-            if original is None:
-                return False, f"Could not find the original transaction (id {tx_id}) to reverse."
-            if original["is_voided"]:
-                return False, "The original transaction has already been voided outside this undo feature; check it manually."
-            if original["reconciled"]:
-                return False, "Cannot undo a reconciled transaction. Unreconcile it first."
-
-            lock_msg = self.gl.period_lock_violation(original["date"], [l.account_name for l in original["lines"]])
-            if lock_msg:
-                return False, lock_msg
-
-            offsetting_lines = [(l.account_name, l.cr, l.dr, l.fx) for l in original["lines"]]
-            ok, msg = self._post(
-                original["date"], f"UNDO: {original['description']}", offsetting_lines,
-            )
-            if not ok:
-                return False, f"Could not reverse the ledger entry: {msg}"
-        # else: a split -- no dollars were posted, so there is no
-        # ledger entry to reverse; only the lot table needs restoring.
-
-        conn, cur = self.gl._connect()
         try:
-            if action in ("buy", "sell", "drip", "split", "roc", "sloss"):
-                lots_before = self._deserialize_lots(lots_before_json)
-                acq_ids = self._deserialize_acquiring_tx_ids(lots_before_json)
-                cur.execute("DELETE FROM sql_investment_lots WHERE holding_id = ?", (holding.id,))
-                for lot, acq in zip(lots_before, acq_ids):
-                    cur.execute(
-                        "INSERT INTO sql_investment_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
-                        "VALUES (?, ?, ?, ?, ?)",
-                        (holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit), acq),
+            with self.gl.batch():
+                if tx_id != NO_LEDGER_TX:
+                    original = self._fetch_tx_for_undo(tx_id)
+                    if original is None:
+                        raise ValueError(f"Could not find the original transaction (id {tx_id}) to reverse.")
+                    if original["is_voided"]:
+                        raise ValueError("The original transaction has already been voided outside this undo feature; check it manually.")
+                    if original["reconciled"]:
+                        raise ValueError("Cannot undo a reconciled transaction. Unreconcile it first.")
+
+                    lock_msg = self.gl.period_lock_violation(original["date"], [l.account_name for l in original["lines"]])
+                    if lock_msg:
+                        raise ValueError(lock_msg)
+
+                    offsetting_lines = [(l.account_name, l.cr, l.dr, l.fx) for l in original["lines"]]
+                    ok, msg = self._post(
+                        original["date"], f"UNDO: {original['description']}", offsetting_lines,
                     )
-            if action in ("sell", "roc"):
-                cur.execute(
-                    "DELETE FROM sql_investment_realized_lots WHERE realized_id IN "
-                    "(SELECT id FROM sql_investment_realized WHERE disposing_tx_id = ?)", (tx_id,))
-                cur.execute("DELETE FROM sql_investment_realized WHERE disposing_tx_id = ?", (tx_id,))
-            if action == "split":
-                cur.execute("UPDATE sql_investment_corporate_actions SET undone = 1 WHERE log_id = ?", (log_id,))
-            if tx_id != NO_LEDGER_TX:
-                cur.execute("DELETE FROM sql_investment_distributions WHERE tx_id = ?", (tx_id,))
-                cur.execute("DELETE FROM sql_investment_acquisitions WHERE tx_id = ?", (tx_id,))
-                cur.execute("DELETE FROM sql_investment_superficial_applied WHERE tx_id = ?", (tx_id,))
-            cur.execute("UPDATE sql_investment_tx_log SET undone = 1 WHERE id = ?", (log_id,))
-            conn.commit()
-            return True, f"Reversed the most recent {action} for '{symbol}'."
+                    if not ok:
+                        raise ValueError(f"Could not reverse the ledger entry: {msg}")
+                # else: a split -- no dollars were posted, so there is no
+                # ledger entry to reverse; only the lot table needs restoring.
+
+                conn = self.gl.require_batch_connection()
+                cur = conn.cursor()
+                if action in ("buy", "sell", "drip", "split", "roc", "sloss"):
+                    lots_before = self._deserialize_lots(lots_before_json)
+                    acq_ids = self._deserialize_acquiring_tx_ids(lots_before_json)
+                    cur.execute("DELETE FROM sql_investment_lots WHERE holding_id = ?", (holding.id,))
+                    for lot, acq in zip(lots_before, acq_ids):
+                        cur.execute(
+                            "INSERT INTO sql_investment_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
+                            "VALUES (?, ?, ?, ?, ?)",
+                            (holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit), acq),
+                        )
+                if action in ("sell", "roc"):
+                    cur.execute(
+                        "DELETE FROM sql_investment_realized_lots WHERE realized_id IN "
+                        "(SELECT id FROM sql_investment_realized WHERE disposing_tx_id = ?)", (tx_id,))
+                    cur.execute("DELETE FROM sql_investment_realized WHERE disposing_tx_id = ?", (tx_id,))
+                if action == "split":
+                    cur.execute("UPDATE sql_investment_corporate_actions SET undone = 1 WHERE log_id = ?", (log_id,))
+                if tx_id != NO_LEDGER_TX:
+                    cur.execute("DELETE FROM sql_investment_distributions WHERE tx_id = ?", (tx_id,))
+                    cur.execute("DELETE FROM sql_investment_acquisitions WHERE tx_id = ?", (tx_id,))
+                    cur.execute("DELETE FROM sql_investment_superficial_applied WHERE tx_id = ?", (tx_id,))
+                cur.execute("UPDATE sql_investment_tx_log SET undone = 1 WHERE id = ?", (log_id,))
+        except ValueError as e:
+            return False, str(e)
         except Exception as e:
-            conn.rollback()
-            logger.error(f"InvestmentEngine: ledger reversal succeeded for '{symbol}' but lot restore failed: {e}")
-            return False, (
-                f"The ledger entry was reversed, but restoring lot tracking failed ({e}). "
-                f"Check this holding's lots manually before trusting its cost basis."
-            )
-        finally:
-            conn.close()
+            logger.error(f"InvestmentEngine: undo for '{symbol}' failed atomically: {e}")
+            return False, f"Undo failed; nothing was posted: {e}"
+        return True, f"Reversed the most recent {action} for '{symbol}'."
 
     # ---------------------------------------------------------------
     # Corporate actions & reinvestment
@@ -1679,34 +1668,32 @@ class InvestmentEngine:
         lines = [(holding.account_name, net, ZERO), (income_account, ZERO, gross)]
         if withheld > ZERO:
             lines.append((WITHHOLDING_TAX_ACCOUNT, withheld, ZERO))
-        ok, msg = self._post(date, desc, lines)
-        if not ok:
-            return False, msg
-
-        tx = self.gl.get_last_transaction()
-        cost_basis_per_unit = net / quantity
-
-        conn, cur = self.gl._connect()
         try:
-            lots_before = self._open_lots(cur, holding.id)
-            self._log_undo_snapshot(cur, holding.id, tx.id if tx else None, "drip", lots_before)
-            self._insert_acquired_lot(cur, holding, date, quantity, cost_basis_per_unit, tx.id if tx else None)
-            self._log_acquisition(cur, holding.id, tx.id if tx else None, date, quantity, "drip")
-            if tx:
-                cur.execute(
-                    "INSERT INTO sql_investment_distributions "
-                    "(holding_id, tx_id, date, dist_type, gross_amount, withholding_tax, net_amount, reinvested) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
-                    (holding.id, tx.id, date, dist_type, str(gross), str(withheld), str(net)),
-                )
-            conn.commit()
-            return True, f"Reinvested {label.lower()} of {gross} into {quantity} {symbol}."
+            with self.gl.batch():
+                ok, msg = self._post(date, desc, lines)
+                if not ok:
+                    raise ValueError(msg)
+                tx_id = self.gl.last_posted_id
+                cost_basis_per_unit = net / quantity
+                conn = self.gl.require_batch_connection()
+                cur = conn.cursor()
+                lots_before = self._open_lots(cur, holding.id)
+                self._log_undo_snapshot(cur, holding.id, tx_id, "drip", lots_before)
+                self._insert_acquired_lot(cur, holding, date, quantity, cost_basis_per_unit, tx_id)
+                self._log_acquisition(cur, holding.id, tx_id, date, quantity, "drip")
+                if tx_id:
+                    cur.execute(
+                        "INSERT INTO sql_investment_distributions "
+                        "(holding_id, tx_id, date, dist_type, gross_amount, withholding_tax, net_amount, reinvested) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
+                        (holding.id, tx_id, date, dist_type, str(gross), str(withheld), str(net)),
+                    )
+        except ValueError as e:
+            return False, str(e)
         except Exception as e:
-            conn.rollback()
-            logger.error(f"InvestmentEngine: ledger posted DRIP for '{symbol}' but lot insert failed: {e}")
-            return False, f"Ledger entry posted but lot tracking failed: {e}"
-        finally:
-            conn.close()
+            logger.error(f"InvestmentEngine: DRIP for '{symbol}' failed atomically: {e}")
+            return False, f"Reinvestment failed; nothing was posted: {e}"
+        return True, f"Reinvested {label.lower()} of {gross} into {quantity} {symbol}."
 
     def record_stock_split(self, symbol: str, date: str, new_shares: Decimal,
                             old_shares: Decimal,
