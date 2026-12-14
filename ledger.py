@@ -11,6 +11,7 @@ import threading
 from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from typing import List, Dict, Any, Tuple, Optional
 from dataclasses import dataclass, field
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from sqlcipher3 import dbapi2 as sqlite3
 from calendar import monthrange
@@ -1078,6 +1079,28 @@ class GeneralLedger(PeriodLockMixin):
             self._active_transaction_pending = []
             self._active_transaction_owner = None
             conn.close()
+
+    @contextmanager
+    def batch(self):
+        """Run a group of ledger and sub-ledger writes as one transaction.
+
+        Use inside the owning thread:
+
+            with ledger.batch():
+                ledger.record_transaction(...)
+                conn = ledger.require_batch_connection()
+                ...lot writes on conn...
+
+        Every write commits together, or none does.
+        """
+        self.begin_transaction()
+        try:
+            yield self
+        except Exception:
+            self.rollback_transaction()
+            raise
+        else:
+            self.commit_transaction()
 
     @property
     def active_connection(self):

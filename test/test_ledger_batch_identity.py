@@ -68,3 +68,18 @@ def test_require_batch_connection_guards_owner(tmp_path):
         assert gl.require_batch_connection() is gl.active_connection
     finally:
         gl.rollback_transaction()
+
+
+def test_batch_context_commits_and_rolls_back(tmp_path):
+    gl = _fresh(tmp_path / "e.db")
+
+    with gl.batch():
+        _post(gl)
+        assert gl.transactions == []
+    assert len(gl.transactions) == 1
+
+    with pytest.raises(ValueError):
+        with gl.batch():
+            _post(gl)
+            raise ValueError("boom")
+    assert len(gl.transactions) == 1

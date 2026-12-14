@@ -400,33 +400,31 @@ class CryptoEngine:
         ccy = f" {fx.currency}" if fx else ""
         desc = description or f"Buy {quantity} {asset} ({wallet_name}) @ {price_per_unit}{ccy}"
 
-        ok, msg = self._post(
-            date, desc,
-            [(holding.account_name, total_cost, ZERO), (cash_account, ZERO, total_cost, fx)],
-        )
-        if not ok:
-            return False, msg
-
-        tx = self.gl.get_last_transaction()
-        cost_basis_per_unit = total_cost / quantity
-
-        conn, cur = self.gl._connect()
         try:
-            lots_before = self._open_lots(cur, holding.id)
-            self._log_undo_snapshot(cur, holding.id, tx.id if tx else None, "buy", lots_before)
-            cur.execute(
-                "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (holding.id, date, str(quantity), str(cost_basis_per_unit), tx.id if tx else None),
-            )
-            conn.commit()
-            return True, f"Bought {quantity} {asset} into '{wallet_name}'."
+            with self.gl.batch():
+                ok, msg = self._post(
+                    date, desc,
+                    [(holding.account_name, total_cost, ZERO), (cash_account, ZERO, total_cost, fx)],
+                )
+                if not ok:
+                    raise ValueError(msg)
+                tx_id = self.gl.last_posted_id
+                cost_basis_per_unit = total_cost / quantity
+                conn = self.gl.require_batch_connection()
+                cur = conn.cursor()
+                lots_before = self._open_lots(cur, holding.id)
+                self._log_undo_snapshot(cur, holding.id, tx_id, "buy", lots_before)
+                cur.execute(
+                    "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (holding.id, date, str(quantity), str(cost_basis_per_unit), tx_id),
+                )
+        except ValueError as e:
+            return False, str(e)
         except Exception as e:
-            conn.rollback()
-            logger.error(f"CryptoEngine: ledger posted buy for '{asset}' but lot insert failed: {e}")
-            return False, f"Ledger entry posted but lot tracking failed: {e}"
-        finally:
-            conn.close()
+            logger.error(f"CryptoEngine: buy for '{asset}' failed atomically: {e}")
+            return False, f"Buy failed; nothing was posted: {e}"
+        return True, f"Bought {quantity} {asset} into '{wallet_name}'."
 
     def sell(self, asset: str, wallet_name: str, date: str, quantity: Decimal, price_per_unit: Decimal,
               cash_account: str, fees: Decimal = ZERO,
