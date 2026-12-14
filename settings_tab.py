@@ -436,7 +436,7 @@ class SettingsTab(QWidget):
 _SETTINGS_PERSISTED_KEYS = [
     "date_format", "auto_lock", "lock_timeout",
     ui_config.AUTO_LOCK_PASSPHRASE_KEY,
-    "auto_categorize", "default_import_account"
+    "auto_categorize", "default_import_account", "show_reconcile"
 ]
 
 def load_settings_section(gl, ui_config_section, widgets, currency_combo, currency_help):

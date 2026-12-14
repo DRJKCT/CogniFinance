@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 class SyncTab(QWidget):
     """Self-contained Mobile Sync tab."""
     data_synced = pyqtSignal()
+    sync_state_changed = pyqtSignal()
 
     def __init__(self, ledger: GeneralLedger, parent=None):
         super().__init__(parent)
@@ -177,7 +178,8 @@ class SyncTab(QWidget):
             # We will emit data_synced which the parent can use to trigger a backup if needed,
             # or we can just pass a dummy callback. Let's pass a lambda that does nothing
             # and let the parent handle post-sync backups via the signal.
-            server = CogniSyncServer(self.gl, pairing_code, on_sync_completed=lambda: None)
+            server = CogniSyncServer(self.gl, pairing_code,
+                                     on_sync_completed=self._on_sync_completed)
             self.sync_server = server
             thread = threading.Thread(target=server.serve_forever, name="CogniSyncServer", daemon=True)
             thread.start()
@@ -208,6 +210,10 @@ class SyncTab(QWidget):
         self.sync_timeout_timer.setSingleShot(True)
         self.sync_timeout_timer.timeout.connect(self._force_stop_sync_timeout)
         self.sync_timeout_timer.start(5 * 60 * 1000)
+
+    def _on_sync_completed(self):
+        self.sync_state_changed.emit()
+        self.data_synced.emit()
 
     def _force_stop_sync_timeout(self):
         if self.sync_server is not None:
@@ -261,6 +267,7 @@ class SyncTab(QWidget):
         self.sync_held_label.setText(f"Held transactions: {held}")
         self.sync_create_account_button.setEnabled(bool(unknown))
         self.sync_reprocess_button.setEnabled(held > 0)
+        self.sync_state_changed.emit()
 
     def create_sync_accounts(self):
         if self.sync_server is None:
@@ -359,3 +366,4 @@ class SyncTab(QWidget):
 
         if not from_server:
             self._append_sync_log("Sync server stopped.")
+        self.sync_state_changed.emit()

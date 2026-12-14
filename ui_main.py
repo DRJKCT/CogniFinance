@@ -867,8 +867,12 @@ class BudgetApp(QMainWindow):
         self.tab_settings.base_currency_changed.connect(self._on_base_currency_changed)
         self.tab_settings.settings_changed.connect(self._on_settings_changed)
         self.tab_simple_settings.settings_changed.connect(self._on_settings_changed)
+        self.tab_simple_settings.show_reconcile_changed.connect(self._on_simple_show_reconcile)
         if hasattr(self.tab_settings, 'show_reconcile_check'):
             self.tab_settings.show_reconcile_check.toggled.connect(self._apply_sidebar_for_mode)
+            saved_show = ui_config.load_section("settings").get("show_reconcile")
+            if saved_show is not None:
+                self.tab_settings.show_reconcile_check.setChecked(bool(saved_show))
 
         # Push the mode into every participating tab.
         self._audit_simple_mode_registration()
@@ -920,6 +924,12 @@ class BudgetApp(QMainWindow):
         index_of = {name: i for i, name in enumerate(self._tab_names)}
         self.sidebar.set_current_index(index_of[home])
         self._refresh_current_tab(self.stacked_widget.currentIndex())
+
+    def _on_simple_show_reconcile(self, checked: bool) -> None:
+        check = getattr(self.tab_settings, "show_reconcile_check", None)
+        if check is not None and check.isChecked() != bool(checked):
+            check.setChecked(bool(checked))
+        self._apply_sidebar_for_mode()
 
     def _show_advanced_screens(self) -> bool:
         """Whether Simple Mode should list the advanced screens.

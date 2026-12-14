@@ -184,8 +184,8 @@ ACCOUNT_TYPE_PATTERNS = [
     ("Assets:", "Asset"),
     ("Liabilities:", "Liability"),
     ("Equity:", "Equity"),
-    ("Income:", "Income"),
-    ("Revenue:", "Income"),
+    ("Income:", "Revenue"),
+    ("Revenue:", "Revenue"),
     ("Expenses:", "Expense"),
     ("Expense:", "Expense"),
 ]
@@ -256,17 +256,10 @@ def _load_paired_phone_fingerprint(path: str = DEFAULT_PAIRED_PHONE_PATH) -> Opt
 
 def _save_paired_phone_fingerprint(fingerprint: str, path: str = DEFAULT_PAIRED_PHONE_PATH) -> None:
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"fingerprint": fingerprint}, f)
-    os.replace(tmp, path)
-    try:
-        atomic_secure_write(
-            path,
-            json.dumps({"fingerprint": fingerprint}).encode("utf-8"),
-        )
-    except OSError:
-        pass
+    atomic_secure_write(
+        path,
+        json.dumps({"fingerprint": fingerprint}).encode("utf-8"),
+    )
 
 
 # --- Dependency-injection context --------------------------------------------
@@ -302,13 +295,8 @@ class SyncContext:
     unknown_accounts: set = field(default_factory=set)      # names the user must define
     held_transactions: dict = field(default_factory=dict)   # tx_id -> tx dict, blocked on accounts
     on_unknown_accounts: Optional[Callable[[list], None]] = None  # UI notification hook
-
-    # v0.7: guards shared mutable state against races between the HTTP handler
-    # thread and the desktop UI thread (create_account / reprocess_held).
     _state_lock: threading.Lock = field(default_factory=threading.Lock)
     _shutdown_event: threading.Event = field(default_factory=threading.Event)
-
-    on_unknown_accounts: Optional[Callable[[list], None]] = None
     on_sync_completed: Optional[Callable[[], None]] = None
 
     def get_session_key(self) -> bytes:
@@ -526,7 +514,7 @@ def _handle_identity_announce(ctx: SyncContext, data: dict) -> tuple:
                 session_key, token, ctx.trust_store,
                 session_id=ctx.session_id,
                 replay_guard=ctx.replay_guard,
-                expected_fingerprint=None,
+                expected_fingerprint=expected_fingerprint,
             )
 
             if old_fingerprint and old_fingerprint != fingerprint:
@@ -875,18 +863,22 @@ def _handle_status(ctx: SyncContext, data: dict) -> tuple:
         unknown = sorted(ctx.unknown_accounts)
         held_ids = sorted(ctx.held_transactions.keys())
         reconnect_handshake = ctx.reconnect_handshake
+        handshake_confirmed = ctx.handshake_confirmed
+        peer_fingerprint = ctx.peer_fingerprint
+        last_sync_cursor = ctx.last_sync_cursor
+        desktop_identity = ctx.desktop_identity
 
     return (200, {
         "status": "ok",
         "session_id": ctx.session_id,
         "protocol": PROTOCOL,
         "version": VERSION,
-        "handshake_confirmed": ctx.handshake_confirmed,
-        "reconnect_available": bool(ctx.peer_fingerprint and ctx.desktop_identity and ctx.trust_store),
-        "desktop_fingerprint": (identity_fingerprint(ctx.desktop_identity.public_bytes)
-                                if ctx.desktop_identity is not None else None),
-        "peer_fingerprint": ctx.peer_fingerprint,
-        "last_sync_cursor": ctx.last_sync_cursor,
+        "handshake_confirmed": handshake_confirmed,
+        "reconnect_available": bool(peer_fingerprint and desktop_identity and ctx.trust_store),
+        "desktop_fingerprint": (identity_fingerprint(desktop_identity.public_bytes)
+                                if desktop_identity is not None else None),
+        "peer_fingerprint": peer_fingerprint,
+        "last_sync_cursor": last_sync_cursor,
         "unknown_accounts": unknown,
         "held_transaction_count": len(held_ids),
         "held_transaction_ids": held_ids,
@@ -928,6 +920,13 @@ class CogniSyncHandler(BaseHTTPRequestHandler):
         try:
             content_length = int(self.headers.get("Content-Length", 0))
         except (TypeError, ValueError):
+            self._send_response(400, {
+                "status": "error",
+                "message": "Invalid Content-Length",
+            })
+            return
+
+        if content_length < 0:
             self._send_response(400, {
                 "status": "error",
                 "message": "Invalid Content-Length",

@@ -482,7 +482,8 @@ class SuggestedMatchesDialog(QDialog):
 
             parent_item.setText(3, f"${abs(amount):.2f}")
 
-            category = p_tx.get("contra_account", "Unknown")
+            category = (p_tx.get("category_account")
+                        or p_tx.get("contra_account", "Unknown"))
             merchant_key, merchant_display = normalize_merchant(p_tx.get("description", ""))
             self.tree.setItemWidget(parent_item, 4, self._create_confidence_tag(merchant_key, merchant_display, category))
 
@@ -596,7 +597,7 @@ class ImportManager(QObject):
         files, _ = QFileDialog.getOpenFileNames(self.parent, "Import Bank Statement PDF", "", "PDF Files (*.pdf);;All Files (*)")
         if not files: return
 
-        for name, t in [("Credit Card", "Liability"), ("Uncategorized Expense", "Expense"), ("checking Account", "Asset")]:
+        for name, t in [("Credit Card", "Liability"), ("Uncategorized Expense", "Expense"), ("Checking Account", "Asset")]:
             resolved, candidates = self.gl.resolve_account_name(name)
             if resolved is not None:
                 # "checking Account" resolves to the seed "Checking Account".
@@ -697,6 +698,7 @@ class ImportManager(QObject):
         mismatches = review.get("balance_mismatches", [])
         unverified = review.get("unverified_count", 0)
         suggested_matches = review.get("suggested_matches", [])
+        rejected = review.get("rejected_by_ledger", [])
 
         if suggested_matches:
             dialog = SuggestedMatchesDialog(suggested_matches, self.gl, self.parent)
@@ -706,13 +708,14 @@ class ImportManager(QObject):
                 imported_count += rejected_count
 
         summary = f"Imported {imported_count} transactions successfully."
-        needs_review = bool(skipped or mismatches or unverified)
+        needs_review = bool(skipped or mismatches or unverified or rejected)
 
         if needs_review:
             parts = []
             if skipped: parts.append(f"{len(skipped)} line(s) could not be parsed as transactions")
             if mismatches: parts.append(f"{len(mismatches)} transaction(s) failed a balance sanity check")
             if unverified: parts.append(f"{unverified} transaction(s) could not be balance-checked")
+            if rejected: parts.append(f"{len(rejected)} transaction(s) were rejected by the ledger")
             summary += "\n\nHowever, " + "; ".join(parts) + ". Please review before trusting this import."
 
             box = QMessageBox(self.parent)

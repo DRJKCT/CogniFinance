@@ -1,4 +1,5 @@
 import os
+import hashlib
 import logging
 from datetime import datetime
 from decimal import Decimal
@@ -7,6 +8,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 
 from parser_integration import parse_statement_to_transactions
 from reconciliation_matcher import extract_suggested_matches
+from ofx_import import record_merchant_learning_for_last_transaction
 
 logger = logging.getLogger(__name__)
 
@@ -135,6 +137,7 @@ class PDFImportThread(QThread):
                 "unverified_count": 0,
                 "suggested_matches": [],  # NEW: Track duplicates
                 "rejected_by_ledger": [],  # transactions the ledger refused (e.g. no exchange rate)
+                "skipped_duplicates": 0,
             }
 
             if total_files == 0:
@@ -143,10 +146,13 @@ class PDFImportThread(QThread):
                 return
 
             imported = 0
-            occurrence_counts: dict[tuple[str, str, str], int] = {}
+            skipped_duplicates = 0
+            occurrence_counts: dict[tuple[str, str, str, str], int] = {}
 
             for i, pdf_path in enumerate(self.files):
                 file_name = os.path.basename(pdf_path)
+                with open(pdf_path, "rb") as handle:
+                    file_key = hashlib.sha256(handle.read()).hexdigest()[:16]
                 base_pct = int((i / total_files) * 100)
 
                 self.progress_signal.emit(base_pct, f"Parsing {file_name}...")
@@ -198,10 +204,14 @@ class PDFImportThread(QThread):
                     if tx.get("balance_check") == "unverified":
                         review["unverified_count"] += 1
 
-                    base_key = (date_str, desc[:40], f"{amount:.2f}")
+                    base_key = (file_key, date_str, desc[:40], f"{amount:.2f}")
                     occurrence = occurrence_counts.get(base_key, 0)
                     occurrence_counts[base_key] = occurrence + 1
-                    imp_id = f"{base_key[0]}::{base_key[1]}::{base_key[2]}::{occurrence}"
+                    imp_id = (f"{file_key}::{date_str}::{desc[:40]}::{amount:.2f}::{occurrence}")
+
+                    if self.gl._imported_id_exists(imp_id):
+                        skipped_duplicates += 1
+                        continue
 
                     try:
                         lines = lines_for_posting(tx, self.gl, date_str)
@@ -219,6 +229,7 @@ class PDFImportThread(QThread):
 
                     if ok:
                         imported += 1
+                        record_merchant_learning_for_last_transaction(self.gl, desc)
                         statement_balance = tx.get("statement_balance")
                         if statement_balance is not None:
                             self.gl.record_statement_balance(
@@ -226,6 +237,7 @@ class PDFImportThread(QThread):
                             )
 
             self.progress_signal.emit(100, "Import complete.")
+            review["skipped_duplicates"] = skipped_duplicates
             self.finished_signal.emit(imported, review)
 
         except Exception as e:

@@ -255,6 +255,7 @@ def import_ofx_transactions(
             "merchant_key": merchant_key,
             "merchant_display": merchant_display,
             "category_suggested": category_suggested,
+            "category_account": category,
             "review_reason": review_reason,
             "statement_meta": statement_meta,
         })

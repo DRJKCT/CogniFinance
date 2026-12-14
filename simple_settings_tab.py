@@ -38,6 +38,7 @@ class SimpleSettingsTab(QWidget):
     settings_changed = pyqtSignal()  # Emitted when any setting is saved
     tour_requested = pyqtSignal(str)  # "core" or "full"
     onboarding_test_requested = pyqtSignal()  # Temporary: replay first-run onboarding
+    show_reconcile_changed = pyqtSignal(bool)
 
     def __init__(self, ledger: GeneralLedger, parent=None, gl=None):
         super().__init__(parent)
@@ -219,6 +220,7 @@ class SimpleSettingsTab(QWidget):
 
         self.show_reconcile_check = QCheckBox("Show Reconciliation tab")
         self.show_reconcile_check.setChecked(True)
+        self.show_reconcile_check.toggled.connect(self.show_reconcile_changed.emit)
         layout.addWidget(self.show_reconcile_check)
 
     def _build_tutorial(self, layout: QVBoxLayout):
@@ -293,6 +295,7 @@ class SimpleSettingsTab(QWidget):
             AUTO_LOCK_PASSPHRASE_KEY: self.auto_lock_passphrase_check,
             "auto_categorize": self.auto_categorize_check,
             "default_import_account": self.default_import_account,
+            "show_reconcile": self.show_reconcile_check,
         }
 
     def _emit_theme_preview(self, _index: int = 0):

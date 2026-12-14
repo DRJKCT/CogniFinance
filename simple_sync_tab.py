@@ -200,6 +200,7 @@ class SimpleSyncTab(QWidget):
     def _wire_signals(self):
         # Proxy signals from embedded SyncTab
         self._sync_tab.data_synced.connect(self.data_synced.emit)
+        self._sync_tab.sync_state_changed.connect(self._sync_ui_from_embedded)
         # SyncTab doesn't have data_modified, but we emit our own after changes
 
     def _toggle_log(self):
@@ -289,8 +290,8 @@ class SimpleSyncTab(QWidget):
         self.sync_stop_button.setEnabled(self._sync_tab.sync_stop_button.isEnabled())
 
         # Copy QR pixmap if available
-        if hasattr(self._sync_tab, '_sync_qr_pixmap') and self._sync_tab._sync_qr_pixmap:
-            self._sync_qr_pixmap = self._sync_tab._sync_qr_pixmap
+        if getattr(self._sync_tab, 'sync_qr_pixmap', None):
+            self._sync_qr_pixmap = self._sync_tab.sync_qr_pixmap
             self._resize_sync_qr()
 
         # Copy log content
