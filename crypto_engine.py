@@ -490,35 +490,33 @@ class CryptoEngine:
             lines.append((REALIZED_LOSSES_ACCOUNT, -gain, ZERO))
 
         desc = description or f"Sell {quantity} {asset} ({wallet_name}) @ {price_per_unit}{' ' + fx.currency if fx else ''}"
-        ok, msg = self._post(date, desc, lines)
-        if not ok:
-            return False, msg
-
-        tx = self.gl.get_last_transaction()
-
-        conn, cur = self.gl._connect()
         try:
-            self._log_undo_snapshot(cur, holding.id, tx.id if tx else None, "sell", open_lots)
-            cur.execute("DELETE FROM sql_crypto_lots WHERE holding_id = ?", (holding.id,))
-            for lot in match.remaining_lots:
+            with self.gl.batch():
+                ok, msg = self._post(date, desc, lines)
+                if not ok:
+                    raise ValueError(msg)
+                tx_id = self.gl.last_posted_id
+                conn = self.gl.require_batch_connection()
+                cur = conn.cursor()
+                self._log_undo_snapshot(cur, holding.id, tx_id, "sell", open_lots)
+                cur.execute("DELETE FROM sql_crypto_lots WHERE holding_id = ?", (holding.id,))
+                for lot in match.remaining_lots:
+                    cur.execute(
+                        "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
+                        "VALUES (?, ?, ?, ?, NULL)",
+                        (holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit)),
+                    )
                 cur.execute(
-                    "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
-                    "VALUES (?, ?, ?, ?, NULL)",
-                    (holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit)),
+                    "INSERT INTO sql_crypto_realized (holding_id, date, quantity, cost_basis, proceeds, realized_gain, disposing_tx_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (holding.id, date, str(quantity), str(cost_basis), str(gross_proceeds), str(gain), tx_id),
                 )
-            cur.execute(
-                "INSERT INTO sql_crypto_realized (holding_id, date, quantity, cost_basis, proceeds, realized_gain, disposing_tx_id) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (holding.id, date, str(quantity), str(cost_basis), str(gross_proceeds), str(gain), tx.id if tx else None),
-            )
-            conn.commit()
-            return True, f"Sold {quantity} {asset} from '{wallet_name}' (realized {'gain' if gain >= ZERO else 'loss'} {abs(gain)})."
+        except ValueError as e:
+            return False, str(e)
         except Exception as e:
-            conn.rollback()
-            logger.error(f"CryptoEngine: ledger posted sale for '{asset}' but lot update failed: {e}")
-            return False, f"Ledger entry posted but lot tracking failed: {e}"
-        finally:
-            conn.close()
+            logger.error(f"CryptoEngine: sell for '{asset}' failed atomically: {e}")
+            return False, f"Sell failed; nothing was posted: {e}"
+        return True, f"Sold {quantity} {asset} from '{wallet_name}' (realized {'gain' if gain >= ZERO else 'loss'} {abs(gain)})."
 
     def transfer(self, asset: str, date: str, quantity: Decimal, from_wallet: str, to_wallet: str,
                  network_fee: Decimal = ZERO, fee_paid_from_holding: bool = True,
@@ -590,55 +588,53 @@ class CryptoEngine:
         if not lines:
             return False, "Nothing to transfer (zero quantity and zero fee)."
 
-        ok, msg = self._post(date, desc, lines)
-        if not ok:
-            return False, msg
-
-        tx = self.gl.get_last_transaction()
-
-        conn, cur = self.gl._connect()
         try:
-            # Log both sides' pre-transfer snapshots under the same
-            # tx_id -- purely so the ledger-level guard protects this
-            # transaction from being voided/edited through the generic
-            # Transactions tab. void_last_transaction() explicitly
-            # refuses to auto-undo a "transfer" entry (see its
-            # docstring); these log rows exist for the guard, not to
-            # promise an undo path.
-            to_holding_lots_before = self._open_lots(cur, to_holding.id)
-            self._log_undo_snapshot(cur, from_holding.id, tx.id if tx else None, "transfer", open_lots)
-            self._log_undo_snapshot(cur, to_holding.id, tx.id if tx else None, "transfer", to_holding_lots_before)
-            # from_wallet: replace with whatever's left after fee + transfer
-            cur.execute("DELETE FROM sql_crypto_lots WHERE holding_id = ?", (from_holding.id,))
-            for lot in transfer_match.remaining_lots:
-                cur.execute(
-                    "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
-                    "VALUES (?, ?, ?, ?, NULL)",
-                    (from_holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit)),
-                )
-            # to_wallet: add the transferred lots, preserving original
-            # acquisition dates and cost basis per unit.
-            for c in transfer_match.consumptions:
-                cur.execute(
-                    "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
-                    "VALUES (?, ?, ?, ?, ?)",
-                    (to_holding.id, c.date_acquired, str(c.quantity), str(c.cost_basis_per_unit), tx.id if tx else None),
-                )
-            if fee_match:
-                cur.execute(
-                    "INSERT INTO sql_crypto_realized (holding_id, date, quantity, cost_basis, proceeds, realized_gain, disposing_tx_id) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (from_holding.id, date, str(fee_qty), str(fee_match.total_cost_basis), "0.00",
-                     str(fee_match.total_realized_gain), tx.id if tx else None),
-                )
-            conn.commit()
-            return True, f"Transferred {quantity} {asset}: {from_wallet} → {to_wallet}."
+            with self.gl.batch():
+                ok, msg = self._post(date, desc, lines)
+                if not ok:
+                    raise ValueError(msg)
+                tx_id = self.gl.last_posted_id
+                conn = self.gl.require_batch_connection()
+                cur = conn.cursor()
+                # Log both sides' pre-transfer snapshots under the same
+                # tx_id -- purely so the ledger-level guard protects this
+                # transaction from being voided/edited through the generic
+                # Transactions tab. void_last_transaction() explicitly
+                # refuses to auto-undo a "transfer" entry (see its
+                # docstring); these log rows exist for the guard, not to
+                # promise an undo path.
+                to_holding_lots_before = self._open_lots(cur, to_holding.id)
+                self._log_undo_snapshot(cur, from_holding.id, tx_id, "transfer", open_lots)
+                self._log_undo_snapshot(cur, to_holding.id, tx_id, "transfer", to_holding_lots_before)
+                # from_wallet: replace with whatever's left after fee + transfer
+                cur.execute("DELETE FROM sql_crypto_lots WHERE holding_id = ?", (from_holding.id,))
+                for lot in transfer_match.remaining_lots:
+                    cur.execute(
+                        "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
+                        "VALUES (?, ?, ?, ?, NULL)",
+                        (from_holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit)),
+                    )
+                # to_wallet: add the transferred lots, preserving original
+                # acquisition dates and cost basis per unit.
+                for c in transfer_match.consumptions:
+                    cur.execute(
+                        "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (to_holding.id, c.date_acquired, str(c.quantity), str(c.cost_basis_per_unit), tx_id),
+                    )
+                if fee_match:
+                    cur.execute(
+                        "INSERT INTO sql_crypto_realized (holding_id, date, quantity, cost_basis, proceeds, realized_gain, disposing_tx_id) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (from_holding.id, date, str(fee_qty), str(fee_match.total_cost_basis), "0.00",
+                         str(fee_match.total_realized_gain), tx_id),
+                    )
+        except ValueError as e:
+            return False, str(e)
         except Exception as e:
-            conn.rollback()
-            logger.error(f"CryptoEngine: ledger posted transfer for '{asset}' but lot update failed: {e}")
-            return False, f"Ledger entry posted but lot tracking failed: {e}"
-        finally:
-            conn.close()
+            logger.error(f"CryptoEngine: transfer for '{asset}' failed atomically: {e}")
+            return False, f"Transfer failed; nothing was posted: {e}"
+        return True, f"Transferred {quantity} {asset}: {from_wallet} → {to_wallet}."
 
     def _fetch_tx_for_undo(self, tx_id: int):
         """See InvestmentEngine._fetch_tx_for_undo() -- identical logic,
@@ -724,36 +720,32 @@ class CryptoEngine:
             return False, lock_msg
 
         offsetting_lines = [(l.account_name, l.cr, l.dr, l.fx) for l in original["lines"]]
-        ok, msg = self._post(
-            original["date"], f"UNDO: {original['description']}", offsetting_lines,
-        )
-        if not ok:
-            return False, f"Could not reverse the ledger entry: {msg}"
-
-        conn, cur = self.gl._connect()
         try:
-            lots_before = self._deserialize_lots(lots_before_json)
-            cur.execute("DELETE FROM sql_crypto_lots WHERE holding_id = ?", (holding.id,))
-            for lot in lots_before:
-                cur.execute(
-                    "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
-                    "VALUES (?, ?, ?, ?, NULL)",
-                    (holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit)),
+            with self.gl.batch():
+                ok, msg = self._post(
+                    original["date"], f"UNDO: {original['description']}", offsetting_lines,
                 )
-            if action == "sell":
-                cur.execute("DELETE FROM sql_crypto_realized WHERE disposing_tx_id = ?", (tx_id,))
-            cur.execute("UPDATE sql_crypto_tx_log SET undone = 1 WHERE id = ?", (log_id,))
-            conn.commit()
-            return True, f"Reversed the most recent {action} for '{asset}' in '{wallet_name}'."
+                if not ok:
+                    raise ValueError(f"Could not reverse the ledger entry: {msg}")
+                conn = self.gl.require_batch_connection()
+                cur = conn.cursor()
+                lots_before = self._deserialize_lots(lots_before_json)
+                cur.execute("DELETE FROM sql_crypto_lots WHERE holding_id = ?", (holding.id,))
+                for lot in lots_before:
+                    cur.execute(
+                        "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
+                        "VALUES (?, ?, ?, ?, NULL)",
+                        (holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit)),
+                    )
+                if action == "sell":
+                    cur.execute("DELETE FROM sql_crypto_realized WHERE disposing_tx_id = ?", (tx_id,))
+                cur.execute("UPDATE sql_crypto_tx_log SET undone = 1 WHERE id = ?", (log_id,))
+        except ValueError as e:
+            return False, str(e)
         except Exception as e:
-            conn.rollback()
-            logger.error(f"CryptoEngine: ledger reversal succeeded for '{asset}'/'{wallet_name}' but lot restore failed: {e}")
-            return False, (
-                f"The ledger entry was reversed, but restoring lot tracking failed ({e}). "
-                f"Check this holding's lots manually before trusting its cost basis."
-            )
-        finally:
-            conn.close()
+            logger.error(f"CryptoEngine: undo for '{asset}'/'{wallet_name}' failed atomically: {e}")
+            return False, f"Undo failed; nothing was posted: {e}"
+        return True, f"Reversed the most recent {action} for '{asset}' in '{wallet_name}'."
 
     def record_staking_reward(self, asset: str, wallet_name: str, date: str, quantity: Decimal,
                                fmv_per_unit: Decimal, kind: str = "staking",
@@ -808,33 +800,31 @@ class CryptoEngine:
             return False, "The received amount is worth less than one cent at that price; nothing to record."
         desc = description or f"{kind.capitalize()} received: {quantity} {asset} ({wallet_name}) @ {fmv_per_unit}{fx_note}"
 
-        ok, msg = self._post(
-            date, desc,
-            [(holding.account_name, income, ZERO), (STAKING_INCOME_ACCOUNT, ZERO, income)],
-        )
-        if not ok:
-            return False, msg
-
-        tx = self.gl.get_last_transaction()
-        cost_basis_per_unit = income / quantity
-
-        conn, cur = self.gl._connect()
         try:
-            lots_before = self._open_lots(cur, holding.id)
-            self._log_undo_snapshot(cur, holding.id, tx.id if tx else None, "reward", lots_before)
-            cur.execute(
-                "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (holding.id, date, str(quantity), str(cost_basis_per_unit), tx.id if tx else None),
-            )
-            conn.commit()
-            return True, f"Recorded {kind} of {quantity} {asset} into '{wallet_name}' (income {income})."
+            with self.gl.batch():
+                ok, msg = self._post(
+                    date, desc,
+                    [(holding.account_name, income, ZERO), (STAKING_INCOME_ACCOUNT, ZERO, income)],
+                )
+                if not ok:
+                    raise ValueError(msg)
+                tx_id = self.gl.last_posted_id
+                cost_basis_per_unit = income / quantity
+                conn = self.gl.require_batch_connection()
+                cur = conn.cursor()
+                lots_before = self._open_lots(cur, holding.id)
+                self._log_undo_snapshot(cur, holding.id, tx_id, "reward", lots_before)
+                cur.execute(
+                    "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (holding.id, date, str(quantity), str(cost_basis_per_unit), tx_id),
+                )
+        except ValueError as e:
+            return False, str(e)
         except Exception as e:
-            conn.rollback()
-            logger.error(f"CryptoEngine: ledger posted {kind} for '{asset}' but lot insert failed: {e}")
-            return False, f"Ledger entry posted but lot tracking failed: {e}"
-        finally:
-            conn.close()
+            logger.error(f"CryptoEngine: {kind} for '{asset}' failed atomically: {e}")
+            return False, f"{kind.capitalize()} failed; nothing was posted: {e}"
+        return True, f"Recorded {kind} of {quantity} {asset} into '{wallet_name}' (income {income})."
 
     # ---------------------------------------------------------------
     # Reporting
