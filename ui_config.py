@@ -19,9 +19,9 @@ from config import UI_CONFIG_PATH, atomic_secure_write_json
 logger = logging.getLogger(__name__)
 
 
-def load_ui_config() -> dict:
+def load_ui_config(path=None) -> dict:
     """Whole config as a dict; {} if missing, unreadable or not a JSON object."""
-    path = str(UI_CONFIG_PATH)
+    path = str(path or UI_CONFIG_PATH)
     if not os.path.exists(path):
         return {}
     try:
@@ -33,12 +33,12 @@ def load_ui_config() -> dict:
         return {}
 
 
-def update_ui_config(updates: dict) -> None:
+def update_ui_config(updates: dict, path=None) -> None:
     """Merge top-level keys into the config. Raises on write failure so the
     caller can tell the user instead of claiming success."""
-    data = load_ui_config()
+    data = load_ui_config(path)
     data.update(updates)
-    atomic_secure_write_json(UI_CONFIG_PATH, data)
+    atomic_secure_write_json(path or UI_CONFIG_PATH, data)
 
 
 def load_section(section: str) -> dict:

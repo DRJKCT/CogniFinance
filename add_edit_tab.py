@@ -241,7 +241,7 @@ class AddEditTab(QWidget):
 
         try:
             amount = Decimal(amt_str)
-            if amount <= 0:
+            if not amount.is_finite() or amount <= 0:
                 raise ValueError()
         except ValueError:
             QMessageBox.warning(self, "Invalid amount", "Amount must be a positive number.")

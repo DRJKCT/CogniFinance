@@ -344,6 +344,8 @@ class RecurringTab(QWidget):
             return
         try:
             amount = Decimal(amount_text)
+            if not amount.is_finite():
+                raise ValueError()
         except (InvalidOperation, ValueError):
             QMessageBox.warning(self, "Invalid amount", "Amount must be a number.")
             return

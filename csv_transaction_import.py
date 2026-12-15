@@ -171,6 +171,9 @@ class ParseResult:
     skipped: List[Tuple[int, str]]  # (row_number, reason)
 
 
+from datetime import date
+
+
 def _normalize_date(raw: str) -> Optional[str]:
     raw = raw.strip()
     for sep in ("-", "/"):
@@ -187,6 +190,7 @@ def _normalize_date(raw: str) -> Optional[str]:
             else:
                 continue
             y, m, d = int(y), int(m), int(d)
+            date(y, m, d)
             return f"{y:04d}-{m:02d}-{d:02d}"
         except ValueError:
             continue
@@ -484,7 +488,9 @@ class CSVColumnMappingDialog(QDialog):
             with open(self.csv_path, newline="", encoding="utf-8-sig") as f:
                 header = next(csv.reader(f), [])
         except Exception as e:
-            QLabel(f"Could not re-read file: {e}")
+            from PyQt6.QtWidgets import QMessageBox
+            QMessageBox.warning(self, "Could not re-read file",
+                                f"Could not re-read the CSV file:\n{e}")
             self.reject()
             return
         required = [mapping.date_col, mapping.symbol_col, mapping.action_col]

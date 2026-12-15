@@ -734,8 +734,12 @@ class SimpleTaxTab(QWidget):
         try:
             start, end = self.current_set.tax_period.start, self.current_set.tax_period.end
             ledger_total = self.gl.business_income_total(start, end)
-            import investment_tax_feed
-            ledger_total -= investment_tax_feed.sheltered_revenue(self.gl, start, end)
+            try:
+                import investment_tax_feed
+            except ImportError:
+                investment_tax_feed = None
+            if investment_tax_feed is not None:
+                ledger_total -= investment_tax_feed.sheltered_revenue(self.gl, start, end)
             section = self.profile_manager.load_section(self._section_name()) or {}
             category_map = section.get("category_map", {})
             totals = self.gl.aggregate_by_category(start, end, category_map)

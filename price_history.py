@@ -131,6 +131,9 @@ def parse_price_csv_to_price_points(path: str, default_symbol: Optional[str] = N
     return points
 
 
+from datetime import date
+
+
 def _normalize_date(raw: str) -> Optional[str]:
     """Accepts YYYY-MM-DD, MM/DD/YYYY, or YYYY/MM/DD; returns ISO or
     None if none of those match. Kept intentionally narrow -- widen
@@ -152,6 +155,7 @@ def _normalize_date(raw: str) -> Optional[str]:
             else:
                 continue
             y, m, d = int(y), int(m), int(d)
+            date(y, m, d)
             return f"{y:04d}-{m:02d}-{d:02d}"
         except ValueError:
             continue

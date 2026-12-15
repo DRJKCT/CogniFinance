@@ -28,3 +28,16 @@ def test_fingerprint_is_published_through_one_secure_write(tmp_path, monkeypatch
 def test_sync_context_declares_one_unknown_account_hook():
     names = [field.name for field in dataclasses.fields(dss.SyncContext)]
     assert names.count("on_unknown_accounts") == 1
+
+
+def test_batch_dedupes_identical_and_rejects_differing_ids():
+    same_a = {"transaction_id": "T1", "amount": "10"}
+    same_b = {"transaction_id": "T1", "amount": "10"}
+    different = {"transaction_id": "T1", "amount": "99"}
+    equivalent = lambda a, b: a == b
+
+    deduped, conflict = dss._dedupe_batch([same_a, same_b], equivalent)
+    assert conflict is None and deduped == [same_a]
+
+    _deduped, conflict = dss._dedupe_batch([same_a, different], equivalent)
+    assert conflict == "T1"

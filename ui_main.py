@@ -1410,16 +1410,9 @@ class BudgetApp(QMainWindow):
             combo.blockSignals(False)
 
     def _save_theme_preference(self, mode: str):
-        """Saves the theme preference to a local JSON file."""
-        config_path = str(UI_CONFIG_PATH)
+        """Saves the theme preference through the atomic UI-config writer."""
         try:
-            config = {}
-            if os.path.exists(config_path):
-                with open(config_path, 'r') as f:
-                    config = json.load(f)
-            config["theme"] = mode
-            with open(config_path, 'w') as f:
-                json.dump(config, f)
+            ui_config.update_ui_config({"theme": mode}, path=UI_CONFIG_PATH)
         except Exception as e:
             logging.warning(f"Failed to save UI config: {e}")
 

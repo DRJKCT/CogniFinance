@@ -259,7 +259,7 @@ class BudgetsTab(QWidget):
         text = self.income_expected.text().strip().replace(",", "")
         try:
             expected = Decimal(text) if text else ZERO
-            if expected < ZERO:
+            if not expected.is_finite() or expected < ZERO:
                 raise ValueError()
         except (ValueError, InvalidOperation):
             QMessageBox.warning(self, "Invalid amount",
@@ -310,7 +310,7 @@ class BudgetsTab(QWidget):
         text = amount_edit.text().strip().replace(",", "")
         try:
             amount = Decimal(text)
-            if amount <= ZERO:
+            if not amount.is_finite() or amount <= ZERO:
                 raise ValueError()
         except (ValueError, InvalidOperation):
             QMessageBox.warning(self, "Invalid amount",
@@ -398,7 +398,7 @@ class BudgetsTab(QWidget):
         text = amount_edit.text().strip().replace(",", "")
         try:
             amount = Decimal(text)
-            if amount <= ZERO:
+            if not amount.is_finite() or amount <= ZERO:
                 raise ValueError()
         except (ValueError, InvalidOperation):
             QMessageBox.warning(self, "Invalid amount",

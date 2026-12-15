@@ -17,6 +17,11 @@ def test_audit_chain_integrity():
     """
     db_path = os.environ.get("COGNIFINANCE_DB_PATH")
     passphrase = os.environ.get("COGNIFINANCE_DB_PASSPHRASE")
+    if not passphrase:
+        key_path = os.environ.get("COGNIFINANCE_DB_PASSPHRASE_FILE")
+        if key_path and os.path.exists(key_path):
+            with open(key_path, "r", encoding="utf-8") as handle:
+                passphrase = handle.read().strip()
 
     if not db_path or not passphrase:
         pytest.skip("Live database credentials not provided in environment. (Expected during standard CI/CD or local dev runs).")

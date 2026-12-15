@@ -254,6 +254,29 @@ def _load_paired_phone_fingerprint(path: str = DEFAULT_PAIRED_PHONE_PATH) -> Opt
         return None
 
 
+def _dedupe_batch(postable, equivalent):
+    """Return (deduped, conflict_id).
+
+    A duplicate transaction_id inside one batch keeps one copy when the
+    content is identical; differing content is a conflict and rejects the
+    batch before any ledger posting starts.
+    """
+    deduped = []
+    by_id = {}
+    for tx in postable:
+        tx_id = tx.get("transaction_id")
+        if not tx_id:
+            deduped.append(tx)
+            continue
+        existing = by_id.get(tx_id)
+        if existing is None:
+            by_id[tx_id] = tx
+            deduped.append(tx)
+        elif not equivalent(existing, tx):
+            return deduped, tx_id
+    return deduped, None
+
+
 def _save_paired_phone_fingerprint(fingerprint: str, path: str = DEFAULT_PAIRED_PHONE_PATH) -> None:
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     atomic_secure_write(
@@ -739,6 +762,14 @@ def _handle_sync(ctx: SyncContext, data: dict) -> tuple:
                 held.append({"tx_id": tx_id, "tx": tx, "missing": missing})
             else:
                 postable.append(tx)
+
+        postable, conflict_id = _dedupe_batch(
+            postable, ctx.desktop_ledger._transactions_equivalent)
+        if conflict_id:
+            return (409, {
+                "status": "error",
+                "message": f"Duplicate transaction_id '{conflict_id}' with different content",
+            })
 
         # v0.7: mutate shared idempotency/hold state under the lock.
         with ctx._state_lock:

@@ -716,6 +716,11 @@ class ReconcileTab(QWidget):
             parent_item = top_items[i]
 
             if is_amount_search:
+                # Simple Mode puts the amount on the parent row; Pro keeps
+                # it on child rows. Check the parent first so both work.
+                if self._typeahead_buffer in parent_item.text(3):
+                    self._select_and_scroll(parent_item)
+                    return True
                 # Search child rows for the amount
                 for child_idx in range(parent_item.childCount()):
                     child_item = parent_item.child(child_idx)

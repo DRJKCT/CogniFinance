@@ -5,6 +5,7 @@ import os
 import sys
 import json
 import time
+import tempfile
 from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, pyqtSignal
 from config import DEEP_COOLDOWN_PATH
 from config import atomic_secure_write_json
@@ -52,7 +53,12 @@ class DeepIntegrityChecker(QObject):
         env.insert("PYTHONUNBUFFERED", "1")
         db_path = os.path.join(self.db_dir, "ledger_storage.db")
         env.insert("COGNIFINANCE_DB_PATH", db_path)
-        env.insert("COGNIFINANCE_DB_PASSPHRASE", self.dek_hex)
+        fd, passphrase_path = tempfile.mkstemp(prefix="cogni-dek-", suffix=".txt")
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(self.dek_hex)
+        os.chmod(passphrase_path, 0o600)
+        self._passphrase_path = passphrase_path
+        env.insert("COGNIFINANCE_DB_PASSPHRASE_FILE", passphrase_path)
         self.process.setProcessEnvironment(env)
 
         self.log_output.emit("Starting QUARTERLY deep security and structural checks...")
@@ -65,8 +71,18 @@ class DeepIntegrityChecker(QObject):
                 self._lines.append(line)
                 self.log_output.emit(line)
 
+    def _clear_passphrase_file(self):
+        path = getattr(self, "_passphrase_path", None)
+        self._passphrase_path = None
+        if path:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
     def _on_finished(self, exit_code: int, exit_status: QProcess.ExitStatus):
         self._read_output()
+        self._clear_passphrase_file()
 
         if exit_status == QProcess.ExitStatus.CrashExit:
             summary = "DEEP CHECK CRASHED: Process terminated unexpectedly."

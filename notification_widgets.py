@@ -100,7 +100,7 @@ class NotificationBell(QToolButton):
 
         self._panel: NotificationPanel | None = None
         self.clicked.connect(self._toggle_panel)
-        self._center.changed.connect(self.update)  # repaint on any change
+        self._center.changed.connect(self._refresh_icon)  # repaint on any change
 
     def sizeHint(self) -> QSize:
         return QSize(48, 48)
@@ -122,8 +122,11 @@ class NotificationBell(QToolButton):
             }[severity]
         self.setIcon(QIcon(str(_icon_path(icon_name))))
 
-    def paintEvent(self, event):
+    def _refresh_icon(self):
         self._update_icon()
+        self.update()
+
+    def paintEvent(self, event):
         super().paintEvent(event)
         count = self._center.unresolved_count()
         if count == 0:
