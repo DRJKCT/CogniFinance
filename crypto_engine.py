@@ -350,13 +350,24 @@ class CryptoEngine:
     # Undo log (append-only -- see void_last_transaction())
     # ---------------------------------------------------------------
 
+    def _acquiring_tx_ids(self, cur, holding_id: int) -> dict:
+        cur.execute("SELECT id, acquiring_tx_id FROM sql_crypto_lots WHERE holding_id = ?",
+                    (holding_id,))
+        return {str(row[0]): row[1] for row in cur.fetchall()}
+
     @staticmethod
-    def _serialize_lots(lots: List[Lot]) -> str:
+    def _serialize_lots(lots: List[Lot], acq_map: Optional[dict] = None) -> str:
+        acq_map = acq_map or {}
         return json.dumps([
             {"date_acquired": l.date_acquired, "quantity": str(l.quantity),
-             "cost_basis_per_unit": str(l.cost_basis_per_unit)}
+             "cost_basis_per_unit": str(l.cost_basis_per_unit),
+             "acquiring_tx_id": acq_map.get(l.id)}
             for l in lots
         ])
+
+    @staticmethod
+    def _deserialize_acquiring_tx_ids(raw: str) -> list:
+        return [d.get("acquiring_tx_id") for d in json.loads(raw)]
 
     @staticmethod
     def _deserialize_lots(raw: str) -> List[Lot]:
@@ -370,9 +381,10 @@ class CryptoEngine:
     def _log_undo_snapshot(self, cur, holding_id: int, tx_id: Optional[int], action: str, lots_before: List[Lot]):
         if tx_id is None:
             return
+        acq = self._acquiring_tx_ids(cur, holding_id)
         cur.execute(
             "INSERT INTO sql_crypto_tx_log (holding_id, tx_id, action, lots_before) VALUES (?, ?, ?, ?)",
-            (holding_id, tx_id, action, self._serialize_lots(lots_before)),
+            (holding_id, tx_id, action, self._serialize_lots(lots_before, acq)),
         )
 
     # ---------------------------------------------------------------
@@ -498,13 +510,15 @@ class CryptoEngine:
                 tx_id = self.gl.last_posted_id
                 conn = self.gl.require_batch_connection()
                 cur = conn.cursor()
+                acq = self._acquiring_tx_ids(cur, holding.id)
                 self._log_undo_snapshot(cur, holding.id, tx_id, "sell", open_lots)
                 cur.execute("DELETE FROM sql_crypto_lots WHERE holding_id = ?", (holding.id,))
                 for lot in match.remaining_lots:
                     cur.execute(
                         "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
-                        "VALUES (?, ?, ?, ?, NULL)",
-                        (holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit)),
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit),
+                         acq.get(lot.id)),
                     )
                 cur.execute(
                     "INSERT INTO sql_crypto_realized (holding_id, date, quantity, cost_basis, proceeds, realized_gain, disposing_tx_id) "
@@ -572,7 +586,7 @@ class CryptoEngine:
             return False, str(e)
 
         desc = description or f"Transfer {quantity} {asset}: {from_wallet} → {to_wallet}"
-        gas_loss = -fee_match.total_realized_gain if fee_match else ZERO  # cost basis given up as gas, expressed as a positive loss amount
+        gas_loss = (-fee_match.total_realized_gain).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if fee_match else ZERO  # cost basis given up as gas, expressed as a positive loss amount
 
         lines = []
         if gas_loss > ZERO:
@@ -580,7 +594,7 @@ class CryptoEngine:
             lines.append((from_holding.account_name, ZERO, gas_loss))
         # The transferred quantity's dollar value moves from one Asset
         # account to another at its existing cost basis -- no gain/loss.
-        transferred_value = transfer_match.total_cost_basis
+        transferred_value = transfer_match.total_cost_basis.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if transferred_value > ZERO:
             lines.append((to_holding.account_name, transferred_value, ZERO))
             lines.append((from_holding.account_name, ZERO, transferred_value))
@@ -596,6 +610,7 @@ class CryptoEngine:
                 tx_id = self.gl.last_posted_id
                 conn = self.gl.require_batch_connection()
                 cur = conn.cursor()
+                acq = self._acquiring_tx_ids(cur, from_holding.id)
                 # Log both sides' pre-transfer snapshots under the same
                 # tx_id -- purely so the ledger-level guard protects this
                 # transaction from being voided/edited through the generic
@@ -611,8 +626,9 @@ class CryptoEngine:
                 for lot in transfer_match.remaining_lots:
                     cur.execute(
                         "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
-                        "VALUES (?, ?, ?, ?, NULL)",
-                        (from_holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit)),
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (from_holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit),
+                         acq.get(lot.id)),
                     )
                 # to_wallet: add the transferred lots, preserving original
                 # acquisition dates and cost basis per unit.
@@ -620,7 +636,8 @@ class CryptoEngine:
                     cur.execute(
                         "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
                         "VALUES (?, ?, ?, ?, ?)",
-                        (to_holding.id, c.date_acquired, str(c.quantity), str(c.cost_basis_per_unit), tx_id),
+                        (to_holding.id, c.date_acquired, str(c.quantity), str(c.cost_basis_per_unit),
+                         acq.get(c.lot_id)),
                     )
                 if fee_match:
                     cur.execute(
@@ -730,12 +747,13 @@ class CryptoEngine:
                 conn = self.gl.require_batch_connection()
                 cur = conn.cursor()
                 lots_before = self._deserialize_lots(lots_before_json)
+                acq_ids = self._deserialize_acquiring_tx_ids(lots_before_json)
                 cur.execute("DELETE FROM sql_crypto_lots WHERE holding_id = ?", (holding.id,))
-                for lot in lots_before:
+                for lot, acq_id in zip(lots_before, acq_ids):
                     cur.execute(
                         "INSERT INTO sql_crypto_lots (holding_id, date_acquired, quantity, cost_basis_per_unit, acquiring_tx_id) "
-                        "VALUES (?, ?, ?, ?, NULL)",
-                        (holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit)),
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (holding.id, lot.date_acquired, str(lot.quantity), str(lot.cost_basis_per_unit), acq_id),
                     )
                 if action == "sell":
                     cur.execute("DELETE FROM sql_crypto_realized WHERE disposing_tx_id = ?", (tx_id,))

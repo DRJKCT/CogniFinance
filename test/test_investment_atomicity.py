@@ -91,3 +91,28 @@ def test_reinvestment_failure_rolls_back(tmp_path, monkeypatch):
 
     assert not ok and "nothing was posted" in msg
     assert len(gl.transactions) == before_txs
+
+
+def test_return_of_capital_failure_rolls_back(tmp_path, monkeypatch):
+    gl, engine = _setup(tmp_path)
+    assert engine.buy("ABC", "2026-01-10", D("10"), D("20"), "Checking Account")[0]
+    before_txs = len(gl.transactions)
+    monkeypatch.setattr(engine, "_log_undo_snapshot", _boom)
+
+    ok, msg = engine.record_return_of_capital("ABC", "2026-02-01", D("5"), "Checking Account")
+
+    assert not ok and "nothing was posted" in msg
+    assert len(gl.transactions) == before_txs
+
+
+def test_split_failure_leaves_lots_untouched(tmp_path, monkeypatch):
+    gl, engine = _setup(tmp_path)
+    assert engine.buy("ABC", "2026-01-10", D("10"), D("20"), "Checking Account")[0]
+    before_qty = sum((lot.quantity for lot in engine.get_open_lots("ABC")), D("0"))
+    monkeypatch.setattr(engine, "_log_undo_snapshot", _boom)
+
+    ok, msg = engine.record_stock_split("ABC", "2026-02-01", D("2"), D("1"))
+
+    assert not ok and "no lots were changed" in msg
+    after_qty = sum((lot.quantity for lot in engine.get_open_lots("ABC")), D("0"))
+    assert after_qty == before_qty

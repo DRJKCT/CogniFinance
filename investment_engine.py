@@ -1401,40 +1401,38 @@ class InvestmentEngine:
             lines.append((holding.account_name, ZERO, reduction))
         if excess_cents > ZERO:
             lines.append((REALIZED_GAINS_ACCOUNT, ZERO, excess_cents))
-        ok, msg = self._post(date, desc, lines)
-        if not ok:
-            return False, msg
-
-        tx = self.gl.get_last_transaction()
-        conn, cur = self.gl._connect()
         try:
-            self._log_undo_snapshot(cur, holding.id, tx.id if tx else None, "roc", lots)
-            for lot_id, new_cpu in new_costs.items():
-                cur.execute("UPDATE sql_investment_lots SET cost_basis_per_unit = ? WHERE id = ?",
-                            (str(new_cpu), int(lot_id)))
-            if excess_cents > ZERO:
-                cur.execute(
-                    "INSERT INTO sql_investment_realized "
-                    "(holding_id, date, quantity, cost_basis, proceeds, realized_gain, disposing_tx_id, kind) "
-                    "VALUES (?, ?, '0', '0.00', ?, ?, ?, 'roc_excess')",
-                    (holding.id, date, str(excess_cents), str(excess_cents), tx.id if tx else None),
-                )
-            if tx:
-                cur.execute(
-                    "INSERT INTO sql_investment_distributions "
-                    "(holding_id, tx_id, date, dist_type, gross_amount, withholding_tax, net_amount, "
-                    "basis_reduction, excess_gain, reinvested) VALUES (?, ?, ?, ?, ?, '0.00', ?, ?, ?, 0)",
-                    (holding.id, tx.id, date, RETURN_OF_CAPITAL, str(base_amount), str(base_amount),
-                     str(reduction), str(excess_cents)),
-                )
-            conn.commit()
+            with self.gl.batch():
+                ok, msg = self._post(date, desc, lines)
+                if not ok:
+                    raise ValueError(msg)
+                tx_id = self.gl.last_posted_id
+                conn = self.gl.require_batch_connection()
+                cur = conn.cursor()
+                self._log_undo_snapshot(cur, holding.id, tx_id, "roc", lots)
+                for lot_id, new_cpu in new_costs.items():
+                    cur.execute("UPDATE sql_investment_lots SET cost_basis_per_unit = ? WHERE id = ?",
+                                (str(new_cpu), int(lot_id)))
+                if excess_cents > ZERO:
+                    cur.execute(
+                        "INSERT INTO sql_investment_realized "
+                        "(holding_id, date, quantity, cost_basis, proceeds, realized_gain, disposing_tx_id, kind) "
+                        "VALUES (?, ?, '0', '0.00', ?, ?, ?, 'roc_excess')",
+                        (holding.id, date, str(excess_cents), str(excess_cents), tx_id),
+                    )
+                if tx_id:
+                    cur.execute(
+                        "INSERT INTO sql_investment_distributions "
+                        "(holding_id, tx_id, date, dist_type, gross_amount, withholding_tax, net_amount, "
+                        "basis_reduction, excess_gain, reinvested) VALUES (?, ?, ?, ?, ?, '0.00', ?, ?, ?, 0)",
+                        (holding.id, tx_id, date, RETURN_OF_CAPITAL, str(base_amount), str(base_amount),
+                         str(reduction), str(excess_cents)),
+                    )
+        except ValueError as e:
+            return False, str(e)
         except Exception as e:
-            conn.rollback()
-            logger.error(f"InvestmentEngine: ledger posted ROC for '{symbol}' but lot update failed: {e}")
-            return False, (f"The ledger entry was posted but updating cost basis failed ({e}). "
-                           f"Undo is not available for this entry; check this holding's lots manually.")
-        finally:
-            conn.close()
+            logger.error(f"InvestmentEngine: ROC for '{symbol}' failed atomically: {e}")
+            return False, f"Return of capital failed; nothing was posted: {e}"
         msg = f"Return of capital of {amount} recorded for {symbol}; cost basis reduced by {reduction}."
         if excess_cents > ZERO:
             msg += f" {excess_cents} exceeded the remaining basis and was recorded as a capital gain."
@@ -1771,27 +1769,25 @@ class InvestmentEngine:
         if not affected:
             return False, f"No open lots of '{symbol}' were acquired before {date}, so there is nothing to split."
 
-        conn, cur = self.gl._connect()
         try:
-            log_id = self._log_undo_snapshot(cur, holding.id, NO_LEDGER_TX, "split", open_lots)
-            for lot in affected:
+            with self.gl.batch():
+                conn = self.gl.require_batch_connection()
+                cur = conn.cursor()
+                log_id = self._log_undo_snapshot(cur, holding.id, NO_LEDGER_TX, "split", open_lots)
+                for lot in affected:
+                    cur.execute(
+                        "UPDATE sql_investment_lots SET quantity = ?, cost_basis_per_unit = ? WHERE id = ?",
+                        (str(lot.quantity * ratio), str(lot.cost_basis_per_unit / ratio), int(lot.id)),
+                    )
                 cur.execute(
-                    "UPDATE sql_investment_lots SET quantity = ?, cost_basis_per_unit = ? WHERE id = ?",
-                    (str(lot.quantity * ratio), str(lot.cost_basis_per_unit / ratio), int(lot.id)),
+                    "INSERT INTO sql_investment_corporate_actions (holding_id, date, action, numerator, denominator, log_id) "
+                    "VALUES (?, ?, 'split', ?, ?, ?)",
+                    (holding.id, date, str(new_shares), str(old_shares), log_id),
                 )
-            cur.execute(
-                "INSERT INTO sql_investment_corporate_actions (holding_id, date, action, numerator, denominator, log_id) "
-                "VALUES (?, ?, 'split', ?, ?, ?)",
-                (holding.id, date, str(new_shares), str(old_shares), log_id),
-            )
-            conn.commit()
-            return True, f"Applied {new_shares}-for-{old_shares} split to {len(affected)} lot(s) of {symbol}."
         except Exception as e:
-            conn.rollback()
             logger.error(f"InvestmentEngine: split for '{symbol}' failed: {e}")
             return False, f"Split failed; no lots were changed: {e}"
-        finally:
-            conn.close()
+        return True, f"Applied {new_shares}-for-{old_shares} split to {len(affected)} lot(s) of {symbol}."
 
     def get_corporate_actions(self, symbol: str, investment_account: Optional[str] = None) -> List[dict]:
         holding = self.get_holding(symbol, investment_account)

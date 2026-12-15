@@ -120,8 +120,8 @@ def parse_price_csv_to_price_points(path: str, default_symbol: Optional[str] = N
                     logger.warning(f"price_history: skipping row {i} in '{path}' (unparseable price '{raw_price}').")
                     continue
 
-                if price < 0:
-                    logger.warning(f"price_history: skipping row {i} in '{path}' (negative price).")
+                if price <= 0:
+                    logger.warning(f"price_history: skipping row {i} in '{path}' (non-positive price).")
                     continue
 
                 points.append(PricePoint(symbol=symbol, date=date_str, price=price))

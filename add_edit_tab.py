@@ -7,7 +7,7 @@ Features side-by-side forms and a vertical splitter for maximum data display.
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QFormLayout,
     QComboBox, QDateEdit, QLineEdit, QPushButton, QTableWidget,
-    QTableWidgetItem, QMessageBox, QSplitter, QHeaderView
+    QTableWidgetItem, QMessageBox, QSplitter, QHeaderView, QAbstractItemView
 )
 from PyQt6.QtCore import Qt, QDate, QTimer, pyqtSignal
 from decimal import Decimal
@@ -145,6 +145,7 @@ class AddEditTab(QWidget):
         header.resizeSection(2, 150)  # From
         header.resizeSection(3, 150)  # To
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        self.tx_table2.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.tx_table2.doubleClicked.connect(self.edit_selected_transaction)
 
         main_splitter.addWidget(self.tx_table2)

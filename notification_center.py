@@ -38,6 +38,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Optional
 
+from config import atomic_secure_write_json
+
 from PyQt6.QtCore import QObject, pyqtSignal
 
 
@@ -104,9 +106,7 @@ class NotificationStore:
 
     def save(self, items: list[dict]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(items, indent=2), encoding="utf-8")
-        tmp.replace(self.path)  # atomic on POSIX and Windows
+        atomic_secure_write_json(self.path, items)
 
 
 class NotificationCenter(QObject):

@@ -95,3 +95,33 @@ def test_undo_restore_failure_rolls_back_the_reversal(tmp_path, monkeypatch):
 
     assert not ok and "nothing was posted" in msg
     assert len(gl.transactions) == before_txs
+
+
+def test_sell_preserves_acquiring_tx_on_remaining_lots(tmp_path):
+    gl, engine = _setup(tmp_path)
+    assert engine.buy("BTC", "Main", "2026-01-10", D("0.5"), D("100"), "Checking Account")[0]
+    buy_id = gl.last_posted_id
+    assert engine.sell("BTC", "Main", "2026-02-01", D("0.2"), D("150"), "Checking Account")[0]
+
+    conn, cur = gl._connect()
+    try:
+        cur.execute("SELECT acquiring_tx_id FROM sql_crypto_lots")
+        ids = [row[0] for row in cur.fetchall()]
+    finally:
+        conn.close()
+    assert ids and all(acq == buy_id for acq in ids)
+
+
+def test_transfer_preserves_acquiring_tx_on_both_sides(tmp_path):
+    gl, engine = _setup(tmp_path)
+    assert engine.buy("BTC", "Main", "2026-01-10", D("1"), D("100"), "Checking Account")[0]
+    buy_id = gl.last_posted_id
+    assert engine.transfer("BTC", "2026-02-01", D("0.4"), "Main", "Cold")[0]
+
+    conn, cur = gl._connect()
+    try:
+        cur.execute("SELECT acquiring_tx_id FROM sql_crypto_lots")
+        ids = [row[0] for row in cur.fetchall()]
+    finally:
+        conn.close()
+    assert len(ids) == 2 and all(acq == buy_id for acq in ids)

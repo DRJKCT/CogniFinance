@@ -200,9 +200,10 @@ def _decimal_or_none(raw: Optional[str]) -> Optional[Decimal]:
     if not raw:
         return None
     try:
-        return Decimal(raw)
+        value = Decimal(raw)
     except InvalidOperation:
         return None
+    return value if value.is_finite() else None
 
 _CCY_RE = re.compile(r"^[A-Z]{3}$")
 
@@ -314,7 +315,7 @@ def parse_transaction_csv(path: str, mapping: ColumnMapping) -> ParseResult:
                 raw_amount = _decimal_or_none(row.get(mapping.amount_col)) if mapping.amount_col else None
                 if price is None and raw_amount is not None and quantity:
                     if quantity != 0:
-                        price = raw_amount / quantity
+                        price = abs(raw_amount) / quantity
 
                 if action in ("buy", "sell") and (quantity is None or price is None):
                     skipped.append((i, f"'{action}' requires quantity and price/amount; got quantity={quantity}, price={price}"))
