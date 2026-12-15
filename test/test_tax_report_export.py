@@ -269,5 +269,149 @@ class TaxReportExportTestCase(unittest.TestCase):
         self.assertNotIn("Medical_Expenses", wb.sheetnames)
 
 
+# ---------------- Tab export wiring (card t_3kuwgxqf) ----------------
+#
+# The two tax screens read the profile section and must hand the ledger only
+# the "category_map" member, not the whole section (which also holds
+# user_inputs, skipped_inputs, variant, ...). These tests drive the real
+# TaxTab.export_report / SimpleTaxTab.export_report methods against a real
+# ledger + TaxProfileManager, replacing only the file dialog, the message
+# boxes, and -- for the wiring checks -- the export call itself, so the
+# value that actually reaches the ledger is observable.
+
+import pytest
+
+import simple_tax_tab
+import tax_tab as tax_tab_module
+from tax_profile import TaxProfileManager
+
+PROFILE_SECTION = "CA/Default"
+SAVED_CATEGORY_MAP = {
+    "Professional Dues": ["RCDSO Dues"],
+    "Continuing Education": ["CE Courses"],
+}
+
+
+class _Period:
+    label = "2026"
+    start = "2026-01-01"
+    end = "2026-01-31"
+
+
+class _CurrentSet:
+    tax_period = _Period()
+    currency = "CAD"
+
+
+class _TabDouble:
+    """The small surface the two export_report methods actually touch."""
+
+    def __init__(self, gl):
+        self.gl = gl
+        self.profile_manager = TaxProfileManager(gl)
+        self.current_set = _CurrentSet()
+
+    def tr(self, text):
+        return text
+
+    def _section_name(self):
+        return PROFILE_SECTION
+
+    def _period_dates(self):
+        return self.current_set.tax_period.start, self.current_set.tax_period.end
+
+
+class _Messages:
+    def __init__(self):
+        self.calls = []
+
+    def information(self, *args, **kwargs):
+        self.calls.append(("information", args))
+
+    def warning(self, *args, **kwargs):
+        self.calls.append(("warning", args))
+
+    def critical(self, *args, **kwargs):
+        self.calls.append(("critical", args))
+
+
+def _fake_file_dialog(path):
+    class _Dialog:
+        @staticmethod
+        def getSaveFileName(*args, **kwargs):
+            return str(path), "Excel Files (*.xlsx);;All Files (*)"
+
+    return _Dialog
+
+
+def _fresh_tab(tmp_path):
+    gl = GeneralLedger(str(tmp_path / "tab_export.db"), DUMMY_DEK_HEX)
+    return _TabDouble(gl)
+
+
+_EXPORTERS = [
+    pytest.param(
+        tax_tab_module, tax_tab_module.TaxTab.export_report, id="pro-tax-tab"
+    ),
+    pytest.param(
+        simple_tax_tab, simple_tax_tab.SimpleTaxTab.export_report, id="simple-tax-tab"
+    ),
+]
+
+
+@pytest.mark.parametrize("module, exporter", _EXPORTERS)
+@pytest.mark.parametrize("saved", [True, False], ids=["saved-map", "no-section"])
+def test_export_hands_the_ledger_only_the_category_map(
+    module, exporter, saved, monkeypatch, tmp_path
+):
+    tab = _fresh_tab(tmp_path)
+    if saved:
+        assert tab.profile_manager.save_section(
+            PROFILE_SECTION, SAVED_CATEGORY_MAP, {}, []
+        )
+
+    captured = {}
+
+    def fake_export(start, end, path, **kwargs):
+        captured.update(start=start, end=end, path=path, **kwargs)
+
+    monkeypatch.setattr(tab.gl, "export_tax_report_xlsx", fake_export)
+    monkeypatch.setattr(module, "QFileDialog", _fake_file_dialog(tmp_path / "tax.xlsx"))
+    messages = _Messages()
+    monkeypatch.setattr(module, "QMessageBox", messages)
+
+    exporter(tab)
+
+    assert "category_map" in captured
+    expected = SAVED_CATEGORY_MAP if saved else {}
+    assert captured["category_map"] == expected
+    # The ledger's contract is Dict[str, List[str]]; the whole section dict has
+    # nested user_inputs/variant members and must never arrive here.
+    assert all(isinstance(v, list) for v in captured["category_map"].values())
+    assert [kind for kind, _ in messages.calls] == ["information"]
+
+
+@pytest.mark.parametrize("module, exporter", _EXPORTERS)
+def test_export_writes_the_workbook_with_a_saved_map(
+    module, exporter, monkeypatch, tmp_path
+):
+    tab = _fresh_tab(tmp_path)
+    assert tab.profile_manager.save_section(PROFILE_SECTION, SAVED_CATEGORY_MAP, {}, [])
+
+    out_path = tmp_path / "tax.xlsx"
+    monkeypatch.setattr(module, "QFileDialog", _fake_file_dialog(out_path))
+    messages = _Messages()
+    monkeypatch.setattr(module, "QMessageBox", messages)
+
+    exporter(tab)
+
+    kinds = [kind for kind, _ in messages.calls]
+    assert "critical" not in kinds, messages.calls
+    assert kinds == ["information"]
+    assert out_path.exists()
+    wb = load_workbook(out_path, data_only=True)
+    assert "Summary" in wb.sheetnames
+
+
 if __name__ == "__main__":
     unittest.main()

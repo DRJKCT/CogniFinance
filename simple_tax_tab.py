@@ -795,8 +795,11 @@ class SimpleTaxTab(QWidget):
         if not path.endswith(".xlsx"):
             path += ".xlsx"
         try:
+            # load_section returns the whole section; the ledger only accepts
+            # its category_map member.
+            section = self.profile_manager.load_section(self._section_name()) or {}
             self.gl.export_tax_report_xlsx(start, end, path,
-                                           category_map=self.profile_manager.load_section(self._section_name()),
+                                           category_map=section.get("category_map", {}),
                                            include_medical=True, medical_accounts=[])
             QMessageBox.information(self, "Export complete", f"Tax report exported to:\n{path}")
         except Exception as e:

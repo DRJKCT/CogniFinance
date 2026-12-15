@@ -1,4 +1,5 @@
-"""Slice 4 #15: investment buy/sell are atomic with their lot rows."""
+"""Slice 4 #15: investment buy/sell (and superficial-loss application) are
+atomic with their lot rows."""
 from decimal import Decimal as D
 
 import crypto_engine
@@ -103,6 +104,52 @@ def test_return_of_capital_failure_rolls_back(tmp_path, monkeypatch):
 
     assert not ok and "nothing was posted" in msg
     assert len(gl.transactions) == before_txs
+
+
+def _superficial_loss_analysis(engine):
+    """A real superficial loss: 10 units bought at 10, sold at 8 inside the
+    61-day window, then 10 replacement units bought back at 8."""
+    assert engine.buy("ABC", "2025-12-01", D("10"), D("10"), "Checking Account")[0]
+    assert engine.sell("ABC", "2026-02-02", D("10"), D("8"), "Checking Account")[0]
+    assert engine.buy("ABC", "2026-02-10", D("10"), D("8"), "Checking Account")[0]
+    [row] = [r for r in engine.analyze_superficial_losses() if r["symbol"] == "ABC"]
+    assert row["pending"] == D("20.00")
+    return row
+
+
+def test_superficial_loss_lot_failure_rolls_back_the_ledger(tmp_path, monkeypatch):
+    gl, engine = _setup(tmp_path)
+    row = _superficial_loss_analysis(engine)
+    before_txs = len(gl.transactions)
+    before_lots = [(lot.quantity, lot.cost_basis_per_unit) for lot in engine.get_open_lots("ABC")]
+    monkeypatch.setattr(engine, "_log_undo_snapshot", _boom)
+
+    ok, msg = engine.apply_superficial_loss(row["realized_id"])
+
+    assert not ok and "nothing was posted" in msg
+    assert len(gl.transactions) == before_txs
+    assert [(lot.quantity, lot.cost_basis_per_unit) for lot in engine.get_open_lots("ABC")] == before_lots
+
+
+def test_superficial_loss_apply_posts_and_raises_cost_basis_together(tmp_path):
+    gl, engine = _setup(tmp_path)
+    row = _superficial_loss_analysis(engine)
+    before_txs = len(gl.transactions)
+
+    ok, msg = engine.apply_superficial_loss(row["realized_id"])
+
+    assert ok, msg
+    assert len(gl.transactions) == before_txs + 1
+    [lot] = engine.get_open_lots("ABC")
+    assert lot.cost_basis_per_unit == D("10.00")   # 8 + 20 / 10
+    conn, cur = gl._connect()
+    try:
+        cur.execute("SELECT COUNT(*) FROM sql_investment_superficial_applied")
+        assert cur.fetchone()[0] == 1
+    finally:
+        conn.close()
+    [after] = engine.analyze_superficial_losses()
+    assert (after["applied"], after["pending"], after["status"]) == (D("20.00"), D("0"), "applied")
 
 
 def test_split_failure_leaves_lots_untouched(tmp_path, monkeypatch):

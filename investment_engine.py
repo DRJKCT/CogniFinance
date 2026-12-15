@@ -2446,34 +2446,32 @@ class InvestmentEngine:
         quantity_by_id = {l.id: l.quantity for l in chosen}
 
         desc = f"Superficial loss added to cost base: {label} (loss sold {sale_date})"
-        ok, msg = self._post(sale_date, desc, [
-            (holding.account_name, amount, ZERO), (REALIZED_LOSSES_ACCOUNT, ZERO, amount),
-        ])
-        if not ok:
-            return False, msg
-        tx = self.gl.get_last_transaction()
-
-        conn, cur = self.gl._connect()
         try:
-            self._log_undo_snapshot(cur, holding_id, tx.id if tx else None, "sloss", lots)
-            for lot in chosen:
-                extra = shares.get(lot.id, ZERO)
-                if extra:
-                    cur.execute("UPDATE sql_investment_lots SET cost_basis_per_unit = ? WHERE id = ?",
-                                (str(lot.cost_basis_per_unit + extra / quantity_by_id[lot.id]), int(lot.id)))
-            cur.execute(
-                "INSERT INTO sql_investment_superficial_applied (realized_id, target_holding_id, tx_id, amount, applied_on) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (analysis["realized_id"], holding_id, tx.id if tx else 0, str(amount), _date.today().isoformat()),
-            )
-            conn.commit()
+            with self.gl.batch():
+                ok, msg = self._post(sale_date, desc, [
+                    (holding.account_name, amount, ZERO), (REALIZED_LOSSES_ACCOUNT, ZERO, amount),
+                ])
+                if not ok:
+                    raise ValueError(msg)
+                tx_id = self.gl.last_posted_id
+                conn = self.gl.require_batch_connection()
+                cur = conn.cursor()
+                self._log_undo_snapshot(cur, holding_id, tx_id, "sloss", lots)
+                for lot in chosen:
+                    extra = shares.get(lot.id, ZERO)
+                    if extra:
+                        cur.execute("UPDATE sql_investment_lots SET cost_basis_per_unit = ? WHERE id = ?",
+                                    (str(lot.cost_basis_per_unit + extra / quantity_by_id[lot.id]), int(lot.id)))
+                cur.execute(
+                    "INSERT INTO sql_investment_superficial_applied (realized_id, target_holding_id, tx_id, amount, applied_on) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (analysis["realized_id"], holding_id, tx_id if tx_id else 0, str(amount), _date.today().isoformat()),
+                )
+        except ValueError as e:
+            return False, f"Adding the loss to the cost base of '{label}' failed; nothing was posted: {e}"
         except Exception as e:
-            conn.rollback()
-            logger.error(f"InvestmentEngine: ledger posted a superficial-loss adjustment for '{label}' but the lot update failed: {e}")
-            return False, (f"The ledger entry was posted but updating cost basis failed ({e}). "
-                           f"Check this holding's lots manually.")
-        finally:
-            conn.close()
+            logger.error(f"InvestmentEngine: applying a superficial-loss adjustment for '{label}' failed atomically: {e}")
+            return False, (f"Adding the loss to the cost base of '{label}' failed; nothing was posted: {e}")
         return True, f"Added {amount} to the cost base of {label}."
 
     def get_superficial_exclusions(self, start_date: str, end_date: str) -> Dict[str, Decimal]:

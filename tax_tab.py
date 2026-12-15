@@ -768,7 +768,10 @@ class TaxTab(QWidget):
             path += ".xlsx"
 
         # Use the category map the user already configured on this tab.
-        category_map = self.profile_manager.load_section(self._section_name())
+        # load_section returns the whole section (category_map + user_inputs
+        # + variant + ...); the ledger only accepts the category_map member.
+        section = self.profile_manager.load_section(self._section_name()) or {}
+        category_map = section.get("category_map", {})
         medical_accounts = []
 
         try:
