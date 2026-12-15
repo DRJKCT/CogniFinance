@@ -20,7 +20,7 @@ from PyQt6.QtWidgets import (
     QLabel, QPushButton, QTextEdit, QDialog, QLineEdit, QComboBox,
     QDialogButtonBox, QMessageBox, QSizePolicy
 )
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QObject
 from PyQt6.QtGui import QFont, QPixmap, QImage
 
 from ledger import GeneralLedger
@@ -28,6 +28,11 @@ from desktop_sync_server import CogniSyncServer
 from protocol import make_pairing_code
 
 logger = logging.getLogger(__name__)
+
+class _StatusBridge(QObject):
+    result = pyqtSignal(object)
+    finished = pyqtSignal()
+
 
 class SyncTab(QWidget):
     """Self-contained Mobile Sync tab."""
@@ -42,6 +47,10 @@ class SyncTab(QWidget):
         self.sync_status_timer = None
         self.sync_timeout_timer = None
         self.sync_qr_pixmap = None
+        self._status_in_flight = False
+        self._status_bridge = _StatusBridge(self)
+        self._status_bridge.result.connect(self._apply_status)
+        self._status_bridge.finished.connect(self._status_finished)
         self._init_ui()
 
     def _init_ui(self):
@@ -223,8 +232,12 @@ class SyncTab(QWidget):
     def _sync_request(self, path: str):
         if self.sync_server is None:
             return None
-        ctx = self.sync_server.sync_context
-        url = f"http://127.0.0.1:{self.sync_server.server_port}{path}"
+        return self._request_status(self.sync_server, path)
+
+    @staticmethod
+    def _request_status(server, path: str):
+        ctx = server.sync_context
+        url = f"http://127.0.0.1:{server.server_port}{path}"
         body = json.dumps({"session_id": ctx.session_id}).encode("utf-8")
         request = urllib.request.Request(url, data=body, method="POST", headers={
             "Content-Type": "application/json",
@@ -233,13 +246,31 @@ class SyncTab(QWidget):
         try:
             with urllib.request.urlopen(request, timeout=0.5) as response:
                 return json.loads(response.read().decode("utf-8"))
-        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as e:
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
             return None
 
     def poll_mobile_sync_status(self):
+        if self.sync_server is None or self._status_in_flight:
+            return
+        server = self.sync_server
+        self._status_in_flight = True
+
+        def worker():
+            try:
+                result = self._request_status(server, "/api/status")
+            except Exception:
+                result = None
+            self._status_bridge.result.emit(result)
+            self._status_bridge.finished.emit()
+
+        threading.Thread(target=worker, daemon=True, name="SyncStatusPoll").start()
+
+    def _status_finished(self):
+        self._status_in_flight = False
+
+    def _apply_status(self, result):
         if self.sync_server is None:
             return
-        result = self._sync_request("/api/status")
         if result is None:
             if self.sync_thread is not None and not self.sync_thread.is_alive():
                 self._append_sync_log("Sync completed successfully. Server shutting down.")
