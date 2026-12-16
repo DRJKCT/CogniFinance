@@ -24,7 +24,9 @@ from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QObject
 from PyQt6.QtGui import QFont, QPixmap, QImage
 
 from ledger import GeneralLedger
-from desktop_sync_server import CogniSyncServer
+from desktop_sync_server import (
+    ACCOUNT_TYPES, CogniSyncServer, infer_account_type,
+)
 from protocol import make_pairing_code
 
 logger = logging.getLogger(__name__)
@@ -260,8 +262,15 @@ class SyncTab(QWidget):
                 result = self._request_status(server, "/api/status")
             except Exception:
                 result = None
-            self._status_bridge.result.emit(result)
-            self._status_bridge.finished.emit()
+            # The tab (and this bridge) can be destroyed while the poll is in
+            # flight. Emitting on a deleted QObject raises RuntimeError; there
+            # is no receiver left, but the in-flight flag must still clear so
+            # the poller is not wedged forever.
+            try:
+                self._status_bridge.result.emit(result)
+                self._status_bridge.finished.emit()
+            except RuntimeError:
+                self._status_in_flight = False
 
         threading.Thread(target=worker, daemon=True, name="SyncStatusPoll").start()
 
@@ -312,8 +321,9 @@ class SyncTab(QWidget):
             form = QFormLayout(dialog)
             name_edit = QLineEdit(name)
             type_combo = QComboBox()
-            for account_type in ("Asset", "Liability", "Equity", "Revenue", "Expense"):
+            for account_type in ACCOUNT_TYPES:
                 type_combo.addItem(account_type)
+            type_combo.setCurrentText(infer_account_type(name))
             form.addRow("Account:", name_edit)
             form.addRow("Type:", type_combo)
             buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)

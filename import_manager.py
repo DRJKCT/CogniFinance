@@ -20,7 +20,7 @@ from PyQt6.QtGui import QColor
 
 from ledger import GeneralLedger, MERCHANT_MEMORY_PROMOTE_THRESHOLD, MERCHANT_MEMORY_SUGGEST_THRESHOLD
 from pdf_import import PDFImportThread, normalize_statement_date
-from ofx_import import OFXImportThread, record_merchant_learning_for_last_transaction, lines_with_fx
+from ofx_import import OFXImportThread, record_merchant_learning_for_last_transaction, lines_with_fx, category_leg_index
 from merchant_normalization import normalize_merchant
 
 import simple_mode
@@ -699,16 +699,24 @@ class ImportManager(QObject):
         unverified = review.get("unverified_count", 0)
         suggested_matches = review.get("suggested_matches", [])
         rejected = review.get("rejected_by_ledger", [])
+        duplicates = review.get("skipped_duplicates", 0)
+        merge_errors: List[str] = []
 
         if suggested_matches:
             dialog = SuggestedMatchesDialog(suggested_matches, self.gl, self.parent)
             if dialog.exec() == QDialog.DialogCode.Accepted:
-                self._process_confirmed_matches(dialog.get_confirmations())
+                merge_errors = self._process_confirmed_matches(dialog.get_confirmations())
                 rejected_count = self._process_rejected_matches(dialog.get_rejections(), source="pdf")
                 imported_count += rejected_count
 
         summary = f"Imported {imported_count} transactions successfully."
-        needs_review = bool(skipped or mismatches or unverified or rejected)
+        needs_review = bool(skipped or mismatches or unverified or rejected or merge_errors)
+
+        if duplicates:
+            # Re-importing a statement must be idempotent, but the user still
+            # needs to be told some rows were skipped as already imported.
+            summary += (f"\n\nSkipped {duplicates} line(s) already imported from "
+                        "this statement (duplicate statement id).")
 
         if needs_review:
             parts = []
@@ -716,14 +724,20 @@ class ImportManager(QObject):
             if mismatches: parts.append(f"{len(mismatches)} transaction(s) failed a balance sanity check")
             if unverified: parts.append(f"{unverified} transaction(s) could not be balance-checked")
             if rejected: parts.append(f"{len(rejected)} transaction(s) were rejected by the ledger")
+            if merge_errors: parts.append(f"{len(merge_errors)} suggested merge(s) could not be applied")
             summary += "\n\nHowever, " + "; ".join(parts) + ". Please review before trusting this import."
 
             box = QMessageBox(self.parent)
-            box.setIcon(QMessageBox.Icon.Warning if (skipped or mismatches) else QMessageBox.Icon.Information)
+            box.setIcon(QMessageBox.Icon.Warning if (skipped or mismatches or merge_errors)
+                        else QMessageBox.Icon.Information)
             box.setWindowTitle("Import Complete - Review Needed")
             box.setText(summary)
 
             detail_lines = []
+            if merge_errors:
+                detail_lines.append("=== Suggested merges that could not be applied ===")
+                detail_lines.extend(f"- {message}" for message in merge_errors)
+                detail_lines.append("")
             if skipped:
                 detail_lines.append("=== Lines that could not be parsed ===")
                 for item in skipped[:50]: detail_lines.append(f"[{item['file']}] {item['reason']}\n    {item['line']}")
@@ -733,6 +747,15 @@ class ImportManager(QObject):
                 detail_lines.append("=== Transactions that failed the balance check ===")
                 for item in mismatches[:50]: detail_lines.append(f"[{item['file']}] {item['date']} - {item['description']}: {item['detail']}")
                 if len(mismatches) > 50: detail_lines.append(f"... and {len(mismatches) - 50} more")
+            if rejected:
+                # The summary only carries the rejected count; without the rows
+                # and reasons here the user cannot tell what failed or why.
+                detail_lines.append("=== Transactions rejected by the ledger ===")
+                for item in rejected[:50]:
+                    detail_lines.append(
+                        f"[{item['file']}] {item['date']} - {item['description']}: {item['reason']}")
+                if len(rejected) > 50: detail_lines.append(f"... and {len(rejected) - 50} more")
+                detail_lines.append("")
             if detail_lines: box.setDetailedText("\n".join(detail_lines))
 
             box.setStandardButtons(QMessageBox.StandardButton.Ok)
@@ -749,7 +772,9 @@ class ImportManager(QObject):
 
         suggested_matches = review.get("suggested_matches", [])
         total_skipped = review.get("skipped_count", 0)
+        duplicate_skips = review.get("skipped_duplicates", 0)
         new_accounts = review.get("new_accounts", [])
+        merge_errors: List[str] = []
 
         if new_accounts:
             names = ", ".join([f"{n} ({t})" for n, t in new_accounts])
@@ -758,12 +783,18 @@ class ImportManager(QObject):
         if suggested_matches:
             dialog = SuggestedMatchesDialog(suggested_matches, self.gl, self.parent)
             if dialog.exec() == QDialog.DialogCode.Accepted:
-                self._process_confirmed_matches(dialog.get_confirmations())
+                merge_errors = self._process_confirmed_matches(dialog.get_confirmations())
                 rejected_count = self._process_rejected_matches(dialog.get_rejections(), source="ofx")
                 imported_count += rejected_count
 
         summary_msg = f"Successfully imported {imported_count} transaction(s).\n"
         if total_skipped > 0: summary_msg += f"Skipped/Rejected by Ledger: {total_skipped}.\n"
+        if duplicate_skips > 0:
+            summary_msg += (f"{duplicate_skips} transaction(s) were already imported from this "
+                            "account (duplicate FITID) and were skipped.\n")
+        if merge_errors:
+            summary_msg += f"\n{len(merge_errors)} suggested merge(s) could not be applied:\n"
+            summary_msg += "\n".join(f"  - {message}" for message in merge_errors) + "\n"
         needs_review = review.get("needs_review", [])
         if needs_review:
             summary_msg += f"\n{len(needs_review)} transaction(s) need review:\n"
@@ -775,11 +806,28 @@ class ImportManager(QObject):
                 f"{warning['statement_balance']}, ledger has {warning['ledger_balance']} "
                 f"as of {warning['end_date']}. Check for missing or duplicate rows.\n")
         summary_msg += "\nNote: Transactions are currently categorized as 'Uncategorized'. Please review them in the Transactions tab or set up Category Rules."
+        clearing_transfers = review.get("clearing_account_transfers", 0)
+        if clearing_transfers:
+            summary_msg += (
+                f"\n\nClearing account: {clearing_transfers} imported transaction(s) were posted "
+                "against 'Uncategorized Transfer', an Asset clearing account. That account keeps "
+                "a negative balance until you recategorize each of those transactions against the "
+                "account the money actually came from (or split the transaction across it).\n")
         QMessageBox.information(self.parent, "Import Complete", summary_msg)
 
         self.data_imported.emit()
 
-    def _process_confirmed_matches(self, confirmations: List[Dict[str, Any]]):
+    def _process_confirmed_matches(self, confirmations: List[Dict[str, Any]]) -> List[str]:
+        """Apply the merges the user confirmed in the suggested-matches dialog.
+
+        Returns one human-readable message per merge that could not be applied,
+        so the caller can show it instead of reporting success. A bank_to_bank
+        merge removes the statement line's existing duplicate row; if that row
+        cannot be voided (it is reconciled, or locked) the merge is refused
+        BEFORE the pending row is edited, because reconciling the merged row
+        anyway would leave two reconciled rows for the same money.
+        """
+        errors: List[str] = []
         for conf in confirmations:
             pending_id = conf["pending_id"]
             p_tx = conf["parsed_tx"]
@@ -788,26 +836,61 @@ class ImportManager(QObject):
             if "statement_balance" in p_tx:
                 bank_date = normalize_statement_date(bank_date) or datetime.now().strftime("%Y-%m-%d")
             bank_desc = p_tx.get("description", "")
+            incoming_imp_id = p_tx.get("imported_id")
             tx = next((t for t in self.gl.transactions if t.id == pending_id), None)
-            if tx:
-                # l.fx keeps a foreign-currency line's native amount and rate through the edit.
-                existing_lines = [(l.id, l.account_name, l.dr, l.cr, l.fx) for l in tx.lines]
-                ok, msg, new_tx_id = self.gl.edit_transaction(
-                    pending_id, bank_date, bank_desc, existing_lines)
-                if ok:
-                    if new_tx_id is not None:
-                        self.gl.mark_reconciled(new_tx_id, True)
-                    if match_type == "bank_to_bank":
-                        duplicate_imp_id = p_tx.get("imported_id")
-                        if duplicate_imp_id:
-                            duplicate_tx = next(
-                                (t for t in self.gl.transactions
-                                 if t.imported_id == duplicate_imp_id and not t.is_voided),
-                                None)
-                            if duplicate_tx:
-                                self.gl.void_transaction(duplicate_tx.id)
-                else:
-                    logger.warning(f"Failed to merge match {pending_id}: {msg}")
+            if tx is None:
+                message = (f"Merge skipped: pending transaction {pending_id} "
+                           "no longer exists.")
+                logger.error(message)
+                errors.append(message)
+                continue
+
+            if match_type == "bank_to_bank" and incoming_imp_id:
+                # The statement line already reached the ledger through another
+                # import; that duplicate row is what this merge consolidates.
+                # Never target the pending row itself (a re-import of the same
+                # statement matches its own row).
+                duplicate_tx = next(
+                    (t for t in self.gl.transactions
+                     if t.imported_id == incoming_imp_id and not t.is_voided
+                     and t.id != pending_id),
+                    None)
+                if duplicate_tx is not None:
+                    if duplicate_tx.reconciled:
+                        message = (
+                            f"Merge failed for transaction {pending_id}: the duplicate "
+                            f"transaction {duplicate_tx.id} for statement id "
+                            f"'{incoming_imp_id}' is reconciled and cannot be voided. "
+                            "Unreconcile it first; nothing was merged.")
+                        logger.error(message)
+                        errors.append(message)
+                        continue
+                    void_ok, void_msg = self.gl.void_transaction(duplicate_tx.id)
+                    if not void_ok:
+                        message = (
+                            f"Merge failed for transaction {pending_id}: could not void "
+                            f"the duplicate transaction {duplicate_tx.id} "
+                            f"({void_msg}). Nothing was merged.")
+                        logger.error(message)
+                        errors.append(message)
+                        continue
+
+            # l.fx keeps a foreign-currency line's native amount and rate through the edit.
+            existing_lines = [(l.id, l.account_name, l.dr, l.cr, l.fx) for l in tx.lines]
+            # Record the incoming statement's fitid on the merged row. Without
+            # it the merge keeps the pending row's old id, and re-parsing the
+            # same statement sees an unknown fitid and imports a duplicate.
+            ok, msg, new_tx_id = self.gl.edit_transaction(
+                pending_id, bank_date, bank_desc, existing_lines,
+                imported_id=incoming_imp_id)
+            if not ok:
+                message = f"Failed to merge match {pending_id}: {msg}"
+                logger.error(message)
+                errors.append(message)
+                continue
+            if new_tx_id is not None:
+                self.gl.mark_reconciled(new_tx_id, True)
+        return errors
 
     def _process_rejected_matches(self, rejected_txs: List[Dict[str, Any]], source: str):
         imported = 0
@@ -820,7 +903,16 @@ class ImportManager(QObject):
             imp_id = tx.get("imported_id")
             if not imp_id and source == "pdf":
                 amount = tx.get("amount", 0)
-                imp_id = f"rejected::{date_str}::{desc[:40]}::{amount}"
+                file_key = tx.get("file_key")
+                # A rejected match has no fitid of its own here. The id still
+                # has to be statement-specific: without the file fingerprint
+                # the same date/description/amount rejected from two different
+                # PDFs collides, and the second re-post is refused as a
+                # duplicate imported_id.
+                if file_key:
+                    imp_id = f"rejected::{file_key}::{date_str}::{desc[:40]}::{amount}"
+                else:
+                    imp_id = f"rejected::{date_str}::{desc[:40]}::{amount}"
             ok, msg = self.gl.record_transaction(date_str, desc, lines, imported_id=imp_id, persist=True, surface="import")
             if ok:
                 imported += 1
@@ -829,6 +921,7 @@ class ImportManager(QObject):
                     merchant_key=tx.get("merchant_key"),
                     merchant_display=tx.get("merchant_display"),
                     category_suggested=tx.get("category_suggested"),
+                    category_line_index=category_leg_index(tx),
                 )
                 if source == "pdf" and tx.get("statement_balance") is not None:
                     self.gl.record_statement_balance(tx["contra_account"], date_str, tx["statement_balance"], source="rejected_match")

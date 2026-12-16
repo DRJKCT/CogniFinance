@@ -969,6 +969,9 @@ class GeneralLedger(PeriodLockMixin):
 
         active_conn = getattr(self, "_active_transaction_conn", None)
         if active_conn is not None:
+            violation = self._batch_owner_violation()
+            if violation:
+                raise RuntimeError(violation)
             row = active_conn.execute(
                 "SELECT 1 FROM sql_transactions WHERE imported_id = ? LIMIT 1",
                 (imported_id,)
@@ -1107,6 +1110,21 @@ class GeneralLedger(PeriodLockMixin):
         """The connection of the active batch, or None when no batch is open."""
         return self._active_transaction_conn
 
+    def _batch_owner_violation(self) -> Optional[str]:
+        """Why the calling thread may not touch the active batch, or None.
+
+        The batch connection belongs to the thread that opened it (SQLite
+        connections are thread-affine). Every write path checks this first so a
+        foreign thread gets one clear refusal instead of a raw sqlite
+        ProgrammingError -- or, for an in-memory-only post, silently joining the
+        batch's pending list.
+        """
+        if self._active_transaction_conn is None:
+            return None
+        if self._active_transaction_owner != threading.get_ident():
+            return "The ledger batch is owned by another thread."
+        return None
+
     def require_batch_connection(self):
         """The active batch connection, refusing when absent or owned elsewhere.
 
@@ -1116,8 +1134,9 @@ class GeneralLedger(PeriodLockMixin):
         conn = self._active_transaction_conn
         if conn is None:
             raise RuntimeError("No ledger batch is active.")
-        if self._active_transaction_owner != threading.get_ident():
-            raise RuntimeError("The ledger batch is owned by another thread.")
+        violation = self._batch_owner_violation()
+        if violation:
+            raise RuntimeError(violation)
         return conn
 
     def _apply_transaction_to_accounts(self, tx: Transaction):
@@ -1654,6 +1673,16 @@ class GeneralLedger(PeriodLockMixin):
             logger.warning(f"Ledger rejected transaction '{description}': {lock_msg}")
             return False, lock_msg
 
+        # A batch belongs to the thread that began it. Refuse a post from any
+        # other thread up front, with one clear answer: it must not be written
+        # on that connection nor added to the batch's pending list (the
+        # in-memory-only path skipped _persist_transaction and used to queue
+        # itself silently).
+        owner_msg = self._batch_owner_violation()
+        if owner_msg:
+            logger.warning(f"Ledger rejected transaction '{description}': {owner_msg}")
+            return False, owner_msg
+
         if imported_id and self._imported_id_exists(imported_id):
             msg = f"Duplicate imported transaction ID: {imported_id}"
             logger.warning(f"Ledger rejected transaction '{description}': {msg}")
@@ -1799,6 +1828,9 @@ class GeneralLedger(PeriodLockMixin):
         # normal one-transaction/one-connection behavior.
         active_conn = self._active_transaction_conn
         if active_conn is not None:
+            violation = self._batch_owner_violation()
+            if violation:
+                raise RuntimeError(violation)
             cur = active_conn.cursor()
             cur.execute(
                 "INSERT INTO sql_transactions (date, description, imported_id, reconciled) VALUES (?, ?, ?, ?)",
@@ -2409,9 +2441,22 @@ class GeneralLedger(PeriodLockMixin):
                 imported += 1
         return imported
 
-    def mark_reconciled(self, tx_id: int, reconciled: bool):
+    def mark_reconciled(self, tx_id: int, reconciled: bool) -> bool:
+        """Set or clear a transaction's reconciled flag.
+
+        A voided original and its reversal are a closed pair: neither may be
+        reconciled. Ticking one would count it in cleared_balance_as_of() and
+        corrupt the cleared balance the reconciliation screen checks against
+        the statement. Returns False and changes nothing in that case.
+        Raises ValueError when the transaction does not exist.
+        """
         for tx in self.transactions:
             if tx.id == tx_id:
+                if tx.is_voided or tx.reverses_tx_id:
+                    logger.warning(
+                        "Refused to change reconciled=%s on voided/reversal "
+                        "transaction %s", reconciled, tx_id)
+                    return False
                 self.assert_tx_unlocked(tx)   # raises PeriodLockedError (a ValueError)
                 tx.reconciled = reconciled
                 conn, cur = self._connect()
@@ -2453,7 +2498,7 @@ class GeneralLedger(PeriodLockMixin):
                         self.refresh_recurring_candidates()
                     except Exception:
                         logger.exception("Recurring detection: refresh failed after reconcile")
-                return
+                return True
         raise ValueError("Transaction not found.")
 
     def get_unreconciled_transactions(self) -> List[Transaction]:
@@ -4390,7 +4435,7 @@ class GeneralLedger(PeriodLockMixin):
         self._load_from_db()
         return True, "Transaction voided and reversed."
 
-    def edit_transaction(self, tx_id: int, new_date: str, new_description: str, new_lines: List[tuple], reason: Optional[str] = None) -> Tuple[bool, str, Optional[int]]:
+    def edit_transaction(self, tx_id: int, new_date: str, new_description: str, new_lines: List[tuple], reason: Optional[str] = None, imported_id: Optional[str] = None) -> Tuple[bool, str, Optional[int]]:
         """
         APPEND-ONLY EDIT: Voids the original transaction and creates a brand new
         one with the updated details. Preserves the immutable audit trail.
@@ -4399,6 +4444,11 @@ class GeneralLedger(PeriodLockMixin):
 
         new_lines items are (line_id, account, dr, cr) or, for a line on a
         foreign-currency account, (line_id, account, dr, cr, FxInfo).
+
+        imported_id: the statement id (fitid) the corrected row should carry.
+        None keeps the original row's id. An import merge passes the incoming
+        statement's id so re-parsing that same statement dedupes against the
+        merged row instead of importing it again.
         """
         guard_msg = self._investment_crypto_lock_message(tx_id)
         if guard_msg:
@@ -4481,11 +4531,17 @@ class GeneralLedger(PeriodLockMixin):
                 cur.execute(self._LINE_INSERT_SQL, self._line_params(reversal_tx_id, line))
             cur.execute("UPDATE sql_transactions SET is_voided = 1, reversed_by_tx_id = ? WHERE id = ?", (reversal_tx_id, tx_id))
 
-            # 4. Insert new transaction (the corrected version)
+            # 4. Insert new transaction (the corrected version). It is NOT
+            # a reversal: reverses_tx_id stays NULL so the Home/Money/matcher
+            # consumers (which hide reversal-tagged rows) keep showing it.
+            # Only the offsetting reversal row above carries that tag.
+            # The caller may supply the incoming statement's fitid; otherwise
+            # the corrected row keeps the original row's id.
+            corrected_imp_id = imported_id if imported_id is not None else old_imp_id
             cur.execute(
                 "INSERT INTO sql_transactions (date, description, imported_id, reconciled, is_voided, reverses_tx_id, change_reason) "
-                "VALUES (?, ?, ?, 0, 0, ?, ?)",
-                (new_date, new_description, old_imp_id, tx_id, reason)
+                "VALUES (?, ?, ?, 0, 0, NULL, ?)",
+                (new_date, new_description, corrected_imp_id, reason)
             )
             new_tx_id = cur.lastrowid
 
@@ -5011,22 +5067,36 @@ class GeneralLedger(PeriodLockMixin):
             return False, "Backup path cannot be the same as the main data"
 
 
-        conn, cur = self._connect()
+        # Export to a sibling scratch file first: the destination is only
+        # replaced once a complete, hardened export exists. A failed export
+        # therefore leaves the previous backup untouched instead of deleting
+        # it and stranding a partial file in its place.
+        tmp_path = backup_path + ".tmp"
         try:
-            if os.path.exists(backup_path):
-                os.remove(backup_path)
-            escaped_path = backup_path.replace("'", "''")
-            cur.execute(f"ATTACH DATABASE '{escaped_path}' AS backup KEY \"x'{self.dek_hex}'\"")
-            cur.execute("SELECT sqlcipher_export('backup')")
-            cur.execute("DETACH DATABASE backup")
-            conn.commit()
-            self._harden_file_permissions(backup_path)
+            if os.path.exists(tmp_path):
+                os.remove(tmp_path)
+            escaped_path = tmp_path.replace("'", "''")
+            conn, cur = self._connect()
+            try:
+                cur.execute(f"ATTACH DATABASE '{escaped_path}' AS backup KEY \"x'{self.dek_hex}'\"")
+                cur.execute("SELECT sqlcipher_export('backup')")
+                cur.execute("DETACH DATABASE backup")
+                conn.commit()
+            finally:
+                conn.close()
+            self._harden_file_permissions(tmp_path)
+            os.replace(tmp_path, backup_path)
             return True, f"Encrypted backup created at {backup_path}"
         except Exception as e:
-            conn.rollback()
+            try:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except OSError as cleanup_error:
+                logger.warning(
+                    "create_encrypted_backup(): could not remove partial backup "
+                    f"{tmp_path}: {cleanup_error}"
+                )
             return False, str(e)
-        finally:
-            conn.close()
 
     # ---------------- Transaction History ----------------
 
@@ -5109,15 +5179,21 @@ class GeneralLedger(PeriodLockMixin):
 
     def get_transactions_for_account(self, account_name: str, start_date: Optional[str] = None, end_date: Optional[str] = None) -> List[Transaction]:
         """
-        All (non-voided) transactions touching a given account, optionally
+        All non-voided transactions touching a given account, optionally
         bounded by date range, regardless of reconciled state -- used by
         the reconciliation tab to show a full statement window rather than
         only never-reconciled items.
+
+        A voided original and the reversal that cancels it are a closed pair;
+        both are left out together. Showing the stale original let it be
+        ticked in the reconciliation table and corrupt the cleared balance.
         """
         if account_name not in self.accounts:
             raise ValueError(f"Account '{account_name}' does not exist.")
         results = []
         for tx in self.transactions:
+            if tx.is_voided or tx.reverses_tx_id:
+                continue
             if start_date and tx.date < start_date:
                 continue
             if end_date and tx.date > end_date:

@@ -81,10 +81,10 @@ def test_ofx_foreign_statement_rates_dedupe_and_merge(tmp_path):
     assert gl.accounts[acct].currency == "USD" and len(txns) == 3
     assert all(len(line) == 3 for tx in txns for line in tx["lines"])
     by_id = {tx["imported_id"]: tx for tx in txns}
-    assert by_id["U1"]["fx"][acct].rate == D("1.30")
-    assert by_id["U1"]["lines"][1][2] == D("58.76")
-    assert by_id["U2"]["fx"][acct].rate == D("1.40")
-    assert by_id["U2"]["lines"][0][1] == D("1400.00")
+    assert by_id[f"{acct}::U1"]["fx"][acct].rate == D("1.30")
+    assert by_id[f"{acct}::U1"]["lines"][1][2] == D("58.76")
+    assert by_id[f"{acct}::U2"]["fx"][acct].rate == D("1.40")
+    assert by_id[f"{acct}::U2"]["lines"][0][1] == D("1400.00")
 
     result = _run_ofx_thread(path, gl)
     assert result.get("n") == 3 and "err" not in result, result

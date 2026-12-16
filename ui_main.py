@@ -1647,7 +1647,11 @@ class BudgetApp(QMainWindow):
         self._set_ledger_locked(False)
 
         # The box is only offered when the user opted out of the strict lock.
-        if getattr(self._lock_screen, 'save_to_keyring', False) and keyring is not None:
+        # A recovery passphrase is never cached: it is the break-glass credential
+        # and main.py deliberately refuses to save it too.
+        if (not used_recovery
+                and getattr(self._lock_screen, 'save_to_keyring', False)
+                and keyring is not None):
             try:
                 db_dir = os.path.dirname(self.gl.db_path)
                 keyring_key = f"ledger_db::{os.path.abspath(db_dir)}"

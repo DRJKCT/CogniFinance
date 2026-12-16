@@ -139,6 +139,11 @@ class ReconcileTab(QWidget):
 
         layout.addWidget(session_box)
 
+        self.sign_hint_label = QLabel("")
+        self.sign_hint_label.setWordWrap(True)
+        self.sign_hint_label.setStyleSheet("color: gray;")
+        layout.addWidget(self.sign_hint_label)
+
         info = QLabel(
             "Select a row and press Space (or click) to toggle reconciled. "
             "Shift+Up/Down selects a range. Ctrl+Enter finishes once the "
@@ -216,6 +221,7 @@ class ReconcileTab(QWidget):
 
     def refresh_data(self):
         account = self._current_account()
+        self._update_sign_hint(account)
 
         # Remember what was selected/focused before the rebuild, by transaction
         # id -- rebuilding the tree creates brand-new QTreeWidgetItem objects,
@@ -351,6 +357,37 @@ class ReconcileTab(QWidget):
                 "Use \"Reopen Last Period\" if a correction is needed."
             )
 
+    def _update_sign_hint(self, account):
+        """Explain the sign convention a liability statement must be entered in.
+
+        Card and line-of-credit statements are read in bank sign: a negative
+        ending balance means money is owed. The ledger stores a liability
+        credit-normal (positive when owed), so the tab reverses the entered
+        figure before comparing it with the cleared balance.
+        """
+        acc = self.gl.accounts.get(account) if account else None
+        if acc is not None and acc.account_type == "Liability":
+            self.sign_hint_label.setText(
+                "Liability statement: enter the ending balance exactly as the "
+                "statement shows it (bank sign \u2014 negative when you owe). "
+                "The tab reverses it to the ledger's credit-normal balance "
+                "before comparing.")
+        else:
+            self.sign_hint_label.setText("")
+
+    def _statement_balance_in_ledger_sign(self, statement_balance, account=None):
+        """Convert an entered statement balance to the ledger's sign convention.
+
+        ``cleared_balance_as_of`` returns a liability in credit-normal form
+        (positive when owed), while the statement is entered in bank sign
+        (negative when owed). Without this flip a card statement can never tie.
+        """
+        account = self._current_account() if account is None else account
+        acc = self.gl.accounts.get(account) if account else None
+        if acc is not None and acc.account_type == "Liability":
+            return -statement_balance
+        return statement_balance
+
     def _update_difference(self):
         account = self._current_account()
         end_date = self.end_date_edit.date().toString("yyyy-MM-dd") if account else None
@@ -369,7 +406,8 @@ class ReconcileTab(QWidget):
             self.find_errors_btn.setEnabled(False)
             return
 
-        difference = statement_balance - cleared
+        expected = self._statement_balance_in_ledger_sign(statement_balance, account)
+        difference = expected - cleared
         self.diff_label.setText(
             f"Cleared: ${cleared:.2f}  |  Statement: ${statement_balance:.2f}  |  Difference: ${difference:.2f}"
         )
@@ -459,7 +497,9 @@ class ReconcileTab(QWidget):
             return
         end_date = self.end_date_edit.date().toString("yyyy-MM-dd")
         cleared = self.gl.cleared_balance_as_of(account, end_date)
-        delta = statement_balance - cleared
+        # Same liability sign flip as the live difference, otherwise "Find
+        # Errors" analyses the wrong delta on a card account.
+        delta = self._statement_balance_in_ledger_sign(statement_balance, account) - cleared
 
         if delta == 0:
             return

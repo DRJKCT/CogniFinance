@@ -1,0 +1,48 @@
+Remediation status report — before P0
+Short version: all 17 original findings have code and tests, but the independent audits found three data-loss/security paths (P0), five accounting defects (P1), and three test-integrity defects (P2) that the green suite does not cover. Do not use Restore or trust a failed backup until P0 is fixed.
+
+🧠 From Hindsight memory (Conventions and patterns) — this project's convention is a test-first approach for new work; the plan below applies that to every fix (red test first).
+
+What is done
+16 board cards done: #2, #3, #4, #5, #6, #7, #9, #10, #11, #13, #16, #17, the test foundation, the #15 design spike, the lockout test-isolation fix, and the OFX audit.
+All 17 findings were implemented with regression tests, plus the low-severity backlog and the #15 batch API.
+Suite green: 874 non-UI / 35 skipped and 560 UI, reproduced independently by three agents.
+Skill and memory updated with the implementer/reviewer workflow; the user's manual GitHub commits are recorded as the version-control source.
+The green is real. It is also not evidence for P0–P2, which is why this report exists.
+
+P0 — data loss and secrets (nothing done)
+#	Defect	Where	Required fix
+P0-1	Restore destroys the ledger: no validation of the candidate, shutil.copy2 over the live DB, pre-restore snapshot deleted unconditionally. A corrupt/wrong-key file reports success and quits.	backup_manager.py:126-147	Open the candidate with the DEK and run SELECT count(*) FROM sqlite_master before touching the live DB; keep the snapshot; verify the reopened DB; return False without quitting.
+P0-2	Failed backup deletes the previous backup: destination removed before export; failure leaves a 0-byte file and the old backup gone.	ledger.py:5016-5027	Export to path.tmp; os.replace only on success; delete the partial on failure; never touch the old file first.
+P0-3	DEK temp file leaks: _on_process_error never clears it, and TestRunnerManager.cleanup() blocks finished, so closing mid-audit leaves the raw DEK in %LOCALAPPDATA%\Temp.	deep_integrity_checker.py:97-100, TestRunnerManager.py:233-252	Clear in _on_process_error and in the cleanup path; test the file is gone after FailedToStart and after cleanup().
+No test exists for any of these today. Each needs a failing test first.
+
+P1 — accounting correctness (nothing done)
+#	Defect	Where	Required fix
+P1-1	Replacement rows carry reverses_tx_id, so edited/merged transactions vanish from Money/Home and the matcher.	ledger.py:4486-4488; consumers home_data.py:235, money_data.py:148, reconciliation_matcher.py:65	Only the reversal row gets the tag; test the corrected row appears in Money/Home.
+P1-2	Merge loses the incoming imported_id; re-parsing the statement imports the merged row as a duplicate.	import_manager.py:795-808; ledger.py:981	Record the incoming fitid (or both); test zero new rows on re-parse for mobile_to_bank and bank_to_bank.
+P1-3	Voided originals appear in reconciliation and can be reconciled, corrupting cleared balance.	ledger.py:5119-5126, reconcile_tab.py:256,341-344, mark_reconciled ledger.py:2412-2425	Filter void/reversal pairs and refuse mark_reconciled on voided; test cleared balance unchanged after voiding.
+P1-4	FX reconciliation mixes base and native amounts; PDF does not add up; find-errors misses transpositions.	reconciliation_errors.py:19, ledger.py:5103-5104, report_engine.py:32-34,80	Pick one currency (native matches the statement) and use it in all three; test a USD account at 1.30.
+P1-5	Merge ignores void_transaction failure; if reached, leaves two reconciled rows.	import_manager.py:800-808	Check the result and fail the merge loudly; test the reconciled-duplicate case.
+P2 — test integrity (nothing done)
+#	Defect	Where	Required fix
+P2-1	UI gate writes the real ui_config.json (800x750 from the last run).	test/ui/test_app_smoke.py:55 → ui_main.py:196-199; test/conftest.py patches 15 paths but not config.UI_CONFIG_PATH/ui_config.UI_CONFIG_PATH	Patch both to tmp_path; assert the real file's mtime is unchanged after the smoke test.
+P2-2	Batch API has no owner check on the post path: a UI-thread post can silently join the HTTP thread's batch.	ledger.py:1671, _persist_transaction 1800-1815; server batch desktop_sync_server.py:822-830; UI reprocess sync_tab.py:336-348	Enforce _active_transaction_owner on record_transaction/_imported_id_exists; test a foreign-thread post is refused, not absorbed.
+P2-3	No findings→test map: slice numbers exist only in docstrings; several changed files have no test reference.	tree-wide	Commit a findings→test table and a #<n> marker in each regression test.
+Also needed before the "regression test per finding" claim stands: behavior tests for #5/#13 (not signal/stub), a real recovery-dialog test, and fixes for helper-only tests (CSV/price dates, section headers, tax constants) plus the vacuous tour-practice isolation test.
+
+P3 — remaining medium/low (not done)
+Rejection reasons never shown (card t_0fpj9ogy); rejected:: re-post id lacks a file fingerprint; OFX fitids not namespaced per account (ofx_import.py:187-188); resent sync batch after restart fails wholesale (desktop_sync_server.py:823-829); recovery key cached in the keyring (ui_main.py:1650-1656); malformed ui_config.json startup TypeError (main.py:637-642); CREDITLINE detected as Asset (ofx_import.py:35-43); liability sign mismatch between OFX and reconcile UI; skipped-duplicate count unused (pdf_import.py:240); dead _infer_account_type (desktop_sync_server.py:198-202); unguarded poll signal (sync_tab.py:258-264); dead code in reconcile_tab.py:382.
+Low-severity backlog card t_p7vxo2i5 is code-complete but fails "each item has a test" for nine items.
+price_history.py:117-124 still uses bare Decimal(raw_price); non-finite price rows are not rejected there (the CSV path is fixed).
+Board and housekeeping
+16 done, 6 in review, 5 ready. In review: #1, #12, #14, #15 residual, #15 impl, tax fix. #1 and #12 have real acceptance failures; their fixes are queued cards.
+Reviewers are inactive; the six reviews need rev-import/rev-ui/rev-core to claim and approve tomorrow.
+The Kanban daemon is currently down (it stopped with the session). I did not start it; say the word and I will.
+Cleanup needs approval: .tmp/pytest-shim, .audit_tmp, and any review temp dirs.
+Recommended order
+P0 — three fixes + tests; re-audit restore/backup/DEK only.
+P1 — five fixes + tests; re-run the accounting auditor on those paths.
+P2 — config patch, cross-thread batch, findings map; then the full gate once.
+P3 — queued cards, backlog tests, remaining mediums.
+Final block review against your commit range.

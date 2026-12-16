@@ -9,14 +9,21 @@ from typing import Any, List, Tuple
 
 
 def account_amount(ledger, tx, account: str) -> Decimal:
-    """Signed contribution of one transaction to an account, normal-balance aware."""
+    """Signed contribution of one transaction to an account, normal-balance aware.
+
+    Returned in the ACCOUNT'S OWN currency (the native amount on each line),
+    the same currency as ``cleared_balance_as_of()`` and the statement
+    balance the user reconciles against -- so cleared + uncleared adds up on
+    a foreign-currency account. For a base-currency account native == base,
+    so this is unchanged there.
+    """
     acc = ledger.accounts.get(account)
     is_dr_normal = acc is not None and acc.NORMAL_BALANCES[acc.account_type] == "DR"
     total = Decimal("0.00")
     found = False
     for line in tx.lines:
         if line.account_name == account:
-            total += (line.dr - line.cr) if is_dr_normal else (line.cr - line.dr)
+            total += (line.native_dr - line.native_cr) if is_dr_normal else (line.native_cr - line.native_dr)
             found = True
     return total if found else Decimal("0.00")
 

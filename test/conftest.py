@@ -29,6 +29,8 @@ import integrity_checker
 import deep_integrity_checker
 import backup_manager
 import ui_main
+import ui_config
+import main
 import ledger
 import TestRunnerManager
 import desktop_sync_server
@@ -77,6 +79,9 @@ def sandbox_security_dir(monkeypatch):
         monkeypatch.setattr(config, "UNLOCK_LOCKOUT_PATH", d / ".unlock_lockout.json")
         monkeypatch.setattr(config, "BACKUP_STATUS_PATH", d / "backup_status.json")
         monkeypatch.setattr(config, "NOTIFICATIONS_PATH", d / "notifications.json")
+        # ui_config.json is shared by the theme/window-size writer and Settings;
+        # leaving it real made every UI gate rewrite the developer's window size.
+        monkeypatch.setattr(config, "UI_CONFIG_PATH", d / "ui_config.json")
 
         # Modules with their own value-imported copy of a path constant
         monkeypatch.setattr(passphrase_recovery, "RECOVERY_ESCROW_PATH", d / ".recovery_escrow.json")
@@ -89,6 +94,12 @@ def sandbox_security_dir(monkeypatch):
         monkeypatch.setattr(ui_main, "NOTIFICATIONS_PATH", d / "notifications.json")
         monkeypatch.setattr(ui_main, "BACKUP_DIR", d / "BackupData")
         monkeypatch.setattr(ledger, "BACKUP_DIR", d / "BackupData")
+
+        # By-value imports of UI_CONFIG_PATH: these modules keep their own copy,
+        # so patching config alone would not redirect them.
+        monkeypatch.setattr(ui_config, "UI_CONFIG_PATH", d / "ui_config.json")
+        monkeypatch.setattr(ui_main, "UI_CONFIG_PATH", d / "ui_config.json")
+        monkeypatch.setattr(main, "UI_CONFIG_PATH", d / "ui_config.json")
 
         # desktop_sync_server.py aliased imports (call-time usage, patchable)
         monkeypatch.setattr(desktop_sync_server, "SYNC_LOG_PATH", d / ".cognifinance_sync.log")

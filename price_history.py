@@ -21,6 +21,7 @@
 
 import csv
 import logging
+import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import List, Optional, Dict
@@ -57,6 +58,26 @@ def _find_column(fieldnames: List[str], aliases) -> Optional[str]:
     return None
 
 
+def _decimal_or_none(raw: Optional[str]) -> Optional[Decimal]:
+    """A finite Decimal, or None when the text is not a usable number.
+
+    Mirrors csv_transaction_import._decimal_or_none: currency symbols and
+    thousands separators are tolerated, and -- importantly -- so are the
+    spellings Decimal() itself accepts for NaN and Infinity. Those are not
+    prices: letting one in poisons every valuation that reads it.
+    """
+    if raw is None:
+        return None
+    raw = re.sub(r"[$\u20ac\u00a3\u00a5]", "", raw.strip().replace(",", ""))
+    if not raw:
+        return None
+    try:
+        value = Decimal(raw)
+    except InvalidOperation:
+        return None
+    return value if value.is_finite() else None
+
+
 def parse_price_csv_to_price_points(path: str, default_symbol: Optional[str] = None) -> List[PricePoint]:
     """Pure parse: reads a CSV of price history into PricePoint objects.
     No DB access, no side effects -- same spirit as the ledger's own
@@ -72,10 +93,10 @@ def parse_price_csv_to_price_points(path: str, default_symbol: Optional[str] = N
     Raises PriceImportError on a structurally unusable file (missing
     date/price columns, or a multi-symbol file with no symbol column
     and no default_symbol given). Skips individual rows with an
-    unparseable date or price rather than failing the whole import,
-    logging a warning for each -- consistent with wanting a partial,
-    honest import over an all-or-nothing one for what's meant to be a
-    forgiving baseline path.
+    unparseable date or a missing/unparseable/non-finite price rather
+    than failing the whole import, logging a warning for each --
+    consistent with wanting a partial, honest import over an
+    all-or-nothing one for what's meant to be a forgiving baseline path.
     """
     points: List[PricePoint] = []
     try:
@@ -114,10 +135,12 @@ def parse_price_csv_to_price_points(path: str, default_symbol: Optional[str] = N
                     logger.warning(f"price_history: skipping row {i} in '{path}' (unparseable date '{raw_date}').")
                     continue
 
-                try:
-                    price = Decimal(raw_price.replace(",", ""))
-                except InvalidOperation:
-                    logger.warning(f"price_history: skipping row {i} in '{path}' (unparseable price '{raw_price}').")
+                price = _decimal_or_none(raw_price)
+                if price is None:
+                    logger.warning(
+                        f"price_history: skipping row {i} in '{path}' "
+                        f"(unparseable or non-finite price '{raw_price}')."
+                    )
                     continue
 
                 if price <= 0:

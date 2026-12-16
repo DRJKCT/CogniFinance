@@ -250,5 +250,9 @@ class TestRunnerManager(QObject):
                     if not proc.waitForFinished(2000):
                         proc.kill()
                         proc.waitForFinished(1000)
+                # The child's signals are blocked above, so its own
+                # _on_finished/_on_process_error cleanup never runs; drop the
+                # plaintext DEK file it may have left behind.
+                getattr(obj, '_clear_passphrase_file', lambda: None)()
             except RuntimeError:
                 pass

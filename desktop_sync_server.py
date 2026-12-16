@@ -195,7 +195,12 @@ ACCOUNT_TYPES = ["Asset", "Liability", "Equity", "Revenue", "Expense"]
 
 
 # --- Helpers ------------------------------------------------------------------
-def _infer_account_type(account_name: str) -> str:
+def infer_account_type(account_name: str) -> str:
+    """Suggested account type from GnuCash-style naming.
+
+    Used by the desktop "Create Missing Account" dialog so an unknown
+    ``Expenses:Groceries`` defaults to Expense instead of Asset.
+    """
     for prefix, acct_type in ACCOUNT_TYPE_PATTERNS:
         if account_name.startswith(prefix):
             return acct_type
@@ -275,6 +280,117 @@ def _dedupe_batch(postable, equivalent):
         elif not equivalent(existing, tx):
             return deduped, tx_id
     return deduped, None
+
+
+# The phone's transaction_id becomes the ledger's imported_id. That column is
+# the cross-session idempotency key: DesktopLedger.accepted only lives for one
+# sync session, so a batch resent after a restart must be recognised from the
+# ledger itself.
+_SYNC_IMPORTED_ID_PREFIX = "android_"
+# record_transaction's duplicate-imported_id rejection (see ledger.py). Used to
+# turn a pre-check race into a per-id conflict instead of a batch rollback.
+_DUPLICATE_IMPORTED_ID_ERROR = "Duplicate imported transaction ID:"
+_SYNC_ID_CONFLICT_REASON = (
+    "transaction_id already committed; the resent content could not be "
+    "confirmed identical, so the original transaction was kept."
+)
+
+
+def _imported_id_for(tx: dict) -> Optional[str]:
+    """The ledger imported_id a phone transaction is posted under."""
+    tx_id = tx.get("transaction_id")
+    return f"{_SYNC_IMPORTED_ID_PREFIX}{tx_id}" if tx_id else None
+
+
+def _find_committed_ledger_transaction(gl, tx: dict) -> tuple:
+    """Return (already_posted, ledger_transaction_or_None).
+
+    already_posted is True when the ledger's imported_id unique key already
+    holds this payload's id -- i.e. an earlier sync session committed it. The
+    ledger Transaction is returned when known so the caller can confirm the
+    resend is the same transaction rather than silently accepting an edited
+    one. Queries the ledger's imported_id existence, which is the only
+    cross-session record of what has been accepted.
+    """
+    imported_id = _imported_id_for(tx)
+    if not imported_id:
+        return (False, None)
+    checker = getattr(gl, "_imported_id_exists", None)
+    if not callable(checker):
+        return (False, None)
+    if not checker(imported_id):
+        return (False, None)
+    for existing in getattr(gl, "transactions", ()):
+        if getattr(existing, "imported_id", None) == imported_id:
+            return (True, existing)
+    return (True, None)
+
+
+def _payload_matches_ledger_transaction(payload: dict, ledger_tx) -> bool:
+    """True when a resent payload is the transaction already committed.
+
+    Handles both payload shapes (new multi-line ``lines`` and legacy flat
+    debit_account/credit_account/amount) and compares against the stored
+    ledger Transaction lines. Order-independent; amounts are compared as
+    Decimal so '5.0' and '5.00' are equal. Anything that cannot be proven
+    identical returns False: the committed original is kept and only that id
+    is reported as conflicted.
+    """
+    if payload.get("date") != getattr(ledger_tx, "date", None):
+        return False
+    if payload.get("description", "Mobile Import") != getattr(ledger_tx, "description", None):
+        return False
+
+    expected = []
+    try:
+        raw_lines = payload.get("lines")
+        if raw_lines is not None:
+            if not isinstance(raw_lines, list):
+                return False
+            for line in raw_lines:
+                if not isinstance(line, dict):
+                    return False
+                expected.append((
+                    line.get("account"),
+                    (line.get("type") or "").upper(),
+                    parse_amount_strict(line.get("amount", "")),
+                ))
+        else:
+            amount = parse_amount_strict(payload.get("amount", ""))
+            expected.append((payload.get("debit_account"), "DEBIT", amount))
+            expected.append((payload.get("credit_account"), "CREDIT", amount))
+    except ValueError:
+        return False
+
+    actual = []
+    for line in getattr(ledger_tx, "lines", ()) or ():
+        account = getattr(line, "account_name", None)
+        dr = getattr(line, "dr", None)
+        cr = getattr(line, "cr", None)
+        try:
+            if dr is not None and dr > 0:
+                actual.append((account, "DEBIT", dr))
+            elif cr is not None and cr > 0:
+                actual.append((account, "CREDIT", cr))
+            else:
+                return False
+        except TypeError:
+            return False
+
+    return sorted(expected) == sorted(actual)
+
+
+def _classify_committed_resend(tx: dict, ledger_tx) -> tuple:
+    """Classify an already-committed imported_id.
+
+    Returns (accepted_once, conflict_reason). accepted_once is True when the
+    committed ledger row is provably the same transaction. Otherwise the
+    committed original is kept and only that id is reported as a conflict --
+    never a whole-batch failure.
+    """
+    if ledger_tx is not None and _payload_matches_ledger_transaction(tx, ledger_tx):
+        return (True, None)
+    return (False, _SYNC_ID_CONFLICT_REASON)
 
 
 def _save_paired_phone_fingerprint(fingerprint: str, path: str = DEFAULT_PAIRED_PHONE_PATH) -> None:
@@ -379,6 +495,12 @@ class SyncContext:
         set in a single begin/commit/rollback. Raises RuntimeError if the ledger
         lacks the transaction API, or if the commit fails (after rollback). The
         caller (desktop UI) should wrap this in try/except.
+
+        The batch is opened, posted and committed on one dedicated worker thread,
+        never on the caller's thread: a ledger batch belongs to the thread that
+        began it, and the Qt UI thread must not own one while its button runs (a
+        manual post made in the meantime could otherwise join it). The caller
+        only waits for the result.
         """
         _require_txn_api(self.gl)
 
@@ -398,14 +520,39 @@ class SyncContext:
         if not ready:
             return {"posted": [], "still_missing": sorted(still_missing)}
 
+        return self._post_ready_on_owning_thread(ready, still_missing)
+
+    def _post_ready_on_owning_thread(self, ready: list, still_missing: set) -> dict:
+        """Run the whole reprocess batch on the worker thread that owns it."""
+        outcome: dict = {}
+        failure: list = []
+
+        def run_batch():
+            try:
+                outcome.update(self._post_ready_batch(ready, still_missing))
+            except BaseException as exc:  # re-raised on the caller's thread
+                failure.append(exc)
+
+        worker = threading.Thread(
+            target=run_batch, name="SyncReprocessBatch", daemon=True)
+        worker.start()
+        worker.join()
+        if failure:
+            raise failure[0]
+        return outcome
+
+    def _post_ready_batch(self, ready: list, still_missing: set) -> dict:
         posted = []
+        began = False
         try:
             self.gl.begin_transaction()
+            began = True
             for tx_id, tx in ready:
                 ok, msg = _post_transaction_to_ledger(self, tx)
                 if not ok:
                     raise RuntimeError(f"Ledger rejected {tx_id}: {msg}")
             self.gl.commit_transaction()
+            began = False
             posted = [tx_id for tx_id, _ in ready]
             with self._state_lock:
                 for tx_id, tx in ready:
@@ -413,10 +560,11 @@ class SyncContext:
                     self.held_transactions.pop(tx_id, None)
         except Exception as e:
             logger.exception(f"Reprocess commit failed: {e}")
-            try:
-                self.gl.rollback_transaction()
-            except Exception:
-                logger.error("Reprocess rollback failed")
+            if began:
+                try:
+                    self.gl.rollback_transaction()
+                except Exception:
+                    logger.error("Reprocess rollback failed")
             raise
 
         return {"posted": posted, "still_missing": sorted(still_missing)}
@@ -722,6 +870,11 @@ def _handle_sync(ctx: SyncContext, data: dict) -> tuple:
     Fail-close: the ledger MUST support atomic transactions; if it doesn't, the
     sync is refused rather than proceeding without rollback capability.
 
+    v0.8: already-posted imported_ids are idempotent ACROSS sessions. A resend
+    after a restart is accepted once (no duplicate row), and an id committed
+    with different content conflicts only that id instead of rolling back the
+    whole batch.
+
     Minimal disclosure: rejection reasons in the ACK are sanitized to a fixed
     generic string; full detail is logged on the desktop only.
     """
@@ -815,16 +968,79 @@ def _handle_sync(ctx: SyncContext, data: dict) -> tuple:
             except Exception:
                 logger.exception("on_unknown_accounts callback failed")
 
+        # Only ids NEW to this session can need posting. A resend after a
+        # restart is new to DesktopLedger too, but the ledger's imported_id
+        # column remembers it across sessions, so every candidate is checked
+        # against the ledger before it is posted.
+        to_post = [
+            tx for tx in postable
+            if tx.get("transaction_id") in newly_accepted_ids
+        ]
+        # Candidate ids are the only ones a batch failure can fairly blame: ids
+        # already accepted by this session are not re-posted at all.
+        candidate_ids = {tx.get("transaction_id") for tx in to_post}
+
         # _require_txn_api above guarantees begin/commit/rollback exist, so call
         # them unconditionally. There is deliberately NO non-atomic fallback.
         # Ledger I/O is deliberately OUTSIDE the lock (slow; no shared-state mutation).
+        already_committed_ids: set = set()
+        commit_failed = False
         try:
             ctx.gl.begin_transaction()
-            for tx in postable:
+            for tx in to_post:
                 tx_id = tx.get("transaction_id")
-                if tx_id not in newly_accepted_ids:
+                already_posted, ledger_tx = _find_committed_ledger_transaction(ctx.gl, tx)
+                if already_posted:
+                    accepted_once, conflict_reason = _classify_committed_resend(tx, ledger_tx)
+                    if accepted_once:
+                        # Committed by an earlier session (the phone missed the
+                        # ACK). Accept it once more without writing a duplicate
+                        # row; the rest of the batch still commits.
+                        already_committed_ids.add(tx_id)
+                        logger.info(
+                            "Sync: %s already committed; accepted once (resend after restart)",
+                            tx_id,
+                        )
+                    else:
+                        # Same id, not provably the same transaction: keep the
+                        # committed original and reject only this id, so a
+                        # duplicate id never rolls back the whole batch.
+                        accepted_ids = [tid for tid in accepted_ids if tid != tx_id]
+                        with ctx._state_lock:
+                            ctx.desktop_ledger.accepted.pop(tx_id, None)
+                        conflicted.append({
+                            "transaction_id": tx_id,
+                            "reason": conflict_reason,
+                        })
+                        logger.warning(
+                            "Sync: %s already committed and the resend did not match; kept original",
+                            tx_id,
+                        )
                     continue
                 ok, msg = _post_transaction_to_ledger(ctx, tx)
+                if not ok and isinstance(msg, str) and msg.startswith(_DUPLICATE_IMPORTED_ID_ERROR):
+                    # The pre-check raced a commit (or another path inserted the
+                    # imported_id first). A duplicate id must never roll back
+                    # the batch, so settle this id the same way.
+                    _now_posted, race_tx = _find_committed_ledger_transaction(ctx.gl, tx)
+                    accepted_once, conflict_reason = _classify_committed_resend(tx, race_tx)
+                    if accepted_once:
+                        already_committed_ids.add(tx_id)
+                        logger.info(
+                            "Sync: %s committed concurrently; accepted once", tx_id)
+                    else:
+                        accepted_ids = [tid for tid in accepted_ids if tid != tx_id]
+                        with ctx._state_lock:
+                            ctx.desktop_ledger.accepted.pop(tx_id, None)
+                        conflicted.append({
+                            "transaction_id": tx_id,
+                            "reason": conflict_reason,
+                        })
+                        logger.warning(
+                            "Sync: %s committed concurrently and the resend did not match; kept original",
+                            tx_id,
+                        )
+                    continue
                 if not ok:
                     raise RuntimeError(f"Ledger rejected {tx_id}: {msg}")
             ctx.gl.commit_transaction()
@@ -835,6 +1051,7 @@ def _handle_sync(ctx: SyncContext, data: dict) -> tuple:
                 except Exception:
                     logger.exception("on_sync_completed callback failed")
         except Exception as batch_err:
+            commit_failed = True
             logger.exception("Ledger commit failed; rolling back batch")
             try:
                 ctx.gl.rollback_transaction()
@@ -845,15 +1062,26 @@ def _handle_sync(ctx: SyncContext, data: dict) -> tuple:
             with ctx._state_lock:
                 ctx.desktop_ledger.accepted = ledger_snapshot
             ctx.replay_guard.restore(replay_snapshot)
+            # Only ids this attempt tried to post actually failed. Anything
+            # already committed -- a session retry or a cross-session resend
+            # accepted above -- stays accepted and must not be relabelled as a
+            # ledger commit failure.
+            failed_ids = [
+                tid for tid in accepted_ids
+                if tid in candidate_ids and tid not in already_committed_ids
+            ]
             rejected = rejected + [
                 {"transaction_id": tid, "reason": "Ledger commit failed"}
-                for tid in accepted_ids
+                for tid in failed_ids
             ]
-            accepted_ids = []
-            conflicted = []
+            accepted_ids = [tid for tid in accepted_ids if tid not in failed_ids]
 
         # Phase 3 delta-sync cursor (scaffolding; backward-compatible).
-        new_cursor = str(uuid.uuid4()) if accepted_ids else ctx.last_sync_cursor
+        new_cursor = (
+            str(uuid.uuid4())
+            if accepted_ids and not commit_failed
+            else ctx.last_sync_cursor
+        )
         ctx.last_sync_cursor = new_cursor
 
         ack_payload = {

@@ -176,25 +176,64 @@ def test_the_practice_ledger_has_the_data_every_step_needs(app, tmp_path):
         assert "Corner Cafe" not in descriptions
 
 
-def test_a_practice_write_leaves_the_real_state_dirs_alone(app, tmp_path):
-    real = make_real_ledger(tmp_path)
-    dirs = [config.SECURITY_DIR, config.BACKUP_DIR]
-
-    def snapshot():
-        found = []
-        for folder in dirs:
-            folder = str(folder)
-            if not os.path.isdir(folder):
-                continue
-            for name in sorted(os.listdir(folder)):
-                path = os.path.join(folder, name)
-                found.append((path, os.path.getsize(path), os.path.getmtime(path)))
+def _tree(folder):
+    """Every file under `folder`, as comparable plain data."""
+    folder = str(folder)
+    found = []
+    if not os.path.isdir(folder):
         return found
+    for root, _dirs, names in os.walk(folder):
+        for name in names:
+            path = os.path.join(root, name)
+            stat = os.stat(path)
+            found.append((os.path.relpath(path, folder), stat.st_size, stat.st_mtime_ns))
+    return sorted(found)
 
-    before = snapshot()
-    with tour_practice.PracticeSession(DEK, base_dir=str(tmp_path / "practice")) as session:
+
+def test_a_practice_write_leaves_the_real_state_dirs_alone(app, tmp_path, monkeypatch):
+    real = make_real_ledger(tmp_path)
+
+    # conftest already redirects the real dirs into the test sandbox, so a
+    # before/after snapshot of them would compare the sandbox with itself.
+    # Point them at distinct sentinel folders instead: "the practice write
+    # left the real dirs alone" then has something to fail against.
+    sentinels = {
+        "security": tmp_path / "sentinel_security",
+        "backups": tmp_path / "sentinel_backups",
+        "state": tmp_path / "sentinel_state",
+    }
+    for folder in sentinels.values():
+        folder.mkdir()
+    monkeypatch.setattr(config, "SECURITY_DIR", sentinels["security"])
+    monkeypatch.setattr(config, "BACKUP_DIR", sentinels["backups"])
+    monkeypatch.setattr(config, "STATE_DIR", sentinels["state"])
+    # ledger.py imported BACKUP_DIR by value at import time; keep it in step.
+    import ledger as ledger_module
+    monkeypatch.setattr(ledger_module, "BACKUP_DIR", sentinels["backups"])
+
+    practice_root = tmp_path / "practice"
+    real_db_before = os.stat(real.db_path)
+
+    with tour_practice.PracticeSession(DEK, base_dir=str(practice_root)) as session:
         ok, msg = session.ledger.post_simple_transaction(
             "2026-11-16", "Practice coffee", "Chequing", "Dining", "3.25"
         )
         assert ok, msg
-    assert snapshot() == before
+        # The write landed on disk inside the session's own practice folder.
+        practice_db = os.path.abspath(session.ledger.db_path)
+        sandbox = os.path.abspath(str(practice_root))
+        assert os.path.commonpath([practice_db, sandbox]) == sandbox, (
+            f"practice ledger was written outside its sandbox: {practice_db}")
+        assert os.path.isfile(practice_db)
+
+    # The session cleaned up after itself inside the sandbox...
+    assert os.listdir(str(practice_root)) == []
+    # ...and no write leaked into a real state dir.
+    assert {name: _tree(folder) for name, folder in sentinels.items()} == {
+        "security": [], "backups": [], "state": []
+    }
+    # The user's ledger file is untouched.
+    real_db_after = os.stat(real.db_path)
+    assert (real_db_after.st_size, real_db_after.st_mtime_ns) == (
+        real_db_before.st_size, real_db_before.st_mtime_ns
+    )

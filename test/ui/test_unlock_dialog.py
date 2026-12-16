@@ -2,14 +2,21 @@
 test_unlock_dialog.py -- the dialog the user meets before anything else.
 
 The recovery reset is covered at the function level in test/test_recovery_reset.py;
-this drives the dialog that calls it, which is the stage-1 startup path that had no
+this drives the dialogs that call it, which is the stage-1 startup path that had no
 Qt-level test.
+
+The recovery tests here drive the REAL RecoveryUnlockDialog and SetPassphraseDialog
+classes through their own buttons and accept path; only QDialog.exec is scripted, so
+the dialogs never block. An earlier version replaced both classes with fakes that
+already supplied recovery_passphrase_used, which meant the flag the caller depends on
+was never proved to come from the real dialog.
 """
-from PyQt6.QtWidgets import QDialog
+from PyQt6.QtWidgets import QDialog, QDialogButtonBox
 
 import crypto_envelope
 import main
 import passphrase_recovery
+import passphrase_recovery_dialogs
 
 PRIMARY = "old-primary-passphrase"
 RECOVERY = "RECOVERY-KEY-1234-5678"
@@ -26,6 +33,10 @@ def prepare(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "ENVELOPE_PATH", crypto_envelope.ENVELOPE_PATH)
     passphrase_recovery.write_recovery_escrow(db_path, PRIMARY, RECOVERY)
     return db_path
+
+
+def _click_ok(dialog):
+    dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).click()
 
 
 def test_the_right_passphrase_is_accepted(qapp, tmp_path, monkeypatch):
@@ -57,34 +68,61 @@ def test_a_wrong_passphrase_is_refused_and_the_lockout_starts(qapp, tmp_path, mo
         dialog.deleteLater()
 
 
-def test_a_recovered_passphrase_resets_and_reescrows_through_the_dialog(
+def test_the_real_recovery_dialog_reports_the_key_that_worked(
+        qapp, tmp_path, monkeypatch):
+    """The flag main.UnlockDialog checks must come from the real dialog.
+
+    A wrong key must leave it unset; a right key must set it to exactly what
+    the user typed, because that is what the caller re-escrows under.
+    """
+    prepare(monkeypatch, tmp_path)
+    assert main.RecoveryUnlockDialog is passphrase_recovery_dialogs.RecoveryUnlockDialog
+
+    dialog = main.RecoveryUnlockDialog(main.DB_PATH)
+    try:
+        dialog.recovery_edit.setText("not-the-recovery-key")
+        _click_ok(dialog)
+        assert dialog.result() != QDialog.DialogCode.Accepted
+        assert dialog.recovery_passphrase_used is None
+        assert "didn't work" in dialog.status_label.text()
+
+        dialog.recovery_edit.setText(RECOVERY)
+        _click_ok(dialog)
+        assert dialog.result() == QDialog.DialogCode.Accepted
+        assert dialog.recovered_passphrase == PRIMARY
+        assert dialog.recovery_passphrase_used == RECOVERY
+    finally:
+        dialog.deleteLater()
+
+
+def test_a_recovered_passphrase_resets_and_reescrows_through_the_real_dialogs(
         qapp, tmp_path, monkeypatch, ui_env):
     db_path = prepare(monkeypatch, tmp_path)
+    seen = {}
 
-    class FakeRecoveryDialog:
-        def __init__(self, *args, **kwargs):
-            self.recovered_passphrase = PRIMARY
-            self.recovery_passphrase_used = RECOVERY
+    def drive_recovery(dialog):
+        seen["recovery"] = dialog
+        dialog.recovery_edit.setText(RECOVERY)
+        _click_ok(dialog)
 
-        def exec(self):
-            return QDialog.DialogCode.Accepted
+    def drive_set_passphrase(dialog):
+        seen["set_passphrase"] = dialog
+        dialog.passphrase_edit.setText(NEW)
+        dialog.confirm_edit.setText(NEW)
+        _click_ok(dialog)
 
-    class FakeSetPassphraseDialog:
-        def __init__(self, *args, **kwargs):
-            self.passphrase = NEW
-            self.save_to_keyring = False
-
-        def exec(self):
-            return QDialog.DialogCode.Accepted
-
-    monkeypatch.setattr(main, "RecoveryUnlockDialog", FakeRecoveryDialog)
-    monkeypatch.setattr(main, "SetPassphraseDialog", FakeSetPassphraseDialog)
+    # Only QDialog.exec is scripted (by ui_env); the classes main uses are real.
+    ui_env.dialogs.register("RecoveryUnlockDialog", drive_recovery)
+    ui_env.dialogs.register("SetPassphraseDialog", drive_set_passphrase)
 
     dialog = main.UnlockDialog()
     try:
         mark = ui_env.messages.mark()
         dialog._on_forgot_passphrase()
 
+        assert type(seen["recovery"]) is passphrase_recovery_dialogs.RecoveryUnlockDialog
+        assert type(seen["set_passphrase"]) is main.SetPassphraseDialog
+        assert seen["recovery"].recovery_passphrase_used == RECOVERY
         assert dialog.passphrase == NEW
         assert crypto_envelope.unlock_with_primary(NEW)
         assert passphrase_recovery.read_recovery_escrow(db_path, RECOVERY) == NEW
@@ -93,21 +131,28 @@ def test_a_recovered_passphrase_resets_and_reescrows_through_the_dialog(
         dialog.deleteLater()
 
 
-def test_a_recovery_without_its_key_changes_nothing(qapp, tmp_path, monkeypatch, ui_env):
+def test_a_recovery_that_lost_its_key_changes_nothing(
+        qapp, tmp_path, monkeypatch, ui_env):
+    """The caller's "recovery key missing" precondition still protects the files.
+
+    A real successful recovery always sets recovery_passphrase_used, so this
+    scripts the real dialog to recover and then drops the flag -- the state
+    the caller's precondition guards against, which a real recovery cannot
+    produce but a future caller refactor could.
+    """
     db_path = prepare(monkeypatch, tmp_path)
     envelope_before = crypto_envelope.ENVELOPE_PATH.read_bytes()
     escrow_path = passphrase_recovery.escrow_path_for(db_path)
-    escrow_before = escrow_path and open(escrow_path, "rb").read()
+    with open(escrow_path, "rb") as handle:
+        escrow_before = handle.read()
 
-    class FakeRecoveryDialog:
-        def __init__(self, *args, **kwargs):
-            self.recovered_passphrase = PRIMARY
-            self.recovery_passphrase_used = None
+    def drive_recovery_then_drop_the_key(dialog):
+        dialog.recovery_edit.setText(RECOVERY)
+        _click_ok(dialog)
+        assert dialog.recovery_passphrase_used == RECOVERY
+        dialog.recovery_passphrase_used = None
 
-        def exec(self):
-            return QDialog.DialogCode.Accepted
-
-    monkeypatch.setattr(main, "RecoveryUnlockDialog", FakeRecoveryDialog)
+    ui_env.dialogs.register("RecoveryUnlockDialog", drive_recovery_then_drop_the_key)
 
     dialog = main.UnlockDialog()
     try:
@@ -116,7 +161,8 @@ def test_a_recovery_without_its_key_changes_nothing(qapp, tmp_path, monkeypatch,
 
         assert dialog.passphrase != NEW
         assert crypto_envelope.ENVELOPE_PATH.read_bytes() == envelope_before
-        assert open(escrow_path, "rb").read() == escrow_before
+        with open(escrow_path, "rb") as handle:
+            assert handle.read() == escrow_before
         assert any("Recovery Key Missing" in record.title
                    for record in ui_env.messages.problems_since(mark))
     finally:

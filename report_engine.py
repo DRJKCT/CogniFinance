@@ -26,7 +26,11 @@ def _money(value: Decimal) -> str:
 
 def reconciliation_pdf_totals(ledger: GeneralLedger, account_name: str,
                               start_date: str, end_date: str):
-    """(signed uncleared amount, cleared ledger balance) for the PDF summary."""
+    """(signed uncleared amount, cleared ledger balance) for the PDF summary.
+
+    Both figures are in the ACCOUNT'S OWN currency (what the statement shows),
+    so they add up: cleared + uncleared == the account's running balance.
+    """
     txs = ledger.get_transactions_for_account(account_name, start_date, end_date)
     uncleared = [tx for tx in txs if not tx.reconciled]
     uncleared_amount = sum(

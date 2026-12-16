@@ -10,7 +10,7 @@ import time
 import shutil
 import logging
 from datetime import datetime
-from ledger import GeneralLedger
+from ledger import GeneralLedger, open_ledger_connection
 from config import BACKUP_STATUS_PATH
 from config import atomic_secure_write_json
 
@@ -100,30 +100,92 @@ class BackupManager:
         self.reset_backup_status(len(ledger.transactions))
         return True, target_path
 
+    def _validate_restore_candidate(self, ledger: GeneralLedger, source_path: str) -> tuple[bool, str]:
+        """
+        Check that ``source_path`` is a non-empty encrypted database that this
+        ledger can unlock and that contains at least one schema object.
+
+        Called before the live database is touched: a candidate that fails here
+        must leave the running ledger open and unharmed.
+        """
+        if not os.path.exists(source_path):
+            return False, f"Restore failed: backup file not found: {source_path}"
+        if not os.path.isfile(source_path):
+            return False, f"Restore failed: backup path is not a file: {source_path}"
+        try:
+            size = os.path.getsize(source_path)
+        except OSError as e:
+            return False, f"Restore failed: could not read backup file: {e}"
+        if size <= 0:
+            return False, "Restore failed: backup file is empty (0 bytes)."
+
+        try:
+            conn, cur = open_ledger_connection(source_path, ledger.dek_hex)
+            try:
+                cur.execute("SELECT count(*) FROM sqlite_master")
+                schema_objects = cur.fetchone()[0]
+            finally:
+                conn.close()
+        except Exception as e:
+            return False, (
+                "Restore failed: backup is not a readable encrypted database for "
+                f"this passphrase ({e})."
+            )
+        if schema_objects <= 0:
+            return False, "Restore failed: backup database contains no schema."
+        return True, ""
+
+    @staticmethod
+    def _rollback_restore(live_db: str, snapshot_path: str, error: Exception) -> str:
+        """Put the pre-restore snapshot back after a post-validation failure."""
+        try:
+            shutil.copy2(snapshot_path, live_db)
+            for ext in ("-wal", "-shm"):
+                leftover = live_db + ext
+                if os.path.exists(leftover):
+                    os.remove(leftover)
+        except Exception as rollback_error:
+            return (
+                f"Restore failed: {error}. ROLLBACK FAILED: {rollback_error}. "
+                f"The pre-restore snapshot is still at {snapshot_path}."
+            )
+        return f"Restore failed: {error}. Original DB restored from snapshot."
+
     def execute_restore(self, ledger: GeneralLedger, source_path: str) -> tuple[bool, str]:
         """
         Safely overwrites the live database with a selected backup file.
         Returns (success: bool, message: str).
+
+        The candidate is validated (non-empty, opens with this ledger's DEK, has
+        a schema) BEFORE the live database is touched, so an invalid file is
+        refused with the ledger left open. A pre-restore snapshot is kept next
+        to the live database for recovery and named in the success message.
         WARNING: If successful, the ledger connection is permanently closed.
         The caller MUST terminate the application immediately.
         """
         live_db = str(ledger.db_path)
         snapshot_path = live_db + ".pre_restore_snapshot"
 
-        # 1. Create safety snapshot
+        # 1. Validate the candidate. On failure nothing has been touched and the
+        #    live ledger is still open (close() has not been called).
+        valid, error = self._validate_restore_candidate(ledger, source_path)
+        if not valid:
+            return False, error
+
+        # 2. Create the safety snapshot. It is deliberately kept on success.
         try:
             ledger.checkpoint()
             shutil.copy2(live_db, snapshot_path)
         except Exception as e:
             return False, f"Could not create safety snapshot of current DB: {e}"
 
-        # 2. Close active connection to release file locks
+        # 3. Close active connection to release file locks
         try:
             ledger.close()
         except Exception:
             pass
 
-        # 3. Overwrite live DB with the selected backup
+        # 4. Overwrite live DB with the validated backup
         try:
             shutil.copy2(source_path, live_db)
 
@@ -134,16 +196,31 @@ class BackupManager:
                     os.remove(wal_path)
         except Exception as e:
             # Rollback: Restore the safety snapshot if the copy fails
-            try:
-                shutil.copy2(snapshot_path, live_db)
-            except Exception:
-                pass
-            return False, f"Restore failed: {e}. Original DB restored from snapshot."
+            return False, self._rollback_restore(live_db, snapshot_path, e)
 
-        # 4. Cleanup snapshot
+        # 5. Verify the file that was just put in place opens with this DEK and
+        #    still has a schema; a bad copy must not masquerade as success.
         try:
-            os.remove(snapshot_path)
-        except OSError:
-            pass
+            conn, cur = open_ledger_connection(live_db, ledger.dek_hex)
+            try:
+                cur.execute("SELECT count(*) FROM sqlite_master")
+                schema_objects = cur.fetchone()[0]
+            finally:
+                conn.close()
+            if schema_objects <= 0:
+                raise ValueError("restored database contains no schema")
+        except Exception as e:
+            return False, self._rollback_restore(live_db, snapshot_path, e)
 
-        return True, "Restore successful. App must be restarted."
+        # Drop any WAL/SHM the verification connection may have created so the
+        # next launch reads the copied file alone.
+        for ext in ["-wal", "-shm"]:
+            leftover = live_db + ext
+            if os.path.exists(leftover):
+                os.remove(leftover)
+
+        # 6. Keep the snapshot on purpose: it is the user's recovery copy.
+        return True, (
+            f"Restore successful. Pre-restore snapshot kept at {snapshot_path}. "
+            "App must be restarted."
+        )

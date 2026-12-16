@@ -75,15 +75,15 @@ def test_payment_refund_and_purchase_legs(tmp_path):
     card = info["suggested_name"]
     by_id = {tx["imported_id"]: tx for tx in txns}
 
-    purchase = by_id["C1"]["lines"]
+    purchase = by_id[f"{card}::C1"]["lines"]
     assert purchase[0][0] == "Uncategorized Expense" and purchase[0][1] == D("50.00")
     assert purchase[1][0] == card and purchase[1][2] == D("50.00")
 
-    payment = by_id["C2"]["lines"]
+    payment = by_id[f"{card}::C2"]["lines"]
     assert payment[0][0] == card and payment[0][1] == D("100.00")
     assert payment[1][0] == "Uncategorized Transfer" and payment[1][2] == D("100.00")
 
-    refund = by_id["C3"]["lines"]
+    refund = by_id[f"{card}::C3"]["lines"]
     assert refund[0][0] == card and refund[0][1] == D("20.00")
     assert refund[1][0] == "Uncategorized Expense" and refund[1][2] == D("20.00")
 
@@ -93,11 +93,12 @@ def test_directdebit_and_unknown_are_flagged(tmp_path):
         ("DIRECTDEBIT", "20260105120000", "10.00", "D1", "REVERSAL"),
         ("OTHER", "20260106120000", "5.00", "D2", "MYSTERY"),
     ])
+    card = ofx_import.inspect_ofx_account(str(path))["suggested_name"]
     by_id = {tx["imported_id"]: tx for tx in txns}
-    assert by_id["D1"]["lines"][1][0] == "Uncategorized Expense"
-    assert "DIRECTDEBIT" in by_id["D1"]["review_reason"]
-    assert by_id["D2"]["lines"][1][0] == "Uncategorized Transfer"
-    assert "OTHER" in by_id["D2"]["review_reason"]
+    assert by_id[f"{card}::D1"]["lines"][1][0] == "Uncategorized Expense"
+    assert "DIRECTDEBIT" in by_id[f"{card}::D1"]["review_reason"]
+    assert by_id[f"{card}::D2"]["lines"][1][0] == "Uncategorized Transfer"
+    assert "OTHER" in by_id[f"{card}::D2"]["review_reason"]
 
 
 def test_thread_reports_review_and_balance_warning(tmp_path):

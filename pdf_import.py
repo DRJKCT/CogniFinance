@@ -8,7 +8,7 @@ from PyQt6.QtCore import QThread, pyqtSignal
 
 from parser_integration import parse_statement_to_transactions
 from reconciliation_matcher import extract_suggested_matches
-from ofx_import import record_merchant_learning_for_last_transaction
+from ofx_import import record_merchant_learning_for_last_transaction, category_leg_index
 
 logger = logging.getLogger(__name__)
 
@@ -103,6 +103,34 @@ def lines_for_posting(tx: dict, ledger, date_str: str) -> list:
     return out
 
 
+def _attach_statement_ids(txs: list[dict], file_key: str, occurrence_counts: dict) -> None:
+    """Give every parsed row the stable statement-fingerprint id it posts under.
+
+    This has to happen BEFORE the duplicate matcher runs, not only while
+    posting. A confirmed suggestion merges the parsed row into an existing
+    ledger row, and the merge copies ``parsed_tx['imported_id']`` onto that row
+    (ImportManager._process_confirmed_matches -> edit_transaction). Computing
+    the id only inside the posting loop left the merged row carrying the
+    pending row's old id, so re-importing the same PDF saw an unknown id and
+    posted the same money a second time.
+    """
+    for tx in txs:
+        date_str = normalize_statement_date(tx.get("date"))
+        if not date_str:
+            date_str = datetime.now().strftime("%Y-%m-%d")
+        desc = tx["description"]
+        amount = tx["amount"]
+        base_key = (file_key, date_str, desc[:40], f"{amount:.2f}")
+        occurrence = occurrence_counts.get(base_key, 0)
+        occurrence_counts[base_key] = occurrence + 1
+        tx["imported_id"] = f"{file_key}::{date_str}::{desc[:40]}::{amount:.2f}::{occurrence}"
+        # The statement fingerprint rides on the parsed row too: the
+        # rejected-match re-post's fallback id (ImportManager.
+        # _process_rejected_matches) must include the file key so the same row
+        # rejected from two different statements does not share one id.
+        tx["file_key"] = file_key
+
+
 class PDFImportThread(QThread):
     progress_signal = pyqtSignal(int, str)
     finished_signal = pyqtSignal(int, dict)
@@ -172,6 +200,10 @@ class PDFImportThread(QThread):
                 if not txs:
                     continue
 
+                # Attach the fingerprint id before matching so a confirmed
+                # suggestion's merge can record the statement's own id.
+                _attach_statement_ids(txs, file_key, occurrence_counts)
+
                 unique_txs, suggested_matches = extract_suggested_matches(txs, self.gl)
                 for match in suggested_matches:
                     review["suggested_matches"].append({
@@ -204,10 +236,9 @@ class PDFImportThread(QThread):
                     if tx.get("balance_check") == "unverified":
                         review["unverified_count"] += 1
 
-                    base_key = (file_key, date_str, desc[:40], f"{amount:.2f}")
-                    occurrence = occurrence_counts.get(base_key, 0)
-                    occurrence_counts[base_key] = occurrence + 1
-                    imp_id = (f"{file_key}::{date_str}::{desc[:40]}::{amount:.2f}::{occurrence}")
+                    # Computed (and attached) before matching, so a confirmed
+                    # merge and this posting run agree on the row's identity.
+                    imp_id = tx["imported_id"]
 
                     if self.gl._imported_id_exists(imp_id):
                         skipped_duplicates += 1
@@ -229,7 +260,8 @@ class PDFImportThread(QThread):
 
                     if ok:
                         imported += 1
-                        record_merchant_learning_for_last_transaction(self.gl, desc)
+                        record_merchant_learning_for_last_transaction(
+                            self.gl, desc, category_line_index=category_leg_index(tx))
                         statement_balance = tx.get("statement_balance")
                         if statement_balance is not None:
                             self.gl.record_statement_balance(

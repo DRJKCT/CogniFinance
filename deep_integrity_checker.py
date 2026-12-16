@@ -95,6 +95,9 @@ class DeepIntegrityChecker(QObject):
         self.finished_signal.emit(0 if ok else (exit_code or 1), summary)
 
     def _on_process_error(self, error):
+        # A FailedToStart never reaches _on_finished, so clear the plaintext
+        # DEK file here too; otherwise a failed launch leaks the key.
+        self._clear_passphrase_file()
         error_msg = self.process.errorString()
         self.log_output.emit(f"❌ OS ERROR: {error_msg}")
         self.finished_signal.emit(-1, f"QProcess OS Error: {error_msg}")

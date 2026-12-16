@@ -2,13 +2,24 @@ import os
 import logging
 from decimal import Decimal
 from typing import List, Tuple, Dict, Any, Optional
-from ofxparse import OfxParser
+from ofxparse import OfxParser, AccountType
 from reconciliation_matcher import extract_suggested_matches
 from merchant_normalization import normalize_merchant
 from PyQt6.QtCore import QThread, pyqtSignal
 from currency import normalize_currency
 
 logger = logging.getLogger(__name__)
+
+# ofxparse's AccountType.Investment (3). Investment statements expose their
+# activity as InvestmentTransactions (tradeDate/total, no bank date/amount),
+# so they cannot be posted as bank or credit-card statement rows.
+INVESTMENT_ACCOUNT_TYPE = getattr(AccountType, "Investment", 3)
+
+
+def _is_investment_account(account) -> bool:
+    """True for a brokerage/investment statement account (ofxparse type 3)."""
+    return (account.__class__.__name__ == "InvestmentAccount"
+            or getattr(account, "type", None) == INVESTMENT_ACCOUNT_TYPE)
 
 # OFX TRNTYPE values (ofxparse lowercases them). Sign stays primary; these
 # sets only disambiguate a positive amount on a liability account.
@@ -30,9 +41,16 @@ def inspect_ofx_account(file_path: str) -> Dict[str, Any]:
         raise ValueError("No account data found in the OFX file.")
 
     account_type_code = getattr(account, 'type', None)
+    is_investment = _is_investment_account(account)
     is_cc = (account.__class__.__name__ == 'CreditCardAccount'
              or account_type_code == 2)          # ofxparse AccountType.CreditCard
-    raw_type = str(account_type_code or '').strip().upper()
+    # ofxparse keeps the OFX file's raw ACCTTYPE text separately from the
+    # numeric AccountType: a line of credit in BANKMSGSRSV1 is AccountType.Bank
+    # (1) but ACCTTYPE CREDITLINE. Checking only the numeric code called it an
+    # Asset and inverted every payment direction. Use both.
+    type_code_text = str(account_type_code or '').strip().upper()
+    accttype_text = str(getattr(account, 'account_type', '') or '').strip().upper()
+    raw_type = f"{type_code_text} {accttype_text}".strip()
 
     liability_keywords = ("CREDIT", "CC", "CREDITLINE", "LOAN", "MORTGAGE", "LIABILITY")
 
@@ -40,7 +58,9 @@ def inspect_ofx_account(file_path: str) -> Dict[str, Any]:
         is_asset = False
     else:
         asset_types = ("0", "1", "CHECKING", "SAVINGS", "MONEYMRKT", "BANK", "ASSET")
-        is_asset = raw_type in asset_types
+        is_asset = (type_code_text in ("0", "1")
+                    or accttype_text in asset_types
+                    or raw_type in asset_types)
 
     statement = getattr(account, 'statement', None)
     # The statement's currency (OFX CURDEF). None when the file doesn't say.
@@ -61,7 +81,9 @@ def inspect_ofx_account(file_path: str) -> Dict[str, Any]:
         "bank_name": bank_name,
         "suggested_name": suggested_name,
         "is_asset": is_asset,
-        "detected_type": "Asset" if is_asset else "Liability",
+        "is_investment": is_investment,
+        "detected_type": ("Investment" if is_investment
+                          else ("Asset" if is_asset else "Liability")),
         "currency": currency,
     }
 
@@ -71,7 +93,8 @@ def parse_ofx_to_ledger_transactions(
     invert_signs: bool = False,
     check_duplicates: bool = True,
     auto_skip_green: bool = True,
-    auto_skip_yellow: bool = False
+    auto_skip_yellow: bool = False,
+    stats: Optional[Dict[str, int]] = None
 ) -> Tuple[List[Dict[str, Any]], List[Tuple[str, str]], Dict[str, Any]]:
     """
     Parse OFX file and return transactions ready for import.
@@ -80,6 +103,17 @@ def parse_ofx_to_ledger_transactions(
         Tuple of (transactions_to_import, new_accounts_created, duplicate_details)
     """
     account_info = inspect_ofx_account(file_path)
+    if account_info.get("is_investment"):
+        # Refuse BEFORE any account or default account is created: the parser
+        # exposes investment activity with tradeDate/total instead of the bank
+        # statement's date/amount, so importing it here would leave a bogus
+        # Liability account behind and then fail on the first row.
+        raise ValueError(
+            f"'{os.path.basename(file_path)}' is an investment/brokerage statement. "
+            "Investment statements cannot be imported as a bank or credit-card "
+            "statement; import them from the Investments tab. Nothing was imported "
+            "and no account was created."
+        )
     target_account_name = account_info["suggested_name"]
     is_asset = account_info["is_asset"]
 
@@ -112,7 +146,8 @@ def parse_ofx_to_ledger_transactions(
         ledger=ledger,
         target_account_name=target_account_name,
         is_asset=is_asset,
-        invert_signs=invert_signs
+        invert_signs=invert_signs,
+        stats=stats
     )
 
 
@@ -125,7 +160,8 @@ def import_ofx_transactions(
     ledger,
     target_account_name: str,
     is_asset: bool,
-    invert_signs: bool = False
+    invert_signs: bool = False,
+    stats: Optional[Dict[str, int]] = None
 ) -> List[Dict[str, Any]]:
     with open(file_path, 'rb') as f:
         ofx = OfxParser.parse(f)
@@ -156,6 +192,10 @@ def import_ofx_transactions(
 
     transactions_to_import = []
 
+    if stats is None:
+        stats = {}
+    stats.setdefault("skipped_duplicates", 0)
+
     # Statement amounts are in the account's own currency. For a foreign
     # account each one is converted to base at its transaction date's rate,
     # and the native amount + rate ride along in tx["fx"] (see lines_with_fx).
@@ -182,9 +222,17 @@ def import_ofx_transactions(
         else:
             description = payee or memo or "OFX Transaction"
 
-        fitid = getattr(txn, 'id', None)
+        raw_fitid = getattr(txn, 'id', None)
+        # A FITID is unique inside one account's feed only: two accounts (even
+        # at the same bank) can legitimately reuse the same value. Recording it
+        # verbatim made the second account's rows look already imported and
+        # they were skipped silently. Namespace it with the ledger account the
+        # row posts to -- re-imports of the same account stay idempotent, while
+        # another account's colliding id no longer matches.
+        fitid = f"{target_account_name}::{raw_fitid}" if raw_fitid else None
 
         if fitid and ledger._imported_id_exists(fitid):
+            stats["skipped_duplicates"] += 1
             continue
 
         raw_amount = Decimal(str(txn.amount))
@@ -282,6 +330,27 @@ def lines_with_fx(tx: Dict[str, Any]) -> list:
     return [(acc, dr, cr, fx_map.get(acc)) for acc, dr, cr in lines]
 
 
+def category_leg_index(tx: Dict[str, Any]) -> int:
+    """Index of the category leg in a parsed import dict's ``lines``.
+
+    The importers do not keep one line order: a purchase/withdrawal debits the
+    category first (index 0), but a liability payment/refund and a deposit put
+    the card/bank account first and the category second (index 1). The parsed
+    dict names its category leg in ``category_account``, so find that line
+    instead of assuming index 0 -- otherwise merchant learning stages its draft
+    against the card/bank account and the learned category becomes the account
+    name. Falls back to 0 when the dict has no category account (an
+    already-shaped caller), preserving the old convention.
+    """
+    lines = tx.get("lines") or []
+    category_account = tx.get("category_account")
+    if category_account:
+        for index, line in enumerate(lines):
+            if line and line[0] == category_account:
+                return index
+    return 0
+
+
 def record_merchant_learning_for_last_transaction(ledger, description: str, merchant_key: str = None,
                                                    merchant_display: str = None, category_suggested=None,
                                                    category_line_index: int = 0) -> None:
@@ -298,10 +367,11 @@ def record_merchant_learning_for_last_transaction(ledger, description: str, merc
     is a pure function of the description string, so recomputing it is
     always safe and always gives the same answer.
 
-    category_line_index assumes the double-entry convention used
-    throughout this codebase's importers: the category/expense leg is
-    lines_data[0], the bank/asset leg is lines_data[1]. If a future
-    importer builds lines in the other order, pass the correct index.
+    category_line_index selects the category leg. Parsed import dicts do not
+    all use one line order (a deposit or a liability payment puts the bank/card
+    leg first), so callers holding a parsed dict should pass
+    ``category_leg_index(tx)``; the default 0 is the category-first
+    purchase/withdrawal convention.
 
     Never raises: merchant learning is a passive side channel and must
     never be able to fail an import that otherwise succeeded.
@@ -385,11 +455,14 @@ class OFXImportThread(QThread):
             total_files = len(self.files)
             if total_files == 0:
                 self.progress_signal.emit(100, "No files selected.")
-                self.finished_signal.emit(0, {"suggested_matches": [], "skipped_count": 0, "new_accounts": []})
+                self.finished_signal.emit(0, {"suggested_matches": [], "skipped_count": 0,
+                                              "skipped_duplicates": 0, "new_accounts": []})
                 return
 
             total_imported = 0
             total_skipped = 0
+            total_skipped_duplicates = 0
+            total_clearing_transfers = 0
             all_suggested_matches = []
             all_new_accounts = []
             all_review_reasons = []
@@ -401,7 +474,10 @@ class OFXImportThread(QThread):
                 self.progress_signal.emit(base_pct, f"Parsing {file_name}...")
 
                 try:
-                    txns, new_accounts, suggested_matches = parse_ofx_to_ledger_transactions(file_path, self.gl)
+                    file_stats: Dict[str, int] = {}
+                    txns, new_accounts, suggested_matches = parse_ofx_to_ledger_transactions(
+                        file_path, self.gl, stats=file_stats)
+                    total_skipped_duplicates += file_stats.get("skipped_duplicates", 0)
                     all_suggested_matches.extend(suggested_matches)
                     if new_accounts:
                         all_new_accounts.extend(new_accounts)
@@ -424,12 +500,15 @@ class OFXImportThread(QThread):
                         )
                         if ok:
                             total_imported += 1
+                            if tx.get("category_account") == "Uncategorized Transfer":
+                                total_clearing_transfers += 1
                             record_merchant_learning_for_last_transaction(
                                 self.gl,
                                 tx["description"],
                                 merchant_key=tx.get("merchant_key"),
                                 merchant_display=tx.get("merchant_display"),
                                 category_suggested=tx.get("category_suggested"),
+                                category_line_index=category_leg_index(tx),
                             )
                             if tx.get("review_reason"):
                                 all_review_reasons.append({
@@ -456,9 +535,11 @@ class OFXImportThread(QThread):
             review = {
                 "suggested_matches": all_suggested_matches,
                 "skipped_count": total_skipped,
+                "skipped_duplicates": total_skipped_duplicates,
                 "new_accounts": all_new_accounts,
                 "needs_review": all_review_reasons,
                 "balance_warnings": all_balance_warnings,
+                "clearing_account_transfers": total_clearing_transfers,
             }
             self.finished_signal.emit(total_imported, review)
         except Exception as e:

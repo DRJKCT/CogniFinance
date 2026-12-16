@@ -4,6 +4,7 @@
 import os
 import sys
 import json
+import math
 import time
 import logging
 import traceback
@@ -65,8 +66,28 @@ except Exception:
 DB_DIR = str(BUDGET_DIR)
 
 
+def _coerce_window_dimension(value):
+    """Return a positive int window dimension, or None for anything malformed.
+
+    ``ui_config.json`` is user-editable and may hold strings, nulls, booleans or
+    non-finite floats; handing any of those to the startup ``min``/``max``
+    arithmetic raises TypeError. Only finite positive numbers are accepted.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if value <= 0:
+        return None
+    return int(value)
+
+
 def _load_saved_geometry():
-    """Saved (width, height) from the UI config, with the legacy path fallback."""
+    """Saved (width, height) from the UI config, with the legacy path fallback.
+
+    Values that are not finite positive numbers come back as None so the caller
+    falls back to the screen-derived defaults instead of crashing on a string.
+    """
     path = str(UI_CONFIG_PATH)
     if not os.path.exists(path):
         legacy = os.path.join(DB_DIR, "ui_config.json")
@@ -76,7 +97,9 @@ def _load_saved_geometry():
         if os.path.exists(path):
             with open(path, "r") as f:
                 cfg = json.load(f)
-            return cfg.get("window_width"), cfg.get("window_height")
+            if isinstance(cfg, dict):
+                return (_coerce_window_dimension(cfg.get("window_width")),
+                        _coerce_window_dimension(cfg.get("window_height")))
     except Exception:
         pass
     return None, None
