@@ -26,6 +26,7 @@ from PyQt6.QtCore import Qt, QDate
 from PyQt6.QtGui import QColor
 
 from audit import AuditLogReader
+from currency import format_money
 from ui_helpers import (
     apply_column_layout,
     set_header_tooltip,
@@ -287,14 +288,18 @@ class AuditTab(QWidget):
                 self.account_events_table.setItem(row_idx, col, QTableWidgetItem(text))
 
     # ------------------------------------------------------------------ Helpers
-    @staticmethod
-    def _summarize_lines(lines) -> str:
+    def _summarize_lines(self, lines) -> str:
+        # Snapshot lines are base-currency dr/cr, so the ledger's base currency
+        # owns the symbol and decimals. A reader-only AuditTab (no ledger) is the
+        # one path with no currency reachable: format_money(..., None) keeps the
+        # historical dollar look there, and only there.
+        code = getattr(self.ledger, "base_currency", None)
         parts = []
         for line in (lines or []):
             dr = line.get("dr", "0")
             cr = line.get("cr", "0")
             amount = dr if dr and float(dr) > 0 else cr
-            parts.append(f"{line.get('account_name', '?')} ${amount}")
+            parts.append(f"{line.get('account_name', '?')} {format_money(amount, code)}")
         return ", ".join(parts)
 
     # ------------------------------------------------------------------ Dialogs

@@ -19,6 +19,7 @@ from PyQt6.QtCore import Qt, QObject, pyqtSignal
 from PyQt6.QtGui import QColor
 
 from ledger import GeneralLedger, MERCHANT_MEMORY_PROMOTE_THRESHOLD, MERCHANT_MEMORY_SUGGEST_THRESHOLD
+from currency import format_money
 from pdf_import import PDFImportThread, normalize_statement_date
 from ofx_import import OFXImportThread, record_merchant_learning_for_last_transaction, lines_with_fx, category_leg_index
 from merchant_normalization import normalize_merchant
@@ -480,7 +481,7 @@ class SuggestedMatchesDialog(QDialog):
                 except Exception:
                     amount = 0
 
-            parent_item.setText(3, f"${abs(amount):.2f}")
+            parent_item.setText(3, format_money(abs(amount), self.ledger.base_currency))
 
             category = (p_tx.get("category_account")
                         or p_tx.get("contra_account", "Unknown"))
@@ -536,7 +537,7 @@ class SuggestedMatchesDialog(QDialog):
                 child_item.setText(2, existing_tx.description)
 
                 tx_amount = get_transaction_display_amount(self.ledger, existing_tx)
-                child_item.setText(3, f"${abs(float(tx_amount)):.2f}")
+                child_item.setText(3, format_money(abs(tx_amount), self.ledger.base_currency))
 
                 acc_name = existing_tx.lines[0].account_name if existing_tx.lines else "Unknown"
                 child_item.setText(4, acc_name)

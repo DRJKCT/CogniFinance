@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QDate, QTimer, pyqtSignal
 from decimal import Decimal
 from ledger import GeneralLedger
+from currency import format_money
 from ui_helpers import add_refresh_row, setup_table_headers, get_transaction_display_amount
 from transaction_dialogs import EditTransactionDialog
 import logging
@@ -223,7 +224,11 @@ class AddEditTab(QWidget):
             self.tx_table2.setItem(row, 3, QTableWidgetItem(to_acc))
 
             amount = get_transaction_display_amount(self.gl, tx)
-            self.tx_table2.setItem(row, 4, QTableWidgetItem(f"{amount:,.2f}"))
+            # This figure is a base-currency one (get_transaction_display_amount
+            # returns the ledger side's dr/cr), so the ledger's base currency
+            # owns the symbol and the decimals (JPY 0, KWD 3).
+            self.tx_table2.setItem(row, 4, QTableWidgetItem(
+                format_money(amount, self.gl.base_currency)))
 
             if tx.id is not None:
                 self._tx_table_id_map[row] = tx.id

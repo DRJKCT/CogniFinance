@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import QDate
 from decimal import Decimal
 from ledger import GeneralLedger
+from currency import format_money
 from ui_helpers import add_refresh_row, setup_table_headers, fit_table_columns, get_transaction_display_amount
 
 class TransactionsTab(QWidget):
@@ -77,7 +78,10 @@ class TransactionsTab(QWidget):
                 self.gl.account_display_label(l.account_name) for l in tx.lines)
             self.tx_table.setItem(row, 2, QTableWidgetItem(accs))
             amount = get_transaction_display_amount(self.gl, tx)
-            self.tx_table.setItem(row, 3, QTableWidgetItem(f"{amount:,.2f}"))
+            # A base-currency figure, so the ledger's base currency owns the
+            # symbol and the decimals (JPY 0, KWD 3).
+            self.tx_table.setItem(row, 3, QTableWidgetItem(
+                format_money(amount, self.gl.base_currency)))
 
         fit_table_columns(self.tx_table)
 

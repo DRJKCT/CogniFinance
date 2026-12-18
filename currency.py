@@ -150,6 +150,21 @@ _SYMBOLS = {
 }
 
 
+def currency_symbol(code=None) -> str:
+    """The symbol (or ISO code) format_money leads an amount with.
+
+    Chart axes and legends need the unit without an amount, so they read it from
+    the same table the formatter uses instead of hard-coding a sign. A currency
+    with no symbol entry renders as its code plus a non-breaking space, exactly
+    as format_money would, so an unknown currency is never shown with the wrong
+    sign. ``code=None`` keeps the historical dollar look.
+    """
+    if not code:
+        return _SYMBOLS.get(DEFAULT_BASE_CURRENCY, f"{DEFAULT_BASE_CURRENCY}\u00a0")
+    normalized = normalize_currency(code)
+    return _SYMBOLS.get(normalized, f"{normalized}\u00a0")
+
+
 def format_money(value, code=None, *, signed: bool = False, show_code: bool = False,
                  show_symbol: bool = True, decimal_point: str = ".",
                  group_separator: str = ",") -> str:
@@ -187,12 +202,11 @@ def format_money(value, code=None, *, signed: bool = False, show_code: bool = Fa
     if show_code and normalized:
         prefix, suffix = "", f" {normalized}"
     elif normalized and show_symbol:
-        prefix, suffix = _SYMBOLS.get(normalized, f"{normalized}\u00a0"), ""
+        prefix, suffix = currency_symbol(normalized), ""
     elif normalized:
         prefix, suffix = "", ""
     elif show_symbol:
-        prefix = _SYMBOLS.get(DEFAULT_BASE_CURRENCY, f"{DEFAULT_BASE_CURRENCY}\u00a0")
-        suffix = ""
+        prefix, suffix = currency_symbol(), ""
     else:
         prefix, suffix = "", ""
 

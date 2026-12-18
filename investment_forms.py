@@ -39,7 +39,7 @@ from PyQt6.QtWidgets import (
 )
 
 from crypto_engine import VALID_COST_BASIS_METHODS as CRYPTO_COST_METHODS, VALID_REWARD_KINDS
-from currency import ZERO
+from currency import ZERO, format_money
 from investment_engine import DISTRIBUTION_TYPES, DISTRIBUTION_LABELS, RETURN_OF_CAPITAL
 from investment_engine import VALID_COST_BASIS_METHODS as INV_COST_METHODS, VALID_TAX_STATUSES
 from investment_support import (
@@ -82,11 +82,16 @@ class LotPickerDialog(QDialog):
 
     _FILL_BUTTONS = (("fifo", "Oldest first"), ("lifo", "Newest first"), ("hifo", "Highest cost first"))
 
-    def __init__(self, parent, holding_label: str, lots: List[Lot], quantity: Decimal):
+    def __init__(self, parent, holding_label: str, lots: List[Lot], quantity: Decimal,
+                 currency: Optional[str] = None):
+        """`currency` is the ledger's base currency, which the cost-basis figure
+        is held in. None keeps format_money's historical dollar look for a
+        caller with no ledger at hand (every screen passes it)."""
         super().__init__(parent)
         self.setWindowTitle(f"Select lots to sell \u2014 {holding_label}")
         self.setMinimumWidth(520)
         self._quantity = quantity
+        self._currency = currency
         self._lots = sorted(lots, key=lambda l: (l.date_acquired, int(l.id) if str(l.id).isdigit() else -1))
 
         layout = QVBoxLayout(self)
@@ -181,7 +186,8 @@ class LotPickerDialog(QDialog):
         if error:
             text, ok = error, False
         elif total == self._quantity:
-            text, ok = f"Selected {fmt_qty(total)} of {fmt_qty(self._quantity)} units \u2014 cost basis {cost:.2f}.", True
+            text, ok = (f"Selected {fmt_qty(total)} of {fmt_qty(self._quantity)} units \u2014 "
+                        f"cost basis {format_money(cost, self._currency)}."), True
         elif total < self._quantity:
             text, ok = (f"Selected {fmt_qty(total)} of {fmt_qty(self._quantity)} units \u2014 "
                         f"{fmt_qty(self._quantity - total)} more needed."), False
@@ -494,7 +500,8 @@ class _LotSellForm(ActionForm):
         if qty > available:
             return None, ("Not enough units", f"Only {fmt_qty(available)} units are held; can't sell {fmt_qty(qty)}.")
         holding = self.engine.get_holding(symbol, account)
-        dialog = LotPickerDialog(self, self._holding_label(symbol, account, holding), lots, qty)
+        dialog = LotPickerDialog(self, self._holding_label(symbol, account, holding), lots, qty,
+                                 currency=self.engine.gl.base_currency)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return None, None
         selections = dialog.get_selections()

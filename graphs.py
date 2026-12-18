@@ -11,7 +11,14 @@ import matplotlib.pyplot as plt
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QComboBox, QDateEdit, QLabel, QHBoxLayout, QPushButton, QSizePolicy
 from PyQt6.QtCore import QDate
 from ui_helpers import AdvancedDisclosure
+from currency import currency_symbol, format_money
 from ledger import GeneralLedger, ZERO
+
+
+def _unit(ledger: GeneralLedger) -> str:
+    """The unit a chart's amounts are in: the ledger's base-currency symbol
+    (or its ISO code when it has no symbol), never a hard-coded dollar sign."""
+    return currency_symbol(ledger.base_currency).strip()
 
 
 def _netted_by_account(ledger: GeneralLedger, start_date, end_date, account_type: str) -> Dict[str, Decimal]:
@@ -97,7 +104,7 @@ class ChartFactory:
             labels = sorted_keys
         ax.set_xticklabels(labels, rotation=45, ha='right')
         ax.set_xlabel('Day' if group_by_day else 'Month')
-        ax.set_ylabel('Amount ($)')
+        ax.set_ylabel(f'Amount ({_unit(ledger)})')
         ax.set_title(f'Income vs Expenses ({start_date.strftime("%Y-%m-%d")} to {end_date.strftime("%Y-%m-%d")})')
 
         # Themed Legend and Grid
@@ -214,7 +221,7 @@ class ChartFactory:
             labels = sorted_keys
         ax.set_xticklabels(labels, rotation=45, ha='right')
         ax.set_xlabel('Day' if group_by_day else 'Month')
-        ax.set_ylabel('Net Worth ($)')
+        ax.set_ylabel(f'Net Worth ({_unit(ledger)})')
         ax.set_title(f'Net Worth Trend ({start_date.strftime("%Y-%m-%d")} to {end_date.strftime("%Y-%m-%d")})')
         if theme:
             ax.grid(True, alpha=0.3, color=theme['grid'])
@@ -241,12 +248,13 @@ class ChartFactory:
 
         bars = ax.barh(y, amounts, color='#10B981', alpha=0.8) # Updated to Emerald
         for bar, amount in zip(bars, amounts):
-            ax.text(amount, bar.get_y() + bar.get_height()/2, f' ${amount:,.0f}',
+            ax.text(amount, bar.get_y() + bar.get_height()/2,
+                   f' {format_money(amount, ledger.base_currency)}',
                    va='center', ha='left', fontsize=9)
 
         ax.set_yticks(list(y))
         ax.set_yticklabels(categories, fontsize=9)
-        ax.set_xlabel('Amount ($)')
+        ax.set_xlabel(f'Amount ({_unit(ledger)})')
         title = f'Top {top_n} Spending Categories ({start_date.strftime("%Y-%m-%d")} to {end_date.strftime("%Y-%m-%d")})'
         ax.set_title(title)
         if theme:
@@ -282,7 +290,7 @@ class ChartFactory:
         ax.set_xticks(list(x))
         ax.set_xticklabels(month_names)
         ax.set_xlabel('Month')
-        ax.set_ylabel('Expenses ($)')
+        ax.set_ylabel(f'Expenses ({_unit(ledger)})')
         title = f'Year-over-Year Comparison'
         if category:
             title += f' - {category}'

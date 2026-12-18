@@ -71,7 +71,8 @@ class BudgetsTab(QWidget):
         h_layout.addWidget(self.month_edit)
 
         h_layout.addSpacing(20)
-        self.ready_to_assign_label = QLabel("Ready to Assign: $0.00")
+        self.ready_to_assign_label = QLabel(
+            f"Ready to Assign: {format_money(ZERO, self.gl.base_currency)}")
         self.ready_to_assign_label.setFont(QFont("Inter", 14, QFont.Weight.Bold))
         self.ready_to_assign_label.setStyleSheet("padding: 6px; border-radius: 6px;")
         h_layout.addWidget(self.ready_to_assign_label)
