@@ -31,8 +31,8 @@ from datetime import date as _date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Dict, Hashable, List, Tuple
 
-ZERO = Decimal("0")
-CENT = Decimal("0.01")
+from currency import CENT, ZERO
+
 WINDOW_DAYS = 30
 
 

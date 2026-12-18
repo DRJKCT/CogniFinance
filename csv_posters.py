@@ -30,10 +30,9 @@ from decimal import Decimal
 from typing import Callable, Dict, Optional, Tuple
 
 from csv_transaction_import import ParsedTransactionRow
+from currency import ZERO
 
 PosterFn = Callable[[ParsedTransactionRow], Tuple[bool, str]]
-
-ZERO = Decimal("0")
 
 
 class _RowError(ValueError):

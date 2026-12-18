@@ -51,7 +51,7 @@ def evaluate_run(lines, exit_code: int, label: str = "") -> tuple[bool, str]:
     if "passed" not in lowered:
         return False, f"{label}INTEGRITY CHECK FAILED: no passing tests were reported."
 
-    return True, f"{label}INTEGRITY CHECK PASSED: the self-test suite ran and every test passed."
+    return True, f"{label}INTEGRITY CHECK PASSED: the integrity test run finished and every test passed."
 
 class IntegrityChecker(QObject):
     """
@@ -128,11 +128,11 @@ class IntegrityChecker(QObject):
 # =====================================================================
 # Cooldown Management
 # =====================================================================
-def get_cooldown_path(db_dir: str) -> str:
+def get_cooldown_path() -> str:
     return str(INTEGRITY_COOLDOWN_PATH)
 
-def should_run_integrity_check(db_dir: str, cooldown_days: int = 7) -> bool:
-    path = get_cooldown_path(db_dir)
+def should_run_integrity_check(cooldown_days: int = 7) -> bool:
+    path = get_cooldown_path()
     if not os.path.exists(path):
         return True
     try:
@@ -143,7 +143,7 @@ def should_run_integrity_check(db_dir: str, cooldown_days: int = 7) -> bool:
     except Exception:
         return True
 
-def save_cooldown_timestamp(db_dir: str):
+def save_cooldown_timestamp():
     try:
         atomic_secure_write_json(
             INTEGRITY_COOLDOWN_PATH,

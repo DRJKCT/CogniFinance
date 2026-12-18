@@ -3,8 +3,10 @@ import hashlib
 import os
 from pathlib import Path
 
-# --- Adjust these two lines to match your actual layout ---
-SHIPPED_DIR = Path.home() / "CogniSuite" / "TaxTemplates" / "shipped"
+# --- Layout ---
+# The manifest describes the templates committed in this repo, so it can be
+# regenerated from a clean checkout (not from a particular machine's install).
+SHIPPED_DIR = Path(__file__).parent / "tax_templates" / "shipped"
 OUTPUT_PATH = Path(__file__).parent / "shipped_manifest.py"
 # ----------------------------------------------------------
 

@@ -319,7 +319,17 @@ def parse_transaction_csv(path: str, mapping: ColumnMapping) -> ParseResult:
                 raw_amount = _decimal_or_none(row.get(mapping.amount_col)) if mapping.amount_col else None
                 if price is None and raw_amount is not None and quantity:
                     if quantity != 0:
-                        price = abs(raw_amount) / quantity
+                        # The amount column is the NET cash total, fees
+                        # included. buy() adds fees again (qty*price + fee)
+                        # and sell() subtracts them (qty*price - fee), so a
+                        # naive amount/qty price counts the fee twice; derive
+                        # the per-unit price net of the fee for the action.
+                        if action == "buy":
+                            price = (abs(raw_amount) - fee) / quantity
+                        elif action == "sell":
+                            price = (abs(raw_amount) + fee) / quantity
+                        else:
+                            price = abs(raw_amount) / quantity
 
                 if action in ("buy", "sell") and (quantity is None or price is None):
                     skipped.append((i, f"'{action}' requires quantity and price/amount; got quantity={quantity}, price={price}"))
@@ -523,6 +533,11 @@ class TransactionCSVImportThread(QThread):
         self.file_path = file_path
         self.mapping = mapping
         self.poster = poster
+        self._cancelled = False
+
+    def request_cancel(self):
+        """Ask the worker to stop between rows (checked in run())."""
+        self._cancelled = True
 
     def run(self):
         try:
@@ -541,6 +556,8 @@ class TransactionCSVImportThread(QThread):
             total = len(ordered_rows)
 
             for j, row in enumerate(ordered_rows):
+                if self._cancelled:
+                    break
                 pct = int(((j + 1) / total) * 100) if total else 100
                 self.progress_signal.emit(pct, f"Row {row.row_number}: {row.action} {row.symbol}")
                 try:
@@ -551,6 +568,13 @@ class TransactionCSVImportThread(QThread):
                     imported += 1
                 else:
                     errors.append(f"Row {row.row_number} ({row.action} {row.symbol}): {msg}")
+
+            if self._cancelled:
+                self.progress_signal.emit(100, "Import cancelled.")
+                self.finished_signal.emit(imported, {"skipped": skipped_details,
+                                                     "errors": errors,
+                                                     "cancelled": True})
+                return
 
             self.progress_signal.emit(100, "Import complete.")
             self.finished_signal.emit(imported, {"skipped": skipped_details, "errors": errors})

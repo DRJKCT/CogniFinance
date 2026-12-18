@@ -71,7 +71,14 @@ def test_the_verifier_accepts_v1_and_v2_rows_in_one_chain(tmp_path):
             "date, description, lines_json, change_reason, prev_hash, row_hash) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (None, "created", changed_at, "2026-01-01", "seed", "[]", None, prev, row_hash))
-        ledger_module._update_history_head(cur)
+        # A legacy row in a migrated database carries the keyed MAC the v4
+        # migration backfills for pre-existing rows (the verifier requires it).
+        row_id = cur.lastrowid
+        cur.execute(
+            "UPDATE sql_transaction_history SET row_mac = ? WHERE id = ?",
+            (ledger_module._history_row_mac(
+                gl._history_chain_key(), row_id, 1, row_hash), row_id))
+        ledger_module._update_history_head(cur, gl._history_chain_key())
         conn.commit()
     finally:
         conn.close()

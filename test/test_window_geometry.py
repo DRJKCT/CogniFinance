@@ -24,19 +24,27 @@ def test_save_uses_the_atomic_writer_and_preserves_other_keys(tmp_path, monkeypa
     assert saved["ledger_locked"] is True
 
 
+def _layout(tmp_path):
+    """<base>/SystemState/ui_config.json and the pre-upgrade <base>/BudgetData copy."""
+    state = tmp_path / "CogniSuite" / "SystemState"
+    budget = tmp_path / "CogniSuite" / "BudgetData"
+    state.mkdir(parents=True)
+    budget.mkdir(parents=True)
+    return state / "ui_config.json", budget / "ui_config.json"
+
+
 def test_load_prefers_the_system_state_path(tmp_path, monkeypatch):
-    current = tmp_path / "state.json"
+    current, legacy = _layout(tmp_path)
     _write(current, {"window_width": 1000, "window_height": 700})
-    _write(tmp_path / "ui_config.json", {"window_width": 1, "window_height": 1})
-    monkeypatch.setattr(main, "UI_CONFIG_PATH", current)
-    monkeypatch.setattr(main, "DB_DIR", str(tmp_path))
+    _write(legacy, {"window_width": 1, "window_height": 1})
+    monkeypatch.setattr(ui_config, "UI_CONFIG_PATH", current)
 
     assert main._load_saved_geometry() == (1000, 700)
 
 
 def test_load_falls_back_to_the_legacy_budget_file(tmp_path, monkeypatch):
-    _write(tmp_path / "ui_config.json", {"window_width": 900, "window_height": 600})
-    monkeypatch.setattr(main, "UI_CONFIG_PATH", tmp_path / "missing.json")
-    monkeypatch.setattr(main, "DB_DIR", str(tmp_path))
+    current, legacy = _layout(tmp_path)
+    _write(legacy, {"window_width": 900, "window_height": 600})
+    monkeypatch.setattr(ui_config, "UI_CONFIG_PATH", current)
 
     assert main._load_saved_geometry() == (900, 600)

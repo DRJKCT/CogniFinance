@@ -19,9 +19,33 @@ from config import UI_CONFIG_PATH, atomic_secure_write_json
 logger = logging.getLogger(__name__)
 
 
+def _legacy_ui_config_path(path: str) -> str:
+    """The pre-upgrade location of the same file: old BudgetData directory.
+
+    The current file is ``<base>/SystemState/ui_config.json``; before the
+    move it was ``<base>/BudgetData/ui_config.json``. Deriving the old path
+    from whichever path is configured keeps a test-sandboxed config
+    sandboxed instead of reaching the developer's real file.
+    """
+    base = os.path.dirname(os.path.dirname(os.path.abspath(str(path))))
+    return os.path.join(base, "BudgetData", "ui_config.json")
+
+
 def load_ui_config(path=None) -> dict:
-    """Whole config as a dict; {} if missing, unreadable or not a JSON object."""
+    """Whole config as a dict; {} if missing, unreadable or not a JSON object.
+
+    When no explicit path is given and the current file is absent, the
+    pre-upgrade copy in the old BudgetData directory is read instead, so a
+    theme or setting saved before the move is not silently lost. The legacy
+    file is only read; the next write merges it into the current file.
+    An explicit ``path`` reads exactly that file.
+    """
+    explicit_path = path is not None
     path = str(path or UI_CONFIG_PATH)
+    if not explicit_path and not os.path.exists(path):
+        legacy = _legacy_ui_config_path(path)
+        if os.path.exists(legacy):
+            path = legacy
     if not os.path.exists(path):
         return {}
     try:

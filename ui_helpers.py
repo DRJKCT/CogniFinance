@@ -9,6 +9,8 @@ from PyQt6.QtGui import QColor, QStandardItemModel, QStandardItem
 from decimal import Decimal
 from typing import Optional
 
+from currency import format_money as _format_money
+
 
 def add_refresh_row(layout, callback, search_line: Optional[QLineEdit] = None):
     """Add the standard refresh control used by ledger-backed views."""
@@ -182,9 +184,14 @@ def fit_table_columns(table: QTableWidget):
         table.setProperty("applying_widths", False)
 
 
-def money_item(value, editable=False):
-    """Create a right-aligned, non-editable table item for monetary values."""
-    item = QTableWidgetItem(f"{value:,.2f}")
+def money_item(value, editable=False, code=None):
+    """Create a right-aligned, non-editable table item for monetary values.
+
+    ``code`` makes the decimals follow that currency (JPY 0, KWD 3). The symbol
+    stays off the cell -- the column heading names the currency -- so the
+    historical bare-number look is unchanged when no code is passed.
+    """
+    item = QTableWidgetItem(_format_money(value, code, show_symbol=False))
     item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
     if not editable:
         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)

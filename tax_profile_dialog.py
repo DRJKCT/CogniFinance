@@ -18,21 +18,16 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QLocale
 from PyQt6.QtGui import QFont
 
-from ledger import GeneralLedger
+from ledger import GeneralLedger, entry_account, entry_sign
 from tax_profile import TaxProfileManager
 from tax_parser import ResolvedTemplateSet, display_label, pretty_name
 
 # ---------------------------------------------------------------------------
-# category_map entries are either an account name (adds to the bucket) or
-# {"account": name, "sign": -1} (subtracts: expenses, realized losses). These
-# helpers keep that shape in one place; the dialog below only calls them.
+# category_map entries (plain account name, or {"account": name, "sign": -1}
+# for entries that subtract) are normalised by ledger.entry_account /
+# ledger.entry_sign, the single definition of that shape. The helpers are
+# re-exported here because this dialog is the module that writes the shape.
 # ---------------------------------------------------------------------------
-def entry_account(entry) -> str:
-    return entry["account"] if isinstance(entry, dict) else entry
-
-
-def entry_sign(entry) -> int:
-    return entry.get("sign", 1) if isinstance(entry, dict) else 1
 
 
 def add_accounts_to_map(category_map: Dict[str, list], bucket: str, accounts, subtract: bool) -> int:

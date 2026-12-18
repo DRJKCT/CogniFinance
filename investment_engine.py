@@ -31,7 +31,7 @@
 # whichever cost-basis method the user selected for a given holding,
 # and computes realized gains/losses correctly. Which categorization a
 # jurisdiction's tax filing wants is the template layer's job
-# (tax_manager.py / tax_calculator.py), not this file's. See the
+# (tax_parser.py / tax_calculator.py), not this file's. See the
 # planning brief for why FIFO is not a safe universal default (UK/
 # Canada/France all require something else).
 
@@ -46,13 +46,11 @@ from typing import Any, Dict, List, Tuple, Optional
 from lot_matcher import (
     Lot, consume_fifo, consume_specific_lots, consume_average, pool_lots, LotMatcherError,
 )
-from currency import to_base, parse_decimal, normalize_currency
+from currency import ZERO, to_base, parse_decimal, normalize_currency
 from schema_migrations import Migration, run_migrations, get_version, set_version
 import superficial_loss as sl_rules
 
 logger = logging.getLogger(__name__)
-
-ZERO = Decimal("0.00")
 
 # Report-line / account-name constants this engine posts to. The Asset
 # report line for a given holding is chosen by the caller from
@@ -871,7 +869,9 @@ class InvestmentEngine:
             return False, err
         label = self._label(holding)
         if holding.cost_basis_method == new_method:
-            return False, f"'{label}' already uses {new_method}."
+            # Idempotent no-op: the requested state already holds, so this is
+            # success with nothing to do (callers surface the message).
+            return True, "No changes made."
 
         conn, cur = self.gl._connect()
         try:

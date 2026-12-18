@@ -255,32 +255,41 @@ def import_csv(gl, path: str, default_symbol: Optional[str] = None, source: str 
     return len(points)
 
 
-def get_latest_price(gl, symbol: str) -> Optional[Decimal]:
-    _init_db(gl)
-    conn, cur = gl._connect()
-    try:
-        cur.execute(
-            "SELECT price FROM sql_price_history WHERE symbol = ? ORDER BY date DESC LIMIT 1",
-            (symbol.strip().upper(),),
-        )
-        row = cur.fetchone()
-        return Decimal(row[0]) if row else None
-    finally:
-        conn.close()
+def get_latest_price(gl, symbol: str, currency: Optional[str] = None) -> Optional[Decimal]:
+    """Latest price for ``symbol``, optionally restricted to one currency.
+
+    Several sources can hold a price for the same day, so the newest stored
+    row wins; the id breaks a same-date tie. Restricting to ``currency``
+    keeps a USD quote from being used for a holding priced in CAD (None
+    means any currency, which is what callers that only label one currency
+    expect).
+    """
+    point = get_latest_price_point(gl, symbol, currency=currency)
+    return point.price if point else None
 
 
-def get_latest_price_point(gl, symbol: str) -> Optional[PricePoint]:
+def get_latest_price_point(gl, symbol: str, currency: Optional[str] = None) -> Optional[PricePoint]:
     """Latest known price together with the date it is for (None if no
     price is on file). Several sources can hold a price for the same day;
-    the most recently stored one wins."""
+    the most recently stored one wins. ``currency`` restricts the lookup to
+    prices quoted in that 3-letter code; None means any currency."""
+    code = _clean_currency(currency)
     _init_db(gl)
     conn, cur = gl._connect()
     try:
-        cur.execute(
-            "SELECT date, price, currency FROM sql_price_history WHERE symbol = ? "
-            "ORDER BY date DESC, id DESC LIMIT 1",
-            (symbol.strip().upper(),),
-        )
+        if code:
+            cur.execute(
+                "SELECT date, price, currency FROM sql_price_history "
+                "WHERE symbol = ? AND currency = ? "
+                "ORDER BY date DESC, id DESC LIMIT 1",
+                (symbol.strip().upper(), code),
+            )
+        else:
+            cur.execute(
+                "SELECT date, price, currency FROM sql_price_history WHERE symbol = ? "
+                "ORDER BY date DESC, id DESC LIMIT 1",
+                (symbol.strip().upper(),),
+            )
         row = cur.fetchone()
         return (PricePoint(symbol=symbol.strip().upper(), date=row[0], price=Decimal(row[1]), currency=row[2])
                 if row else None)

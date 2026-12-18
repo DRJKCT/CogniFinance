@@ -35,10 +35,8 @@ from decimal import Decimal, InvalidOperation
 from datetime import datetime
 from typing import Optional
 from ledger import GeneralLedger
-from currency import FxInfo, quantize_native, quantize_rate, to_base
+from currency import ZERO, FxInfo, quantize_native, quantize_rate, to_base
 from ui_helpers import create_account_combo, stretch_account_column
-
-_ZERO = Decimal("0")
 
 
 class _NumericDelegate(QStyledItemDelegate):
@@ -68,7 +66,7 @@ def _dec(text) -> Optional[Decimal]:
     """Decimal from user text; '' -> 0; None if not a finite number."""
     text = (text or "").strip()
     if not text:
-        return _ZERO
+        return ZERO
     try:
         d = Decimal(text)
     except (InvalidOperation, ValueError):
@@ -204,7 +202,7 @@ class _FxLinesMixin:
             return None, None, f"Invalid amount on '{account}'."
         item = self.lines_table.item(r, self.COL_RATE)
         rate = _dec(item.text() if item is not None else "")
-        if rate is None or rate <= _ZERO:
+        if rate is None or rate <= ZERO:
             return None, None, (f"'{account}' is in {ccy}: enter an exchange rate "
                                 f"(no rate on file for {self._date_text()}). "
                                 "Add one in the rate table, or type it in the Rate column.")
@@ -216,28 +214,28 @@ class _FxLinesMixin:
         else:
             rate_date, source = self._date_text(), "manual"
 
-        if (dr > _ZERO) == (cr > _ZERO):
+        if (dr > ZERO) == (cr > ZERO):
             # Neither or both sides filled: pass the amounts through so the ledger
             # reports the problem in its own words.
             return format(dr, "f"), format(cr, "f"), None
-        native = quantize_native(dr if dr > _ZERO else cr, ccy)
+        native = quantize_native(dr if dr > ZERO else cr, ccy)
         base = to_base(native, rate)
         fx = FxInfo(ccy, native, rate, rate_date, source)
-        if dr > _ZERO:
+        if dr > ZERO:
             return format(base, "f"), "0.00", fx
         return "0.00", format(base, "f"), fx
 
     def _update_totals(self):
-        total_dr = _ZERO
-        total_cr = _ZERO
+        total_dr = ZERO
+        total_cr = ZERO
         missing_rate = False
         for rr in range(self.lines_table.rowCount()):
             account, dr_text, cr_text = self._row_values(rr)
-            dr, cr = _dec(dr_text) or _ZERO, _dec(cr_text) or _ZERO
+            dr, cr = _dec(dr_text) or ZERO, _dec(cr_text) or ZERO
             if self._foreign_currency_of(account):
                 item = self.lines_table.item(rr, self.COL_RATE)
                 rate = _dec(item.text() if item is not None else "")
-                if rate is None or rate <= _ZERO:
+                if rate is None or rate <= ZERO:
                     missing_rate = True
                     continue
                 dr, cr = to_base(dr, rate), to_base(cr, rate)

@@ -231,7 +231,9 @@ def test_reprocess_held_runs_its_whole_batch_on_one_worker_thread(tmp_path):
 
     result = ctx.reprocess_held()
 
-    assert result == {"posted": ["held-1"], "still_missing": []}
+    assert result["posted"] == ["held-1"]
+    assert result["still_missing"] == []
+    assert result["rejected"] == []
     assert begin_threads and commit_threads
     assert begin_threads[0] == commit_threads[0]
     assert begin_threads[0] != threading.get_ident()
@@ -254,7 +256,15 @@ def test_reprocess_held_does_not_join_a_foreign_batch(tmp_path):
         gl.rollback_transaction()
 
 
-def test_reprocess_held_rolls_back_the_whole_batch_on_failure(tmp_path):
+def test_reprocess_held_rejects_a_failing_id_alone_and_posts_the_rest(tmp_path):
+    """One permanently unpostable id must not wedge the held queue.
+
+    Repo history: reprocess_held used to post the whole ready set in one
+    all-or-nothing batch and raise on the first failure, leaving every id --
+    good and bad -- held. Now each id is posted in its own batch, so the bad id
+    is rejected alone (still held for a retry or a discard) and the good id
+    still posts.
+    """
     gl = _fresh(tmp_path / "k.db")
     bad = {
         "transaction_id": "held-2",
@@ -267,9 +277,18 @@ def test_reprocess_held_rolls_back_the_whole_batch_on_failure(tmp_path):
     }
     ctx = _sync_context(gl, {"held-1": dict(_HELD_TX), "held-2": bad})
 
-    with pytest.raises(RuntimeError):
-        ctx.reprocess_held()
+    result = ctx.reprocess_held()
 
-    assert gl.transactions == []
+    assert result["posted"] == ["held-1"]
+    assert [tx.imported_id for tx in gl.transactions] == ["android_held-1"]
+    assert [item["transaction_id"] for item in result["rejected"]] == ["held-2"]
+    assert result["rejected"][0]["reason"]
     with ctx._state_lock:
-        assert set(ctx.held_transactions) == {"held-1", "held-2"}
+        assert set(ctx.held_transactions) == {"held-2"}
+
+    # The rejected id is never auto-posted again; an explicit discard removes
+    # it, and discarding an id that is no longer held reports False.
+    assert ctx.discard_held("held-2") is True
+    with ctx._state_lock:
+        assert ctx.held_transactions == {}
+    assert ctx.discard_held("held-2") is False

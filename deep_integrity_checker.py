@@ -60,6 +60,10 @@ class DeepIntegrityChecker(QObject):
         self._passphrase_path = passphrase_path
         env.insert("COGNIFINANCE_DB_PASSPHRASE_FILE", passphrase_path)
         self.process.setProcessEnvironment(env)
+        # The child now owns the plaintext key through its 0600 file; the
+        # parent must not keep a second copy in memory for the rest of the
+        # process lifetime (the checker outlives the run in TestRunnerManager).
+        self.dek_hex = None
 
         self.log_output.emit("Starting QUARTERLY deep security and structural checks...")
         self.process.start(executable, arguments)
@@ -106,11 +110,11 @@ class DeepIntegrityChecker(QObject):
 # =====================================================================
 # Deep Cooldown Management
 # =====================================================================
-def get_deep_cooldown_path(db_dir: str) -> str:
+def get_deep_cooldown_path() -> str:
     return str(DEEP_COOLDOWN_PATH)
 
-def should_run_deep_check(db_dir: str, cooldown_days: int = 90) -> bool:
-    path = get_deep_cooldown_path(db_dir)
+def should_run_deep_check(cooldown_days: int = 90) -> bool:
+    path = get_deep_cooldown_path()
     if not os.path.exists(path):
         return True
     try:
@@ -121,7 +125,7 @@ def should_run_deep_check(db_dir: str, cooldown_days: int = 90) -> bool:
     except Exception:
         return True
 
-def save_deep_cooldown_timestamp(db_dir: str):
+def save_deep_cooldown_timestamp():
     try:
         atomic_secure_write_json(
             DEEP_COOLDOWN_PATH,

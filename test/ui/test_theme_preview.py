@@ -193,7 +193,7 @@ def test_switching_between_the_two_settings_pages_keeps_the_preview(qapp):
 
 def test_saved_theme_preference_round_trips(tmp_path, monkeypatch):
     path = tmp_path / "ui_config.json"
-    monkeypatch.setattr(ui_main, "UI_CONFIG_PATH", path)
+    monkeypatch.setattr(ui_config, "UI_CONFIG_PATH", path)
 
     ui_main.BudgetApp._save_theme_preference(None, "system")
 

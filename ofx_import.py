@@ -7,6 +7,7 @@ from reconciliation_matcher import extract_suggested_matches
 from merchant_normalization import normalize_merchant
 from PyQt6.QtCore import QThread, pyqtSignal
 from currency import normalize_currency
+from reconciliation_rules import reconciliation_tolerance, statement_balance_in_ledger_sign
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +88,33 @@ def inspect_ofx_account(file_path: str) -> Dict[str, Any]:
         "currency": currency,
     }
 
+def _require_fx_rates(file_path: str, ledger, currency: str, target_account_name: str) -> None:
+    """Fail (before any account exists) when a needed currency->base rate is missing.
+
+    The import converts each statement amount at its own date's rate, so one
+    missing rate aborts the whole file. Preflighting it here keeps that abort
+    from leaving the accounts created for the same file behind.
+    """
+    with open(file_path, 'rb') as f:
+        ofx = OfxParser.parse(f)
+    statement = getattr(getattr(ofx, 'account', None), 'statement', None)
+    if statement is None:
+        return
+    missing: Dict[str, str] = {}
+    for txn in getattr(statement, 'transactions', []) or []:
+        date_str = txn.date.strftime("%Y-%m-%d")
+        try:
+            ledger._lookup_rate(currency, date_str)
+        except ValueError as e:
+            missing.setdefault(date_str, str(e))
+    if missing:
+        first = sorted(missing)[0]
+        raise ValueError(
+            f"Can't import '{target_account_name}': {len(missing)} date(s) have no exchange rate "
+            f"(first: {first}). {missing[first]} Nothing was imported."
+        )
+
+
 def parse_ofx_to_ledger_transactions(
     file_path: str,
     ledger,
@@ -133,7 +161,15 @@ def parse_ofx_to_ledger_transactions(
                 f"'{target_account_name}' is in {ledger.accounts[target_account_name].currency}. "
                 "Importing would post the wrong currency; rename or recreate the account."
             )
+        target_currency = ledger.accounts[target_account_name].currency
     else:
+        target_currency = ofx_currency or ledger.base_currency
+    # Validate every FX rate this statement needs BEFORE the first
+    # create_account(): a missing rate aborts the whole file, and the abort used
+    # to leave the target and default "Uncategorized ..." accounts behind.
+    if target_currency and target_currency != ledger.base_currency:
+        _require_fx_rates(file_path, ledger, target_currency, target_account_name)
+    if target_account_name not in ledger.accounts:
         # A statement in a non-base currency creates a foreign-currency account.
         ok, message = ledger.create_account(
             target_account_name, account_info["detected_type"], currency=ofx_currency)
@@ -183,12 +219,6 @@ def import_ofx_transactions(
         (uncategorized_income, "Revenue"),
         (uncategorized_transfer, "Asset")
     ]
-
-    for acc_name, acc_type in defaults:
-        if acc_name not in ledger.accounts:
-            ok, message = ledger.create_account(acc_name, acc_type)
-            if not ok:
-                raise ValueError(f"Could not create '{acc_name}': {message}")
 
     transactions_to_import = []
 
@@ -315,6 +345,15 @@ def import_ofx_transactions(
             f"(first: {first}). {rate_errors[first]} Nothing was imported."
         )
 
+    # Create the fallback categories only once every rate the file needs is
+    # known to exist, so a no-rate abort cannot leave them behind. They must
+    # exist before the caller records the transactions parsed above.
+    for acc_name, acc_type in defaults:
+        if acc_name not in ledger.accounts:
+            ok, message = ledger.create_account(acc_name, acc_type)
+            if not ok:
+                raise ValueError(f"Could not create '{acc_name}': {message}")
+
     return transactions_to_import
 
 def lines_with_fx(tx: Dict[str, Any]) -> list:
@@ -425,11 +464,9 @@ def _balance_warning(ledger, meta) -> Optional[Dict[str, Any]]:
              if any(line.account_name == account_name for line in tx.lines)]
     if dates and max(dates) > end_date:
         return None
-    expected = Decimal(str(ending))
-    if account.account_type == "Liability":
-        expected = -expected
+    expected = statement_balance_in_ledger_sign(account, ending)
     actual = account.get_native_balance()
-    if abs(expected - actual) <= Decimal("0.01"):
+    if abs(expected - actual) <= reconciliation_tolerance(account, ledger.base_currency):
         return None
     return {
         "account": account_name,
@@ -449,8 +486,36 @@ class OFXImportThread(QThread):
         super().__init__(parent)
         self.files = files or []
         self.gl = ledger
+        self._cancelled = False
+
+    def request_cancel(self):
+        """Ask the worker to stop between rows (checked in run())."""
+        self._cancelled = True
 
     def run(self):
+        total_imported = 0
+        total_skipped = 0
+        total_skipped_duplicates = 0
+        total_clearing_transfers = 0
+        all_suggested_matches = []
+        all_new_accounts = []
+        all_review_reasons = []
+        all_balance_warnings = []
+
+        def _review(error=None):
+            review = {
+                "suggested_matches": all_suggested_matches,
+                "skipped_count": total_skipped,
+                "skipped_duplicates": total_skipped_duplicates,
+                "new_accounts": all_new_accounts,
+                "needs_review": all_review_reasons,
+                "balance_warnings": all_balance_warnings,
+                "clearing_account_transfers": total_clearing_transfers,
+            }
+            if error is not None:
+                review["error"] = error
+            return review
+
         try:
             total_files = len(self.files)
             if total_files == 0:
@@ -459,16 +524,9 @@ class OFXImportThread(QThread):
                                               "skipped_duplicates": 0, "new_accounts": []})
                 return
 
-            total_imported = 0
-            total_skipped = 0
-            total_skipped_duplicates = 0
-            total_clearing_transfers = 0
-            all_suggested_matches = []
-            all_new_accounts = []
-            all_review_reasons = []
-            all_balance_warnings = []
-
             for i, file_path in enumerate(self.files):
+                if self._cancelled:
+                    break
                 file_name = os.path.basename(file_path)
                 base_pct = int((i / total_files) * 100)
                 self.progress_signal.emit(base_pct, f"Parsing {file_name}...")
@@ -487,6 +545,8 @@ class OFXImportThread(QThread):
 
                     total_txs = len(txns)
                     for j, tx in enumerate(txns):
+                        if self._cancelled:
+                            break
                         sub_pct = base_pct + int(((j + 1) / total_txs) * (100 / total_files))
                         self.progress_signal.emit(min(sub_pct, 99), f"Recording {j + 1}/{total_txs} - {file_name}")
 
@@ -525,22 +585,31 @@ class OFXImportThread(QThread):
                     if warning:
                         all_balance_warnings.append(warning)
                 except Exception as e:
-                    logger.error(f"OFX Import failed for {file_name}: {e}")
-                    # Emit error but continue to next file if possible, or abort.
-                    # For simplicity, we'll emit the error and abort the thread.
-                    self.error_signal.emit(f"Error processing {file_name}:\n{e}")
+                    logger.exception(f"OFX Import failed for {file_name}")
+                    # Rows already committed stay committed: report them with
+                    # the reason the run stopped instead of a total failure.
+                    if total_imported:
+                        self.progress_signal.emit(100, "Import stopped after an error.")
+                        self.finished_signal.emit(
+                            total_imported, _review(f"Error processing {file_name}:\n{e}"))
+                    else:
+                        self.error_signal.emit(f"Error processing {file_name}:\n{e}")
                     return
 
+            if self._cancelled:
+                self.progress_signal.emit(100, "Import cancelled.")
+                review = _review()
+                review["cancelled"] = True
+                self.finished_signal.emit(total_imported, review)
+                return
+
             self.progress_signal.emit(100, "Import complete.")
-            review = {
-                "suggested_matches": all_suggested_matches,
-                "skipped_count": total_skipped,
-                "skipped_duplicates": total_skipped_duplicates,
-                "new_accounts": all_new_accounts,
-                "needs_review": all_review_reasons,
-                "balance_warnings": all_balance_warnings,
-                "clearing_account_transfers": total_clearing_transfers,
-            }
-            self.finished_signal.emit(total_imported, review)
+            self.finished_signal.emit(total_imported, _review())
         except Exception as e:
-            self.error_signal.emit(str(e))
+            logger.exception(
+                "OFX Import: aborted after %d transaction(s) were posted", total_imported)
+            if total_imported:
+                self.progress_signal.emit(100, "Import stopped after an error.")
+                self.finished_signal.emit(total_imported, _review(str(e)))
+            else:
+                self.error_signal.emit(str(e))

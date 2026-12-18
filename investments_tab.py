@@ -29,6 +29,7 @@ from PyQt6.QtWidgets import (
 )
 from PyQt6.QtCore import Qt, pyqtSignal
 
+from currency import ZERO
 from investment_engine import InvestmentEngine
 from schema_migrations import MigrationError
 from crypto_engine import CryptoEngine
@@ -55,8 +56,6 @@ from investment_support import (
 )
 
 logger = logging.getLogger(__name__)
-
-ZERO = Decimal("0.00")
 
 # These moved out of this module (investment_forms.py, price_refresh_panel.py).
 # They are still importable from here, so other files that import them from

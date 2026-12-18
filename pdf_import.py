@@ -155,30 +155,37 @@ class PDFImportThread(QThread):
         self.check_duplicates = check_duplicates
         self.auto_skip_green = auto_skip_green
         self.auto_skip_yellow = auto_skip_yellow
+        self._cancelled = False
+
+    def request_cancel(self):
+        """Ask the worker to stop between rows (checked in run())."""
+        self._cancelled = True
 
     def run(self):
+        review = {
+            "skipped_lines": [],
+            "balance_mismatches": [],
+            "unverified_count": 0,
+            "suggested_matches": [],  # NEW: Track duplicates
+            "rejected_by_ledger": [],  # transactions the ledger refused (e.g. no exchange rate)
+            "skipped_duplicates": 0,
+        }
+        imported = 0
+        skipped_duplicates = 0
+        occurrence_counts: dict[tuple[str, str, str, str], int] = {}
+        current_file = ""
         try:
             total_files = len(self.files)
-            review = {
-                "skipped_lines": [],
-                "balance_mismatches": [],
-                "unverified_count": 0,
-                "suggested_matches": [],  # NEW: Track duplicates
-                "rejected_by_ledger": [],  # transactions the ledger refused (e.g. no exchange rate)
-                "skipped_duplicates": 0,
-            }
 
             if total_files == 0:
                 self.progress_signal.emit(100, "No files selected.")
                 self.finished_signal.emit(0, review)
                 return
 
-            imported = 0
-            skipped_duplicates = 0
-            occurrence_counts: dict[tuple[str, str, str, str], int] = {}
-
             for i, pdf_path in enumerate(self.files):
-                file_name = os.path.basename(pdf_path)
+                if self._cancelled:
+                    break
+                file_name = current_file = os.path.basename(pdf_path)
                 with open(pdf_path, "rb") as handle:
                     file_key = hashlib.sha256(handle.read()).hexdigest()[:16]
                 base_pct = int((i / total_files) * 100)
@@ -218,6 +225,8 @@ class PDFImportThread(QThread):
                 total_txs = len(txs)
 
                 for j, tx in enumerate(txs):
+                    if self._cancelled:
+                        break
                     sub_pct = base_pct + int(((j + 1) / total_txs) * (100 / total_files))
 
                     self.progress_signal.emit(
@@ -263,14 +272,42 @@ class PDFImportThread(QThread):
                         record_merchant_learning_for_last_transaction(
                             self.gl, desc, category_line_index=category_leg_index(tx))
                         statement_balance = tx.get("statement_balance")
-                        if statement_balance is not None:
+                        contra_account = tx.get("contra_account")
+                        if statement_balance is not None and contra_account:
                             self.gl.record_statement_balance(
-                                tx["contra_account"], date_str, statement_balance, source=file_name
+                                contra_account, date_str, statement_balance, source=file_name
                             )
+                        elif statement_balance is not None:
+                            logger.warning(
+                                f"PDF Import: '{desc}' ({date_str}) has a statement balance "
+                                "but no contra account; the balance was not recorded.")
+
+            if self._cancelled:
+                self.progress_signal.emit(100, "Import cancelled.")
+                review["cancelled"] = True
+                review["skipped_duplicates"] = skipped_duplicates
+                self.finished_signal.emit(imported, review)
+                return
 
             self.progress_signal.emit(100, "Import complete.")
             review["skipped_duplicates"] = skipped_duplicates
             self.finished_signal.emit(imported, review)
 
         except Exception as e:
-            self.error_signal.emit(str(e))
+            logger.exception(
+                "PDF Import: aborted after %d transaction(s) were posted", imported)
+            # Rows already committed stay committed: report them plus the
+            # reason the run stopped instead of reporting a total failure.
+            review["error"] = str(e)
+            review["skipped_duplicates"] = skipped_duplicates
+            review["rejected_by_ledger"].append({
+                "file": current_file,
+                "date": "",
+                "description": "import stopped",
+                "reason": str(e),
+            })
+            if imported:
+                self.progress_signal.emit(100, "Import stopped after an error.")
+                self.finished_signal.emit(imported, review)
+            else:
+                self.error_signal.emit(str(e))

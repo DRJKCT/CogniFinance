@@ -439,16 +439,18 @@ class SimpleReportsTab(QWidget):
                 )
                 compare_label = built.get("compare_end") if include_cmp else None
                 html = html_renderers.render_balance_sheet_statement_html(
-                    built, as_of, compare_label)
+                    built, as_of, compare_label, currency=self.gl.base_currency)
             elif rtype == "trial_balance":
                 as_of = self.report_end_edit.date().toString("yyyy-MM-dd")
                 built = build_trial_balance(self.gl, as_of)
-                html = html_renderers.render_trial_balance_html(built)
+                html = html_renderers.render_trial_balance_html(
+                built, currency=self.gl.base_currency)
             elif rtype == "equity_statement":
                 start = self.report_start_edit.date().toString("yyyy-MM-dd")
                 end = self.report_end_edit.date().toString("yyyy-MM-dd")
                 built = build_equity_statement(self.gl, start, end)
-                html = html_renderers.render_equity_statement_html(built)
+                html = html_renderers.render_equity_statement_html(
+                built, currency=self.gl.base_currency)
             else:
                 start = self.report_start_edit.date().toString("yyyy-MM-dd")
                 end = self.report_end_edit.date().toString("yyyy-MM-dd")
@@ -464,7 +466,8 @@ class SimpleReportsTab(QWidget):
                         f"{built['compare_start']} \u2013 {built['compare_end']}"
                     )
                 html = html_renderers.render_income_statement_html(
-                    built["sections"], period_label, compare_label)
+                    built["sections"], period_label, compare_label,
+                    currency=self.gl.base_currency)
         except Exception as exc:
             self.report_display.setHtml(
                 f"<p style='color:red'>Could not build statement: {exc}</p>"

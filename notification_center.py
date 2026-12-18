@@ -31,6 +31,8 @@ Design principles (from the "weekly integrity test" conversation):
 from __future__ import annotations
 
 import json
+import logging
+import os
 import uuid
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
@@ -41,6 +43,8 @@ from typing import Optional
 from config import atomic_secure_write_json
 
 from PyQt6.QtCore import QObject, pyqtSignal
+
+logger = logging.getLogger(__name__)
 
 
 class Severity(Enum):
@@ -80,7 +84,12 @@ class Notification:
     @classmethod
     def from_dict(cls, d: dict) -> "Notification":
         d = dict(d)
-        d["severity"] = Severity(d["severity"])
+        try:
+            d["severity"] = Severity(d["severity"])
+        except (KeyError, TypeError, ValueError):
+            # An unknown persisted severity must not take the whole center
+            # down at startup -- an unreadable note is still a note.
+            d["severity"] = Severity.INFO
         return cls(**d)
 
 
@@ -94,15 +103,39 @@ class NotificationStore:
     def __init__(self, path: Path):
         self.path = path
 
+    def quarantine(self) -> None:
+        """Rename the state file aside so its bytes are preserved.
+
+        Never deleted: the bad content is evidence, and the next launch starts
+        from a clean/empty store instead of repeating the same crash.
+        """
+        if not self.path.exists():
+            return
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        target = self.path.with_name(f"{self.path.name}.corrupt-{stamp}")
+        try:
+            os.replace(self.path, target)
+            logger.warning(f"Quarantined unreadable notifications file {self.path} as {target}")
+        except OSError as exc:  # best effort: the center still loads safely below
+            logger.warning(f"Could not quarantine unreadable notifications file {self.path}: {exc}")
+
     def load(self) -> list[dict]:
         if not self.path.exists():
             return []
         try:
-            return json.loads(self.path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError, UnicodeDecodeError):
             # Corrupt or unreadable state file -- fail safe to "no
             # notifications" rather than crash the app on startup.
+            self.quarantine()
             return []
+        if not isinstance(data, list):
+            # Valid JSON of the wrong shape (null, an object, a scalar):
+            # nothing here can become a notification, and the old code fed
+            # it straight into the item loop and raised on every launch.
+            self.quarantine()
+            return []
+        return data
 
     def save(self, items: list[dict]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -119,9 +152,21 @@ class NotificationCenter(QObject):
     def __init__(self, store: NotificationStore):
         super().__init__()
         self._store = store
-        self._items: list[Notification] = [
-            Notification.from_dict(d) for d in self._store.load()
-        ]
+        self._items: list[Notification] = []
+        skipped = []
+        for entry in self._store.load():
+            try:
+                self._items.append(Notification.from_dict(entry))
+            except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                # Per-item, not per-file: one unreadable entry must not stop
+                # the notes that are still valid from surfacing.
+                logger.warning(f"Dropped unreadable notification entry ({exc}): {entry!r}")
+                skipped.append(entry)
+        if skipped:
+            # Preserve the original file for inspection, then heal the live
+            # file so an unreadable entry cannot break every subsequent launch.
+            self._store.quarantine()
+            self._persist()
         stale_sources = {"integrity_check_running", "integrity_check_complete"}
         changed = False
         for n in self._items:

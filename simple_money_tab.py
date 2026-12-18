@@ -45,7 +45,8 @@ class TxRow(QFrame):
     """One transaction. The whole row is the button."""
     clicked = pyqtSignal(object)
 
-    def __init__(self, row: "money_data.TxRowData", theme: dict, parent=None):
+    def __init__(self, row: "money_data.TxRowData", theme: dict, parent=None,
+                 currency: str = None):
         super().__init__(parent)
         self.setObjectName("TxRow")
         self.tx_id = row.tx_id
@@ -68,7 +69,7 @@ class TxRow(QFrame):
             badge.setObjectName("Badge")
             layout.addWidget(badge)
 
-        amount = QLabel(fmt_money(row.amount, signed=True))
+        amount = QLabel(fmt_money(row.amount, signed=True, code=currency))
         color = theme["accent"] if row.amount > 0 else (theme["negative"] if row.amount < 0 else theme["muted"])
         amount.setStyleSheet(f"color: {color}; font-weight: 600;")
         amount.setMinimumWidth(96)
@@ -270,7 +271,8 @@ class SimpleMoneyTab(QWidget):
             heading.setObjectName("DayHeading")
             self.rows_layout.addWidget(heading)
             for row in day.rows:
-                widget = TxRow(row, self._theme)
+                widget = TxRow(
+                    row, self._theme, currency=self.ledger.base_currency)
                 widget.clicked.connect(self._open_transaction)
                 self.rows_layout.addWidget(widget)
 

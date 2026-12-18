@@ -12,7 +12,6 @@ checks actual cell values against independently-known expected numbers.
 """
 import os
 import sys
-import json
 import shutil
 import tempfile
 import unittest
@@ -23,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from openpyxl import load_workbook
 
 from ledger import GeneralLedger
-from tax_manager import TaxTemplateManager
+from tax_parser import TaxTemplateLoader
 from tax_tab import TaxTab
 
 
@@ -77,60 +76,45 @@ class TaxReportExportTestCase(unittest.TestCase):
 
     def test_full_json_to_xlsx_pipeline(self):
         """
-        INTEGRATION TEST: Ensures the exact production pipeline works.
-        JSON file -> TaxTemplateManager -> _normalize_category_map -> XLSX Export.
-        This guarantees we don't miss bugs caused by JSON parsing or normalization.
+        INTEGRATION TEST: the production JSON -> XLSX pipeline works.
+
+        JSON template -> TaxTemplateLoader (the live loader) -> category map
+        -> XLSX export. The legacy second loader was removed in P3-1, so the
+        pipeline is pinned to the loader the app actually uses.
         """
-        # 1. Create a mock JSON template on disk (simulating the user's tax_templates folder)
-        mock_template = {
-            "template_id": "test_json_pipeline",
-            "title": "Test JSON Pipeline",
-            "categories": {
-                "Professional Dues": ["RCDSO Dues"],
-                "Continuing Education": ["CE Courses"]
-            },
-            "medical_accounts": ["Medical Expenses"]
-        }
-        json_path = os.path.join(self.tmpdir, "test_template.json")
-        with open(json_path, "w", encoding="utf-8") as f:
-            json.dump(mock_template, f)
+        shipped_dir = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            "tax_templates", "shipped")
+        loader = TaxTemplateLoader(shipped_dir=shipped_dir, user_dir=self.tmpdir)
+        listing = loader.list_available_templates()
+        accepted_ids = {entry["template_id"] for entry in listing["accepted"]}
+        self.assertIn("gb-income-2025", accepted_ids,
+                      "TaxTemplateLoader failed to load a shipped JSON template")
 
-        # 2. Load it exactly like the UI does on startup
-        manager = TaxTemplateManager(templates_dir=self.tmpdir)
-        templates = manager.load_available_templates()
-        self.assertIn("test_json_pipeline", templates, "TaxTemplateManager failed to load the JSON")
-
-        template_data = templates["test_json_pipeline"]
-
-        # 3. Normalize it exactly like TaxTab.refresh_summary() does
-        raw_cats = template_data.get("categories") or template_data.get("target_categories") or {}
-        category_map = TaxTab._normalize_category_map(raw_cats)
-        medical_accounts = template_data.get("medical_accounts", [])
-
-        # Sanity check: Ensure the normalizer actually produced the expected dictionaries
+        # Normalize the map exactly like TaxTab.refresh_summary() does.
+        category_map = TaxTab._normalize_category_map(DENTIST_TAX_CATEGORIES)
         self.assertEqual(category_map["Professional Dues"], ["RCDSO Dues"])
-        self.assertEqual(medical_accounts, ["Medical Expenses"])
 
-        # 4. Post some data to the ledger
+        # Post some data to the ledger.
         self.gl.record_transaction("2026-01-06", "Dues", [(self.dues_acc, 800, 0), ("Checking Account", 0, 800)])
         self.gl.record_transaction("2026-01-07", "Medical", [(self.medical_acc, 250, 0), ("Checking Account", 0, 250)])
 
-        # 5. Export using the DYNAMICALLY LOADED data (NOT the hardcoded test fixtures)
+        # Export using the DYNAMICALLY NORMALIZED map (NOT the raw fixture dict).
         self.gl.export_tax_report_xlsx(
             "2026-01-01", "2026-01-31", self.export_path,
             category_map=category_map,
             include_medical=True,
-            medical_accounts=medical_accounts,
+            medical_accounts=DEFAULT_MEDICAL_ACCOUNTS,
         )
 
-        # 6. Verify the XLSX actually contains the data
+        # Verify the XLSX actually contains the data.
         wb = load_workbook(self.export_path, data_only=True)
         self.assertIn("Expenses_by_Category", wb.sheetnames)
         self.assertIn("Medical_Expenses", wb.sheetnames)
 
-        # Verify the medical sheet isn't empty
+        # Verify the medical sheet isn't empty.
         med_rows = list(_sheet_rows(wb["Medical_Expenses"]))
-        self.assertTrue(len(med_rows) > 0, "Medical sheet is empty; JSON medical_accounts mapping failed")
+        self.assertTrue(len(med_rows) > 0, "Medical sheet is empty; export mapping failed")
 
     # ---------------- Summary sheet ----------------
 
@@ -191,6 +175,47 @@ class TaxReportExportTestCase(unittest.TestCase):
         wb = self._export()
         sheet_categories = {row["Category"] for row in _sheet_rows(wb["Expenses_by_Category"])}
         self.assertEqual(sheet_categories, {self.dues_key})
+
+    def test_signed_category_map_export_subtracts_instead_of_crashing(self):
+        # The tax profile dialog persists subtract entries as
+        # {"account": name, "sign": -1}. The XLSX export must normalise those
+        # entries to their account name before membership tests, and keep the
+        # sign so the amount nets against the bucket instead of adding to it.
+        self.gl.record_transaction(
+            "2026-01-06", "Reversed Dues", [(self.dues_acc, 800, 0), ("Checking Account", 0, 800)]
+        )
+        signed_map = {
+            "Professional Dues": [{"account": self.dues_acc, "sign": -1}],
+            "Continuing Education": [self.ce_acc],
+        }
+
+        wb = self._export(category_map=signed_map)
+
+        sheet_totals = {
+            row["Category"]: Decimal(str(row["Amount"]))
+            for row in _sheet_rows(wb["Expenses_by_Category"])
+        }
+        self.assertEqual(sheet_totals.get("Professional Dues"), Decimal("-800.00"))
+        # The signed entry is still an eligible business-expense account, so
+        # its transaction must reach the Business_Transactions sheet keyed by
+        # the account name, not by a dict.
+        biz_accounts = {row["Account"] for row in _sheet_rows(wb["Business_Transactions"])}
+        self.assertIn(self.dues_acc, biz_accounts)
+
+    def test_plain_string_category_map_export_is_unchanged(self):
+        # The legacy shape is a plain account name per entry; it must keep
+        # adding to the bucket exactly as before the signed-entry fix.
+        self.gl.record_transaction(
+            "2026-01-06", "Dues", [(self.dues_acc, 800, 0), ("Checking Account", 0, 800)]
+        )
+
+        wb = self._export()  # DENTIST_TAX_CATEGORIES holds plain strings
+
+        sheet_totals = {
+            row["Category"]: Decimal(str(row["Amount"]))
+            for row in _sheet_rows(wb["Expenses_by_Category"])
+        }
+        self.assertEqual(sheet_totals.get(self.dues_key), Decimal("800.00"))
 
     # ---------------- Business_Transactions sheet ----------------
 

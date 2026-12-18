@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import List, Optional, Dict, Any, Tuple
 
-from ledger import GeneralLedger, ZERO, money
+from ledger import GeneralLedger, ZERO, CENT, money
 
 
 # ---------------------------------------------------------------------------
@@ -227,7 +227,6 @@ def build_income_statement(
     for subgroup_key, subgroup_label in (
         ("investment_income", "Investment & Crypto Income"),
         ("investment_losses", "Investment & Crypto Losses"),
-        ("other_expenses", "Other Expenses"),
         ("depreciation", "Depreciation & Amortization"),
         ("interest_and_bank", "Interest & Bank Charges"),
         ("income_tax", "Income Tax Expense"),
@@ -631,10 +630,21 @@ def build_balance_sheet(
         ))
 
     # ----- Balance check --------------------------------------------------
+    # The ledger's real identity as of a date is
+    #   assets == liabilities + equity + revenue - expenses
+    # (no closing entries exist, so the P&L is still on the books). Comparing
+    # assets against liabilities + equity alone reports net income as an
+    # imbalance and fails every ledger with activity. A genuinely broken
+    # ledger still leaves a non-zero difference here.
     assets_total = _sum_section(current, "Asset")
     liabilities_total = _sum_section(current, "Liability")
     equity_total = _sum_section(current, "Equity")
-    difference = money(assets_total - (liabilities_total + equity_total))
+    revenue_total = _sum_section(current, "Revenue")
+    expense_total = _sum_section(current, "Expense")
+    difference = money(
+        assets_total
+        - (liabilities_total + equity_total + revenue_total - expense_total)
+    )
 
     return {
         "sections": sections,
@@ -643,7 +653,7 @@ def build_balance_sheet(
         "compare_start": None,
         "compare_end": compare_date,
         "balance_check": {
-            "balanced": abs(difference) < Decimal("0.005"),
+            "balanced": abs(difference) < CENT,
             "difference": difference,
         },
     }

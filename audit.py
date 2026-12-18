@@ -9,10 +9,16 @@ kdf_iter, busy timeout and the wrong-key translation) lives in one place.
 audit.py ver 0.2
 For CogniFinance ver 0.9.73
 """
+import hmac
 import json
 from typing import List, Dict, Any, Optional
 
-from ledger import ACCOUNT_VERIFY_META_KEY, open_ledger_connection
+from ledger import (
+    ACCOUNT_VERIFY_MAC_KEY,
+    ACCOUNT_VERIFY_META_KEY,
+    open_ledger_connection,
+    verdict_mac,
+)
 
 
 class AuditLogReader:
@@ -140,7 +146,12 @@ class AuditLogReader:
         } for r in rows]
 
     def account_events_status(self) -> Optional[str]:
-        """The last persisted verification result, or None when unverified."""
+        """The last persisted verification result, or None when unverified.
+
+        The verdict is stored next to an HMAC signed with the DEK-derived
+        chain key. A value without a matching MAC is returned as an explicit
+        advisory: it is shown, never presented as an authenticated pass.
+        """
         conn, cur = self._open()
         try:
             try:
@@ -150,7 +161,29 @@ class AuditLogReader:
             except Exception:
                 return None
             row = cur.fetchone()
-            return row[0] if row else None
+            if not row or not row[0]:
+                return None
+            status = row[0]
+            try:
+                cur.execute(
+                    "SELECT value FROM sql_ledger_meta "
+                    "WHERE key = ?", (ACCOUNT_VERIFY_MAC_KEY,))
+                mac_row = cur.fetchone()
+            except Exception:
+                mac_row = None
+            if not mac_row or not mac_row[0]:
+                return ("ADVISORY — the stored verification result is not "
+                        "authenticated; treat it as unverified.")
+            try:
+                expected = verdict_mac(self.dek_hex, status)
+            except Exception:
+                expected = None
+            if expected is None or not hmac.compare_digest(
+                    str(mac_row[0]), expected):
+                return ("ADVISORY — the stored verification result failed its "
+                        "authentication check and may have been edited; treat it "
+                        "as unverified.")
+            return status
         finally:
             conn.close()
 

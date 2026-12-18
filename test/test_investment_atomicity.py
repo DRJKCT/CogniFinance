@@ -1,16 +1,57 @@
 """Slice 4 #15: investment buy/sell (and superficial-loss application) are
-atomic with their lot rows."""
+atomic with their lot rows.
+
+Every rollback assertion reopens the encrypted database through
+ledger.open_ledger_connection and checks the durable rows: the in-memory
+``gl.transactions`` list is a display cache, so asserting only on it would
+pass even if a rolled-back write reached disk.
+"""
 from decimal import Decimal as D
 
 import crypto_engine
 import investment_engine
-from ledger import GeneralLedger
+from ledger import GeneralLedger, open_ledger_connection
+
+_DEK = "00" * 32
 
 
 def _fresh(path):
-    gl = GeneralLedger(str(path), "00" * 32)
+    gl = GeneralLedger(str(path), _DEK)
     assert gl.set_base_currency("CAD")[0]
     return gl
+
+
+def _open_durable(db_path):
+    return open_ledger_connection(str(db_path), _DEK)
+
+
+def _durable_transaction_count(db_path):
+    conn, cur = _open_durable(db_path)
+    try:
+        cur.execute("SELECT COUNT(*) FROM sql_transactions")
+        return cur.fetchone()[0]
+    finally:
+        conn.close()
+
+
+def _durable_lot_rows(db_path):
+    conn, cur = _open_durable(db_path)
+    try:
+        cur.execute(
+            "SELECT quantity, cost_basis_per_unit FROM sql_investment_lots ORDER BY id"
+        )
+        return [tuple(row) for row in cur.fetchall()]
+    finally:
+        conn.close()
+
+
+def _durable_superficial_applied_count(db_path):
+    conn, cur = _open_durable(db_path)
+    try:
+        cur.execute("SELECT COUNT(*) FROM sql_investment_superficial_applied")
+        return cur.fetchone()[0]
+    finally:
+        conn.close()
 
 
 def _setup(tmp_path):
@@ -38,72 +79,95 @@ def test_buy_posts_and_records_the_lot(tmp_path):
 
 def test_lot_failure_rolls_back_the_buy(tmp_path, monkeypatch):
     gl, engine = _setup(tmp_path)
+    db = tmp_path / "engine.db"
+    before_txs = _durable_transaction_count(db)
     monkeypatch.setattr(engine, "_log_undo_snapshot", _boom)
 
     ok, msg = engine.buy("ABC", "2026-01-10", D("10"), D("20"), "Checking Account")
 
     assert not ok and "nothing was posted" in msg
-    assert len(gl.transactions) == 1
+    # Reopen the database: the failed buy must leave no durable row or lot.
+    assert _durable_transaction_count(db) == before_txs, (
+        "the rolled-back transaction reached the database"
+    )
+    assert _durable_lot_rows(db) == [], "the rolled-back buy left a durable lot row"
 
 
 def test_lot_failure_rolls_back_the_sell(tmp_path, monkeypatch):
     gl, engine = _setup(tmp_path)
+    db = tmp_path / "engine.db"
     assert engine.buy("ABC", "2026-01-10", D("10"), D("20"), "Checking Account")[0]
-    before_txs = len(gl.transactions)
-    before_lots = len(engine.get_open_lots("ABC"))
+    before_txs = _durable_transaction_count(db)
+    before_lots = _durable_lot_rows(db)
     monkeypatch.setattr(engine, "_log_undo_snapshot", _boom)
 
     ok, msg = engine.sell("ABC", "2026-02-01", D("4"), D("30"), "Checking Account")
 
     assert not ok and "nothing was posted" in msg
-    assert len(gl.transactions) == before_txs
-    assert len(engine.get_open_lots("ABC")) == before_lots
+    assert _durable_transaction_count(db) == before_txs, (
+        "the rolled-back transaction reached the database"
+    )
+    assert _durable_lot_rows(db) == before_lots, (
+        "the rolled-back action changed the durable lot rows"
+    )
 
 
 def test_undo_restore_failure_rolls_back_the_reversal(tmp_path, monkeypatch):
     gl, engine = _setup(tmp_path)
+    db = tmp_path / "engine.db"
     assert engine.buy("ABC", "2026-01-10", D("10"), D("20"), "Checking Account")[0]
-    before_txs = len(gl.transactions)
+    before_txs = _durable_transaction_count(db)
     monkeypatch.setattr(engine, "_deserialize_lots", _boom)
 
     ok, msg = engine.void_last_transaction("ABC")
 
     assert not ok and "nothing was posted" in msg
-    assert len(gl.transactions) == before_txs
+    assert _durable_transaction_count(db) == before_txs, (
+        "the rolled-back transaction reached the database"
+    )
 
 
 def test_distribution_failure_rolls_back(tmp_path, monkeypatch):
     gl, engine = _setup(tmp_path)
-    before_txs = len(gl.transactions)
+    db = tmp_path / "engine.db"
+    before_txs = _durable_transaction_count(db)
     monkeypatch.setattr(engine, "_log_undo_snapshot", _boom)
 
     ok, msg = engine.record_dividend("ABC", "2026-01-10", D("10"), "Checking Account")
 
     assert not ok and "nothing was posted" in msg
-    assert len(gl.transactions) == before_txs
+    assert _durable_transaction_count(db) == before_txs, (
+        "the rolled-back transaction reached the database"
+    )
 
 
 def test_reinvestment_failure_rolls_back(tmp_path, monkeypatch):
     gl, engine = _setup(tmp_path)
-    before_txs = len(gl.transactions)
+    db = tmp_path / "engine.db"
+    before_txs = _durable_transaction_count(db)
     monkeypatch.setattr(engine, "_log_undo_snapshot", _boom)
 
     ok, msg = engine.record_dividend_reinvestment("ABC", "2026-01-10", D("10"), D("0.1"))
 
     assert not ok and "nothing was posted" in msg
-    assert len(gl.transactions) == before_txs
+    assert _durable_transaction_count(db) == before_txs, (
+        "the rolled-back transaction reached the database"
+    )
 
 
 def test_return_of_capital_failure_rolls_back(tmp_path, monkeypatch):
     gl, engine = _setup(tmp_path)
+    db = tmp_path / "engine.db"
     assert engine.buy("ABC", "2026-01-10", D("10"), D("20"), "Checking Account")[0]
-    before_txs = len(gl.transactions)
+    before_txs = _durable_transaction_count(db)
     monkeypatch.setattr(engine, "_log_undo_snapshot", _boom)
 
     ok, msg = engine.record_return_of_capital("ABC", "2026-02-01", D("5"), "Checking Account")
 
     assert not ok and "nothing was posted" in msg
-    assert len(gl.transactions) == before_txs
+    assert _durable_transaction_count(db) == before_txs, (
+        "the rolled-back transaction reached the database"
+    )
 
 
 def _superficial_loss_analysis(engine):
@@ -119,16 +183,25 @@ def _superficial_loss_analysis(engine):
 
 def test_superficial_loss_lot_failure_rolls_back_the_ledger(tmp_path, monkeypatch):
     gl, engine = _setup(tmp_path)
+    db = tmp_path / "engine.db"
     row = _superficial_loss_analysis(engine)
-    before_txs = len(gl.transactions)
-    before_lots = [(lot.quantity, lot.cost_basis_per_unit) for lot in engine.get_open_lots("ABC")]
+    before_txs = _durable_transaction_count(db)
+    before_lots = _durable_lot_rows(db)
+    before_applied = _durable_superficial_applied_count(db)
     monkeypatch.setattr(engine, "_log_undo_snapshot", _boom)
 
     ok, msg = engine.apply_superficial_loss(row["realized_id"])
 
     assert not ok and "nothing was posted" in msg
-    assert len(gl.transactions) == before_txs
-    assert [(lot.quantity, lot.cost_basis_per_unit) for lot in engine.get_open_lots("ABC")] == before_lots
+    assert _durable_transaction_count(db) == before_txs, (
+        "the rolled-back transaction reached the database"
+    )
+    assert _durable_lot_rows(db) == before_lots, (
+        "the rolled-back action changed the durable lot rows"
+    )
+    assert _durable_superficial_applied_count(db) == before_applied, (
+        "the rolled-back superficial-loss application left a durable applied row"
+    )
 
 
 def test_superficial_loss_apply_posts_and_raises_cost_basis_together(tmp_path):
@@ -154,12 +227,14 @@ def test_superficial_loss_apply_posts_and_raises_cost_basis_together(tmp_path):
 
 def test_split_failure_leaves_lots_untouched(tmp_path, monkeypatch):
     gl, engine = _setup(tmp_path)
+    db = tmp_path / "engine.db"
     assert engine.buy("ABC", "2026-01-10", D("10"), D("20"), "Checking Account")[0]
-    before_qty = sum((lot.quantity for lot in engine.get_open_lots("ABC")), D("0"))
+    before_lots = _durable_lot_rows(db)
     monkeypatch.setattr(engine, "_log_undo_snapshot", _boom)
 
     ok, msg = engine.record_stock_split("ABC", "2026-02-01", D("2"), D("1"))
 
     assert not ok and "no lots were changed" in msg
-    after_qty = sum((lot.quantity for lot in engine.get_open_lots("ABC")), D("0"))
-    assert after_qty == before_qty
+    assert _durable_lot_rows(db) == before_lots, (
+        "the rolled-back action changed the durable lot rows"
+    )

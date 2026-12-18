@@ -6,6 +6,8 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtGui import QFont
 from decimal import Decimal
 
+from currency import currency_decimals, format_money
+
 
 class DynamicReportWidget(QWidget):
     """
@@ -63,6 +65,10 @@ class DynamicReportWidget(QWidget):
         self.is_dark_mode = is_dark
         self.generate_report()
 
+    def _money(self, value) -> str:
+        """Tax amounts in the ledger's base currency (JPY loses decimals)."""
+        return format_money(value, getattr(self.gl, "base_currency", None))
+
     def generate_report(self):
         selected_id = self.combo.currentData()
         template_data = self.available_templates.get(selected_id)
@@ -104,11 +110,11 @@ class DynamicReportWidget(QWidget):
         row_idx = 0
         for cat, amt in expenses_by_cat.items():
             bg = bg_light if row_idx % 2 == 0 else bg_dark
-            html.append(f'<tr bgcolor="{bg}"><td align="left" style="padding-left: 20px;">{cat}</td><td align="right" width="120">{amt:,.2f}</td></tr>')
+            html.append(f'<tr bgcolor="{bg}"><td align="left" style="padding-left: 20px;">{cat}</td><td align="right" width="120">{self._money(amt)}</td></tr>')
             row_idx += 1
 
         html.append('<tr><td colspan="2"><hr></td></tr>')
-        html.append(f'<tr bgcolor="{bg_total}" style="font-weight: bold;"><td align="left">Total Aggregated</td><td align="right" width="120">{total_exp:,.2f}</td></tr>')
+        html.append(f'<tr bgcolor="{bg_total}" style="font-weight: bold;"><td align="left">Total Aggregated</td><td align="right" width="120">{self._money(total_exp)}</td></tr>')
         html.append('</table></span>')
 
         self.report_output.setHtml("".join(html))
@@ -149,6 +155,10 @@ class DynamicReportWidget(QWidget):
             import openpyxl
             from openpyxl.styles import Font, Alignment
 
+            code = getattr(self.gl, "base_currency", None)
+            places = currency_decimals(code) if code else 2
+            number_format = '#,##0' + ('.' + '0' * places if places else '')
+
             wb = openpyxl.Workbook()
             ws = wb.active
             ws.title = template_title[:31] # Excel sheet name limit
@@ -174,7 +184,7 @@ class DynamicReportWidget(QWidget):
                 ws.cell(row=current_row, column=1, value=cat)
 
                 cell_amt = ws.cell(row=current_row, column=2, value=float(amt))
-                cell_amt.number_format = '#,##0.00'
+                cell_amt.number_format = number_format
                 cell_amt.alignment = Alignment(horizontal='right')
 
                 running_total += amt
@@ -186,7 +196,7 @@ class DynamicReportWidget(QWidget):
 
             cell_total = ws.cell(row=current_row, column=2, value=float(running_total))
             cell_total.font = Font(bold=True)
-            cell_total.number_format = '#,##0.00'
+            cell_total.number_format = number_format
             cell_total.alignment = Alignment(horizontal='right')
 
             # Auto-fit column widths

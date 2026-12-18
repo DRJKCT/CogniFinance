@@ -10,6 +10,8 @@ from html import escape
 from decimal import Decimal
 from typing import List, Dict, Any, Optional
 
+from currency import ZERO, format_money as _format_money
+
 # ==========================================
 # Shared CSS Styles & Helpers
 # ==========================================
@@ -18,8 +20,6 @@ AMOUNT_STYLE = "text-align: right; white-space: pre; padding-left: 12px;"
 SECTION_STYLE = "font-weight: bold; padding-top: 8px; padding-bottom: 2px; font-size: 12pt;"
 MUTED_STYLE = "color: #666;"
 OVERVIEW_SECTION_STYLE = "font-weight: bold; font-size: 12pt; padding-top: 8px; padding-bottom: 2px;"
-
-ZERO = Decimal("0.00")
 
 SUBSECTION_STYLE = (
     "font-weight: bold; padding-top: 6px; padding-bottom: 2px; "
@@ -54,14 +54,26 @@ _SECTION_TO_TYPE = {
     "expenses": "Expense",
 }
 
-def _row(label: str, amount: Decimal, bold: bool = False, indent: int = 0, color: Optional[str] = None) -> str:
+def _amount(value: Decimal, currency: Optional[str] = None) -> str:
+    """A money cell in ``currency``'s symbol and decimals.
+
+    With no currency at hand the historical bare 2-decimal number is kept, so
+    renderers called without currency produce byte-identical output.
+    """
+    if currency:
+        return _format_money(value, currency)
+    return f"{value:,.2f}"
+
+
+def _row(label: str, amount: Decimal, bold: bool = False, indent: int = 0, color: Optional[str] = None,
+         currency: Optional[str] = None) -> str:
     weight = "font-weight: bold;" if bold else ""
     left_pad = f"padding-left: {indent * 18}px;" if indent else ""
     color_style = f"color: {color};" if color else ""
     return (
         "<tr>"
         f'<td style="{LABEL_STYLE}{weight}{left_pad}{color_style}">{escape(str(label))}</td>'
-        f'<td align="right" style="{AMOUNT_STYLE}{weight}{color_style}">{amount:,.2f}</td>'
+        f'<td align="right" style="{AMOUNT_STYLE}{weight}{color_style}">{_amount(amount, currency)}</td>'
         "</tr>"
     )
 
@@ -93,7 +105,8 @@ def render_overview_html(
     spending: Dict[str, Decimal],
     recent_txs: List[Any],
     unreconciled_count: int,
-    backup_html_snippet: str
+    backup_html_snippet: str,
+    currency: Optional[str] = None,
 ) -> str:
     """Generates the HTML for the Overview tab."""
 
@@ -103,7 +116,8 @@ def render_overview_html(
         actual = spending.get(b.category, ZERO)
         if actual > b.amount:
             over_by = actual - b.amount
-            alert_rows.append(_row(f"{b.category} over budget", over_by, color="#b00000"))
+            alert_rows.append(_row(f"{b.category} over budget", over_by, color="#b00000",
+                                   currency=currency))
     if not alert_rows:
         msg = "No budget overruns this month." if budgets else "No budgets set for this month."
         alert_rows.append(f'<tr><td style="{MUTED_STYLE}">{msg}</td></tr>')
@@ -117,7 +131,7 @@ def render_overview_html(
             "<tr>"
             f'<td style="white-space: pre;">{escape(tx["date"])}</td>'
             f'<td style="width: 100%; padding-left: 10px;">{escape(tx["description"])}</td>'
-            f'<td align="right" style="{AMOUNT_STYLE}">{amount:,.2f}</td>'
+            f'<td align="right" style="{AMOUNT_STYLE}">{_amount(amount, currency)}</td>'
             "</tr>"
         )
     if not recent_rows:
@@ -172,6 +186,7 @@ def render_balance_sheet_html(
     grouped: Optional[Dict[str, Dict[Optional[str], Dict[Optional[str], List[str]]]]] = None,
     simple_mode: bool = False,
     labels: Optional[Dict[str, str]] = None,
+    currency: Optional[str] = None,
 ) -> str:
     """
     Render the balance sheet.
@@ -213,7 +228,8 @@ def render_balance_sheet_html(
         if not use_grouped:
             # Flat: same output as the pre-report-line renderer.
             for name in sorted(account_balances.keys()):
-                rows.append(_row(display(name), account_balances[name], indent=1))
+                rows.append(_row(display(name), account_balances[name], indent=1,
+                                 currency=currency))
         else:
             # Grouped: three levels. Subcategory headers only shown when
             # there's more than one subcategory in this section --
@@ -261,21 +277,22 @@ def render_balance_sheet_html(
                         # bucket visually lighter than a real report
                         # line, which is honest about its status.
                         for name, bal in present:
-                            rows.append(_row(display(name), bal, indent=base_indent))
+                            rows.append(_row(display(name), bal, indent=base_indent, currency=currency))
                     elif len(present) == 1:
                         # Single-account report line: no subtotal. Show
                         # the account name at report-line indent so the
                         # user sees the classification without an extra
                         # "Subtotal — $X of $X" line.
                         name, bal = present[0]
-                        rows.append(_row(display(name), bal, indent=base_indent))
+                        rows.append(_row(display(name), bal, indent=base_indent, currency=currency))
                     else:
                         # Multi-account report line: header + accounts +
                         # subtotal.
                         rows.append(_report_line_header(rl_name))
                         subtotal = ZERO
                         for name, bal in present:
-                            rows.append(_row(display(name), bal, indent=base_indent + 1))
+                            rows.append(_row(display(name), bal, indent=base_indent + 1,
+                                             currency=currency))
                             subtotal += bal
                         rows.append(
                             _row(
@@ -283,11 +300,13 @@ def render_balance_sheet_html(
                                 subtotal,
                                 indent=base_indent + 1,
                                 bold=True,
+                                currency=currency,
                             )
                         )
 
         rows.append(_rule())
-        rows.append(_row(f"TOTAL {section_title}", section_data["total"], bold=True))
+        rows.append(_row(f"TOTAL {section_title}", section_data["total"], bold=True,
+                         currency=currency))
         rows.append(_spacer(2))
         return "".join(rows)
 
@@ -314,7 +333,7 @@ def render_balance_sheet_html(
             {section_rows('Income', 'income', bs['income'])}
             {section_rows('Expenses', 'expenses', bs['expenses'])}
             {_rule()}
-            {_row('Net (Assets − Liabilities − Equity)', net, bold=True)}
+            {_row('Net (Assets − Liabilities − Equity)', net, bold=True, currency=currency)}
             {_rule()}
         </table>
     </body>
@@ -326,6 +345,7 @@ def render_income_statement_html(
     period_label: str,
     compare_label: Optional[str] = None,
     simple_mode: bool = False,
+    currency: Optional[str] = None,
 ) -> str:
     """
     Render an income statement from a list of ReportSection objects.
@@ -354,10 +374,10 @@ def render_income_statement_html(
 
     def line_row(line) -> str:
         cells = [cell(line.label, indent=line.indent, bold=line.is_total)]
-        cells.append(cell(f"{line.amount:,.2f}", align="right", bold=line.is_total))
+        cells.append(cell(_amount(line.amount, currency), align="right", bold=line.is_total))
         if compare_label is not None:
             cmp = line.compare_amount if line.compare_amount is not None else ZERO
-            cells.append(cell(f"{cmp:,.2f}", align="right", bold=line.is_total))
+            cells.append(cell(_amount(cmp, currency), align="right", bold=line.is_total))
         return row(cells)
 
     for section in sections:
@@ -379,11 +399,11 @@ def render_income_statement_html(
         if section.total_label and section.title:
             cells = [
                 cell(section.total_label, bold=True),
-                cell(f"{section.total:,.2f}", align="right", bold=True),
+                cell(_amount(section.total, currency), align="right", bold=True),
             ]
             if compare_label is not None:
                 cmp = section.compare_total if section.compare_total is not None else ZERO
-                cells.append(cell(f"{cmp:,.2f}", align="right", bold=True))
+                cells.append(cell(_amount(cmp, currency), align="right", bold=True))
             rows.append(row(cells))
 
     # Header row
@@ -406,16 +426,17 @@ def render_income_statement_html(
     </html>
     """
 
-def render_monthly_report_html(year: int, month: int, data: Dict[str, Any]) -> str:
+def render_monthly_report_html(year: int, month: int, data: Dict[str, Any],
+                               currency: Optional[str] = None) -> str:
     """Generates the HTML for the Monthly Income & Expense Report."""
 
     income_rows = "".join(
-        _row(acc, amt, indent=1) for acc, amt in data["income_by_account"].items()
-    ) or _row("(none)", ZERO, indent=1)
+        _row(acc, amt, indent=1, currency=currency) for acc, amt in data["income_by_account"].items()
+    ) or _row("(none)", ZERO, indent=1, currency=currency)
 
     expense_rows = "".join(
-        _row(acc, amt, indent=1) for acc, amt in data["expense_by_account"].items()
-    ) or _row("(none)", ZERO, indent=1)
+        _row(acc, amt, indent=1, currency=currency) for acc, amt in data["expense_by_account"].items()
+    ) or _row("(none)", ZERO, indent=1, currency=currency)
 
     return f"""
     <html>
@@ -425,9 +446,9 @@ def render_monthly_report_html(year: int, month: int, data: Dict[str, Any]) -> s
         </div>
         <br/>
         <table width="100%" cellspacing="0" cellpadding="1">
-            {_row('Total Income', data['income_total'], bold=True)}
-            {_row('Total Expenses', data['expense_total'], bold=True)}
-            {_row('Net (Income − Expenses)', data['net'], bold=True)}
+            {_row('Total Income', data['income_total'], bold=True, currency=currency)}
+            {_row('Total Expenses', data['expense_total'], bold=True, currency=currency)}
+            {_row('Net (Income − Expenses)', data['net'], bold=True, currency=currency)}
             <tr><td colspan="2">&nbsp;</td></tr>
             {_section('Income by Account:')}
             {income_rows}
@@ -443,6 +464,7 @@ def render_balance_sheet_statement_html(
     built: Dict,
     period_label: str,
     compare_label: Optional[str] = None,
+    currency: Optional[str] = None,
 ) -> str:
     """
     Render a formal balance sheet from the structure produced by
@@ -471,14 +493,14 @@ def render_balance_sheet_statement_html(
 
     def line_row(line) -> str:
         cells = [cell(line.label, indent=line.indent, bold=line.is_total)]
-        amount_text = "" if line.is_section_header else f"{line.amount:,.2f}"
+        amount_text = "" if line.is_section_header else _amount(line.amount, currency)
         cells.append(cell(amount_text, align="right", bold=line.is_total))
         if compare_label is not None:
             if line.is_section_header:
                 cells.append(cell(""))
             else:
                 cmp = line.compare_amount if line.compare_amount is not None else ZERO
-                cells.append(cell(f"{cmp:,.2f}", align="right", bold=line.is_total))
+                cells.append(cell(_amount(cmp, currency), align="right", bold=line.is_total))
         return row(cells)
 
     for section in sections:
@@ -492,14 +514,14 @@ def render_balance_sheet_statement_html(
     if balance_check.get("balanced"):
         check_html = (
             '<span style="color: #059669; font-weight: bold;">'
-            '✓ Balance check: Assets = Liabilities + Equity'
+            '✓ Balance check: Assets = Liabilities + Equity + Current earnings'
             '</span>'
         )
     else:
         diff = balance_check.get("difference", ZERO)
         check_html = (
             f'<span style="color: #dc2626; font-weight: bold;">'
-            f'✗ Balance check failed: difference of {diff:,.2f}'
+            f'✗ Balance check failed: difference of {_amount(diff, currency)}'
             f'</span>'
         )
 
@@ -523,7 +545,7 @@ def render_balance_sheet_statement_html(
     </body>
     </html>
     """
-def render_trial_balance_html(built: Dict) -> str:
+def render_trial_balance_html(built: Dict, currency: Optional[str] = None) -> str:
     """
     Render a trial balance. Two numeric columns (Debit, Credit).
     No comparison.
@@ -547,7 +569,7 @@ def render_trial_balance_html(built: Dict) -> str:
         return f'<tr>{"".join(cells)}</tr>'
 
     def fmt(val) -> str:
-        return f"{val:,.2f}" if val and val != ZERO else ""
+        return _amount(val, currency) if val and val != ZERO else ""
 
     rows: List[str] = []
 
@@ -563,16 +585,16 @@ def render_trial_balance_html(built: Dict) -> str:
             ]))
         rows.append(row([
             cell(section.total_label, bold=True),
-            cell(f"{section.total:,.2f}", align="right", bold=True),
-            cell(f"{section.compare_total:,.2f}" if section.compare_total else "", align="right", bold=True),
+            cell(_amount(section.total, currency), align="right", bold=True),
+            cell(_amount(section.compare_total, currency) if section.compare_total else "", align="right", bold=True),
         ]))
         rows.append(row([cell(""), cell(""), cell("")]))
 
     # Final totals
     rows.append(row([
         cell("TOTAL", bold=True),
-        cell(f"{built['total_dr']:,.2f}", align="right", bold=True),
-        cell(f"{built['total_cr']:,.2f}", align="right", bold=True),
+        cell(_amount(built['total_dr'], currency), align="right", bold=True),
+        cell(_amount(built['total_cr'], currency), align="right", bold=True),
     ]))
 
     if built["balanced"]:
@@ -584,7 +606,7 @@ def render_trial_balance_html(built: Dict) -> str:
     else:
         check_html = (
             f'<span style="color: #dc2626; font-weight: bold;">'
-            f'✗ Balance check failed: difference of {built["difference"]:,.2f}'
+            f'✗ Balance check failed: difference of {_amount(built["difference"], currency)}'
             f'</span>'
         )
 
@@ -608,7 +630,7 @@ def render_trial_balance_html(built: Dict) -> str:
     </html>
     """
 
-def render_equity_statement_html(built: Dict) -> str:
+def render_equity_statement_html(built: Dict, currency: Optional[str] = None) -> str:
     """
     Render a statement of changes in equity. Multi-column layout:
     one column per equity subcategory, plus a total.
@@ -635,7 +657,7 @@ def render_equity_statement_html(built: Dict) -> str:
     def fmt(val: Decimal) -> str:
         if val is None or val == ZERO:
             return ""
-        return f"{val:,.2f}"
+        return _amount(val, currency)
 
     rows: List[str] = []
 

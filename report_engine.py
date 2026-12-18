@@ -14,28 +14,39 @@ from reportlab.lib.units import inch
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, HRFlowable
 from reportlab.lib.enums import TA_RIGHT, TA_CENTER, TA_LEFT
 from ledger import GeneralLedger
+from currency import format_money as _format_money
 from reconciliation_errors import account_amount
+from reconciliation_rules import reconciliation_tolerance, statement_balance_in_ledger_sign
 
 
-def _money(value: Decimal) -> str:
-    """Accounting-style currency: negatives in parentheses."""
+def _money(value: Decimal, code: str = None) -> str:
+    """Accounting-style currency in ``code``'s symbol and decimals.
+
+    Negatives stay in parentheses. ``code`` is the account's own currency (the
+    one the statement is in); no code keeps the historical dollar look.
+    """
     if value < 0:
-        return f"(${abs(value):,.2f})"
-    return f"${value:,.2f}"
+        return f"({_format_money(abs(value), code)})"
+    return _format_money(value, code)
 
 
 def reconciliation_pdf_totals(ledger: GeneralLedger, account_name: str,
                               start_date: str, end_date: str):
     """(signed uncleared amount, cleared ledger balance) for the PDF summary.
 
-    Both figures are in the ACCOUNT'S OWN currency (what the statement shows),
-    so they add up: cleared + uncleared == the account's running balance.
+    Both figures are CUMULATIVE through ``end_date`` and in the ACCOUNT'S OWN
+    currency (what the statement shows), so they add up:
+    cleared + uncleared == the account's running balance as of end_date.
+    A statement ending balance is cumulative too, so this is the only scoping
+    under which a variance line proves anything.
+
+    ``start_date`` is the report window's start (it labels the statement
+    period); the totals themselves do not start there.
     """
-    txs = ledger.get_transactions_for_account(account_name, start_date, end_date)
-    uncleared = [tx for tx in txs if not tx.reconciled]
-    uncleared_amount = sum(
-        (account_amount(ledger, tx, account_name) for tx in uncleared), Decimal("0.00"))
+    del start_date  # the totals are cumulative; the window only labels the report
     cleared_balance = ledger.cleared_balance_as_of(account_name, end_date)
+    running_balance = ledger.running_balance_as_of(account_name, end_date, native=True)
+    uncleared_amount = running_balance - cleared_balance
     return uncleared_amount, cleared_balance
 
 class ReportEngine:
@@ -73,25 +84,41 @@ class ReportEngine:
         elements.append(Spacer(1, 0.2*inch))
 
         # --- 2. DATA GATHERING ---
+        # A statement's ending balance is cumulative, so the figures it is
+        # proven against must be cumulative through end_date too. The period
+        # window only bounds the transaction statistics below.
+        acc = ledger.accounts.get(account_name)
+        code = (acc.currency if acc is not None else ledger.base_currency)
         txs = ledger.get_transactions_for_account(account_name, start_date, end_date)
-
         cleared_txs = [tx for tx in txs if tx.reconciled]
-        uncleared_txs = [tx for tx in txs if not tx.reconciled]
+        uncleared_txs = [
+            tx for tx in ledger.get_transactions_for_account(account_name, None, end_date)
+            if not tx.reconciled
+        ]
 
-        uncleared_amount = sum(
-            (account_amount(ledger, tx, account_name) for tx in uncleared_txs),
-            Decimal("0.00"))
-        cleared_balance = ledger.cleared_balance_as_of(account_name, end_date)
+        uncleared_amount, cleared_balance = reconciliation_pdf_totals(
+            ledger, account_name, start_date, end_date)
+
+        # Prove the statement in one sign convention: the entered figure is
+        # bank sign on a liability (negative when owed) and has to be flipped
+        # to the ledger's credit-normal sign before subtracting the ledger side.
+        statement_in_ledger_sign = statement_balance_in_ledger_sign(acc, statement_balance)
+        ledger_side = cleared_balance + uncleared_amount
+        variance = statement_in_ledger_sign - ledger_side
+        balanced = abs(variance) <= reconciliation_tolerance(acc, ledger.base_currency)
 
         # --- 3. SUMMARY SECTION ---
         elements.append(Paragraph("Reconciliation Summary", styles['SectionHeader']))
 
         summary_data = [
-            ["Statement Ending Balance:", "", _money(statement_balance)],
+            ["Statement ending balance (entered):", "", _money(statement_balance, code)],
+            ["Statement (ledger sign):", "", _money(statement_in_ledger_sign, code)],
             ["", "", ""],
-            ["Uncleared Transactions (signed):", f"({len(uncleared_txs)})", _money(uncleared_amount)],
+            ["Cleared balance (cumulative):", "", _money(cleared_balance, code)],
+            ["Uncleared (cumulative):", f"({len(uncleared_txs)})", _money(uncleared_amount, code)],
+            ["Cleared + uncleared:", "", _money(ledger_side, code)],
             ["", "", ""],
-            ["Cleared Ledger Balance:", "", _money(cleared_balance)]
+            ["Variance:", "Matched" if balanced else "Out of balance", _money(variance, code)],
         ]
 
         summary_table = Table(summary_data, colWidths=[3*inch, 1*inch, 1.5*inch])
@@ -106,13 +133,16 @@ class ReportEngine:
             ('TOPPADDING', (0, 0), (-1, -1), 6),
         ]))
         elements.append(summary_table)
+        elements.append(Paragraph(
+            "Variance = Statement (ledger sign) - (Cleared + Uncleared).",
+            styles['Normal']))
         elements.append(Spacer(1, 0.3*inch))
 
         # --- 4. STATISTICS ---
         stats_data = [
             ["Total Transactions in Period:", str(len(txs))],
-            ["Cleared Transactions:", str(len(cleared_txs))],
-            ["Uncleared (Outstanding) Transactions:", str(len(uncleared_txs))]
+            ["Cleared Transactions in Period:", str(len(cleared_txs))],
+            [f"Uncleared (outstanding through {end_date}):", str(len(uncleared_txs))]
         ]
         stats_table = Table(stats_data, colWidths=[4*inch, 1.5*inch])
         stats_table.setStyle(TableStyle([
@@ -126,7 +156,9 @@ class ReportEngine:
 
         # --- 5. UNCLEARED TRANSACTIONS (The "Outstanding" List) ---
         if uncleared_txs:
-            elements.append(Paragraph("Uncleared Transactions (Outstanding)", styles['SectionHeader']))
+            elements.append(Paragraph(
+                f"Uncleared Transactions (Outstanding through {end_date})",
+                styles['SectionHeader']))
 
             uncleared_data = [["Date", "Description", "Amount"]]
             for tx in uncleared_txs:
@@ -134,7 +166,7 @@ class ReportEngine:
                 uncleared_data.append([
                     tx.date,
                     Paragraph(html.escape(str(tx.description)), styles['Normal']),
-                    Paragraph(_money(amt), styles['RightAlign'])
+                    Paragraph(_money(amt, code), styles['RightAlign'])
                 ])
 
             uncleared_table = Table(uncleared_data, colWidths=[1*inch, 3.5*inch, 1*inch])

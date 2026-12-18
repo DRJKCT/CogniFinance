@@ -83,26 +83,17 @@ def _coerce_window_dimension(value):
 
 
 def _load_saved_geometry():
-    """Saved (width, height) from the UI config, with the legacy path fallback.
+    """Saved (width, height) from the UI config.
 
-    Values that are not finite positive numbers come back as None so the caller
-    falls back to the screen-derived defaults instead of crashing on a string.
+    Reads through ui_config, which also falls back to the pre-upgrade file,
+    so the window size survives the same move as the theme and settings.
+    Values that are not finite positive numbers come back as None so the
+    caller falls back to the screen-derived defaults instead of crashing on
+    a string.
     """
-    path = str(UI_CONFIG_PATH)
-    if not os.path.exists(path):
-        legacy = os.path.join(DB_DIR, "ui_config.json")
-        if os.path.exists(legacy):
-            path = legacy
-    try:
-        if os.path.exists(path):
-            with open(path, "r") as f:
-                cfg = json.load(f)
-            if isinstance(cfg, dict):
-                return (_coerce_window_dimension(cfg.get("window_width")),
-                        _coerce_window_dimension(cfg.get("window_height")))
-    except Exception:
-        pass
-    return None, None
+    cfg = ui_config.load_ui_config()
+    return (_coerce_window_dimension(cfg.get("window_width")),
+            _coerce_window_dimension(cfg.get("window_height")))
 
 LOCKOUT_STATE_PATH = str(UNLOCK_LOCKOUT_PATH)
 
@@ -308,6 +299,12 @@ class UnlockDialog(QDialog):
         self.forgot_button.setFlat(True)
         self.forgot_button.clicked.connect(self._on_forgot_passphrase)
 
+        # A lockout paces the unlock attempts; it must never trap the user in
+        # a dialog with no way out. Quit stays enabled throughout.
+        self.quit_button = QPushButton("Quit")
+        self.quit_button.setToolTip("Close CogniFinance without unlocking.")
+        self.quit_button.clicked.connect(self._quit)
+
         if not ENVELOPE_PATH.exists():
             self.forgot_button.setEnabled(False)
             self.forgot_button.setToolTip("No recovery key was ever set up for this database.")
@@ -317,6 +314,8 @@ class UnlockDialog(QDialog):
         )
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
+        self.buttons.addButton(self.quit_button,
+                               QDialogButtonBox.ButtonRole.ActionRole)
 
         form = QFormLayout()
         form.addRow(self.status_label)
@@ -344,6 +343,17 @@ class UnlockDialog(QDialog):
                 f"Wrong passphrase. Try again in {self.remaining_seconds} seconds."
             )
             self.start_lockout()
+
+    def _quit(self):
+        """Close the app even while a lockout is running.
+
+        The lockout deliberately blocks Cancel/reject so it cannot be escaped
+        into an immediate retry -- but it must not leave the user trapped with
+        no way to stop the app. Quit closes the dialog as rejected, so main()
+        exits without the ledger ever being opened.
+        """
+        self.countdown_timer.stop()
+        QDialog.reject(self)
 
     def reject(self):
         if self.locked:
@@ -524,6 +534,61 @@ def _offer_welcome(window):
         logging.warning(f"Welcome screen could not be shown: {error}")
 
 
+# The three on-disk startup states, as returned by _classify_startup.
+STARTUP_FIRST_RUN = "first_run"
+STARTUP_MODERN = "modern"
+STARTUP_LEGACY_OR_ORPHANED = "legacy_or_orphaned"
+
+
+def _classify_startup(db_exists: bool, envelope_exists: bool) -> str:
+    """Classify the on-disk startup state without touching Qt or the database.
+
+    - ``first_run``: neither the database nor the envelope exists; create both.
+    - ``modern``: the envelope exists; unlock normally (keyring or passphrase).
+    - ``legacy_or_orphaned``: the database exists but the envelope does not.
+      It cannot be unlocked in this state, so startup has to say so instead of
+      falling through to a silent non-zero exit.
+    """
+    if not db_exists and not envelope_exists:
+        return STARTUP_FIRST_RUN
+    if envelope_exists:
+        return STARTUP_MODERN
+    return STARTUP_LEGACY_OR_ORPHANED
+
+
+def _abort_missing_envelope() -> None:
+    """Explain a database whose envelope is gone, then exit after dismissal.
+
+    The SQLCipher database is present but the DEK/KEK envelope needed to
+    derive its key is missing, so nothing here can unlock it. That is not
+    recoverable from inside the app; a bare ``sys.exit(1)`` would look like a
+    crash, so the user gets a blocking message naming the file to restore
+    first, and only after dismissing it does the process close.
+    """
+    envelope_path = str(ENVELOPE_PATH)
+    database_path = str(DB_PATH)
+    logging.error(
+        "Startup aborted: the database exists at %s but its encryption "
+        "envelope is missing at %s, so the database cannot be unlocked.",
+        database_path, envelope_path,
+    )
+    QMessageBox.critical(
+        None,
+        "Database cannot be unlocked",
+        "The ledger database is present:\n\n"
+        f"    {database_path}\n\n"
+        "but its encryption envelope is missing:\n\n"
+        f"    {envelope_path}\n\n"
+        "The database cannot be unlocked without that envelope file, so "
+        "CogniFinance cannot open your books.\n\n"
+        "Restore the envelope from a backup to the path above, then start "
+        "CogniFinance again. If this database is no longer wanted, move it "
+        "aside to start with a new ledger.\n\n"
+        "The application will close when you dismiss this message.",
+    )
+    sys.exit(1)
+
+
 def main():
     ensure_directories()
     os.makedirs(DB_DIR, exist_ok=True)
@@ -547,7 +612,8 @@ def main():
 
     db_exists = os.path.exists(DB_PATH)
     envelope_exists = ENVELOPE_PATH.exists()
-    first_run = not db_exists and not envelope_exists
+    startup_state = _classify_startup(db_exists, envelope_exists)
+    first_run = startup_state == STARTUP_FIRST_RUN
 
     dek_hex = None
     save_to_keyring = False
@@ -560,7 +626,7 @@ def main():
     # =========================================================================
     # SCENARIO A: First Run (No DB, No Envelope)
     # =========================================================================
-    if not db_exists and not envelope_exists:
+    if startup_state == STARTUP_FIRST_RUN:
         setup_dialog = SetPassphraseDialog(reset_mode=False)
         if setup_dialog.exec() != QDialog.DialogCode.Accepted:
             sys.exit(0)
@@ -591,7 +657,7 @@ def main():
     # =========================================================================
     # SCENARIO B: Modern Setup (Envelope Exists)
     # =========================================================================
-    elif envelope_exists:
+    elif startup_state == STARTUP_MODERN:
         # Try the OS keyring first -- unless the app was left locked and the
         # strict option is on: then the cached passphrase is deliberately
         # ignored, because a lock the keyring can answer is not a lock.
@@ -632,6 +698,16 @@ def main():
                 ui_config.set_ledger_locked(False)
             except Exception as error:
                 logging.warning(f"Could not clear the locked marker: {error}")
+
+    # =========================================================================
+    # SCENARIO C: Database Without Envelope (Legacy / Orphaned State)
+    # =========================================================================
+    else:
+        # The encrypted database is on disk but the envelope that wraps its
+        # DEK is gone, so nothing here can unlock it. Exiting is right; doing
+        # that silently is not -- name the missing file, wait for the user to
+        # acknowledge, and only then close.
+        _abort_missing_envelope()
 
     # =========================================================================
     # COMPUTE WINDOW SIZE FROM SCREEN LOGICAL GEOMETRY

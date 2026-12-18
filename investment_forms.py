@@ -39,6 +39,7 @@ from PyQt6.QtWidgets import (
 )
 
 from crypto_engine import VALID_COST_BASIS_METHODS as CRYPTO_COST_METHODS, VALID_REWARD_KINDS
+from currency import ZERO
 from investment_engine import DISTRIBUTION_TYPES, DISTRIBUTION_LABELS, RETURN_OF_CAPITAL
 from investment_engine import VALID_COST_BASIS_METHODS as INV_COST_METHODS, VALID_TAX_STATUSES
 from investment_support import (
@@ -50,8 +51,6 @@ import price_history
 from themed_combo import ThemedComboBox
 
 logger = logging.getLogger(__name__)
-
-ZERO = Decimal("0.00")
 
 # ---------------------------------------------------------------------
 # Results

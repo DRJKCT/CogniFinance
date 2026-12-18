@@ -221,6 +221,34 @@ class LockScreen(QWidget):
         self.passphrase_edit.setFocus()
 
     def submit(self) -> None:
+        """Qt slot: check the typed passphrase; never let a failure unwind.
+
+        An exception escaping a PyQt6 slot is routed to qFatal and aborts the
+        process, which would strand the user on a dead screen while the ledger
+        stays locked. Re-cover the screen and say what happened instead.
+        """
+        try:
+            self._submit()
+        except Exception as error:
+            logger.exception("The lock screen could not check the passphrase")
+            self._locked = False
+            self.countdown_timer.stop()
+            try:
+                self.passphrase_edit.setEnabled(True)
+                self.unlock_button.setEnabled(True)
+                self.quit_button.setEnabled(True)
+            except Exception:
+                pass
+            try:
+                self.status_label.setText(
+                    f"Unlock could not run: {error}. Please try again.")
+                self.show()
+                self.raise_()
+                self.passphrase_edit.setFocus()
+            except Exception:
+                pass
+
+    def _submit(self) -> None:
         """Check the typed passphrase; unlock, or record the failure."""
         if self._locked:
             return

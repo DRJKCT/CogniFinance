@@ -18,7 +18,7 @@ import qrcode
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QFormLayout,
     QLabel, QPushButton, QTextEdit, QDialog, QLineEdit, QComboBox,
-    QDialogButtonBox, QMessageBox, QSizePolicy
+    QDialogButtonBox, QMessageBox, QSizePolicy, QInputDialog
 )
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QObject
 from PyQt6.QtGui import QFont, QPixmap, QImage
@@ -114,6 +114,12 @@ class SyncTab(QWidget):
         self.sync_reprocess_button.clicked.connect(self.reprocess_sync_transactions)
         self.sync_reprocess_button.setEnabled(False)
         account_row.addWidget(self.sync_reprocess_button)
+        self.sync_discard_button = QPushButton("Discard Held")
+        self.sync_discard_button.setToolTip(
+            "Remove one held transaction that can never be posted")
+        self.sync_discard_button.clicked.connect(lambda: self.discard_sync_held())
+        self.sync_discard_button.setEnabled(False)
+        account_row.addWidget(self.sync_discard_button)
         account_row.addStretch()
         layout.addLayout(account_row)
 
@@ -195,6 +201,9 @@ class SyncTab(QWidget):
             thread = threading.Thread(target=server.serve_forever, name="CogniSyncServer", daemon=True)
             thread.start()
         except Exception as e:
+            # Do not leave the tab pointing at a half-started server: a later
+            # Start press would return early and the tab would stay inert.
+            self.sync_server = None
             QMessageBox.critical(self, "Mobile Sync", f"Could not start the sync server:\n{e}")
             return
 
@@ -307,6 +316,7 @@ class SyncTab(QWidget):
         self.sync_held_label.setText(f"Held transactions: {held}")
         self.sync_create_account_button.setEnabled(bool(unknown))
         self.sync_reprocess_button.setEnabled(held > 0)
+        self.sync_discard_button.setEnabled(held > 0)
         self.sync_state_changed.emit()
 
     def create_sync_accounts(self):
@@ -353,9 +363,45 @@ class SyncTab(QWidget):
             return
         posted = result.get("posted", [])
         still_missing = result.get("still_missing", [])
-        self._append_sync_log(f"Reprocessed {len(posted)} held transaction(s)." + (f" Still missing: {', '.join(still_missing)}." if still_missing else ""))
+        rejected = result.get("rejected", [])
+        message = f"Reprocessed {len(posted)} held transaction(s)."
+        if rejected:
+            rejected_ids = ", ".join(
+                str(item.get("transaction_id")) for item in rejected)
+            message += (f" Rejected {len(rejected)} transaction(s) on their own: "
+                        f"{rejected_ids}. Discard them if they cannot be posted.")
+        if still_missing:
+            message += f" Still missing: {', '.join(still_missing)}."
+        self._append_sync_log(message)
         self.data_synced.emit() # Notify parent to refresh UI
         self.poll_mobile_sync_status()
+
+    def discard_sync_held(self, tx_id: str = None):
+        """Discard one held transaction so a permanently unpostable id can leave.
+
+        ``tx_id`` is supplied by tests; the button leaves it None and asks the
+        user which held id to drop. Returns True when the id was discarded.
+        """
+        if self.sync_server is None:
+            return False
+        ctx = self.sync_server.sync_context
+        if tx_id is None:
+            with ctx._state_lock:
+                held_ids = sorted(ctx.held_transactions.keys())
+            if not held_ids:
+                return False
+            tx_id, accepted = QInputDialog.getItem(
+                self, "Discard Held Transaction",
+                "Held transaction to discard:", held_ids, 0, False)
+            if not accepted or not tx_id:
+                return False
+        discarded = ctx.discard_held(tx_id)
+        if discarded:
+            self._append_sync_log(f"Discarded held transaction {tx_id}.")
+        else:
+            self._append_sync_log(f"Held transaction {tx_id} was not found.")
+        self.poll_mobile_sync_status()
+        return discarded
 
     def _stop_mobile_sync_internal(self, from_server: bool = False):
         server = self.sync_server
@@ -404,6 +450,7 @@ class SyncTab(QWidget):
         self.sync_stop_button.setEnabled(False)
         self.sync_create_account_button.setEnabled(False)
         self.sync_reprocess_button.setEnabled(False)
+        self.sync_discard_button.setEnabled(False)
 
         if not from_server:
             self._append_sync_log("Sync server stopped.")

@@ -168,16 +168,19 @@ class ReportsTab(QWidget):
             compare_label = built.get("compare_end") if include_cmp else None
             html = html_renderers.render_balance_sheet_statement_html(
                 built, period_label, compare_label,
+                currency=self.gl.base_currency,
             )
         elif report_type == "trial_balance":
             as_of = self.end_edit.date().toString("yyyy-MM-dd")
             built = build_trial_balance(self.gl, as_of)
-            html = html_renderers.render_trial_balance_html(built)
+            html = html_renderers.render_trial_balance_html(
+                built, currency=self.gl.base_currency)
         elif report_type == "equity_statement":
             start = self.start_edit.date().toString("yyyy-MM-dd")
             end = self.end_edit.date().toString("yyyy-MM-dd")
             built = build_equity_statement(self.gl, start, end)
-            html = html_renderers.render_equity_statement_html(built)
+            html = html_renderers.render_equity_statement_html(
+                built, currency=self.gl.base_currency)
         else:
             start = self.start_edit.date().toString("yyyy-MM-dd")
             end = self.end_edit.date().toString("yyyy-MM-dd")
@@ -192,6 +195,7 @@ class ReportsTab(QWidget):
                 compare_label = f"{built['compare_start']} – {built['compare_end']}"
             html = html_renderers.render_income_statement_html(
                 built["sections"], period_label, compare_label,
+                currency=self.gl.base_currency,
             )
 
         if getattr(self, "is_dark_mode", False):

@@ -55,6 +55,7 @@ from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from currency import CENT
 # --- Recognised cadences -------------------------------------------------
 INTERVALS = ("weekly", "monthly", "quarterly", "annual")
 
@@ -88,8 +89,6 @@ PROMOTE_THRESHOLD = 0.60
 # Same table as Merchant Memory's rating modifiers, so a Green vouch
 # means the same thing in both subsystems.
 RATING_MODIFIERS = {"green": 1.2, "yellow": 1.0}
-
-CENT = Decimal("0.01")
 
 
 # ---------------------------------------------------------------------------

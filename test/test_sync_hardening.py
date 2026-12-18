@@ -3,10 +3,20 @@ import dataclasses
 import json
 
 import desktop_sync_server as dss
-from ledger import GeneralLedger, money
+from ledger import GeneralLedger, money, open_ledger_connection
 from protocol import decrypt_message, encrypt_message, envelope
 
 _DEK = "00" * 32
+
+
+def _durable_imported_ids(db_path) -> list:
+    """Reopen the encrypted DB and read the committed sync rows."""
+    conn, cur = open_ledger_connection(str(db_path), _DEK)
+    try:
+        cur.execute("SELECT imported_id FROM sql_transactions ORDER BY id")
+        return [row[0] for row in cur.fetchall()]
+    finally:
+        conn.close()
 
 
 # --- P3-6: a batch resent in a new session must be accepted idempotently -----
@@ -149,7 +159,8 @@ def test_duplicate_id_racing_the_pre_check_does_not_roll_back_the_batch(
 
 def test_commit_failure_does_not_mislabel_previously_accepted_retry(tmp_path):
     key = b"k" * 32
-    gl = _fresh_ledger(tmp_path / "sync-fail.db")
+    db = tmp_path / "sync-fail.db"
+    gl = _fresh_ledger(db)
     ctx = _new_session(gl, "session-a", key)
 
     assert _sync(ctx, key, [_tx("T1")])["accepted"] == ["T1"]
@@ -172,7 +183,11 @@ def test_commit_failure_does_not_mislabel_previously_accepted_retry(tmp_path):
     assert "T1" not in rejected_ids
     assert "T1" in ack["accepted"]
     assert rejected_ids == ["T2"]
-    assert sorted(t.imported_id for t in gl.transactions) == ["android_T1"]
+    # Reopen the database: the failed batch's T2 is not durable, and T1's
+    # committed row is still the only transaction on disk.
+    assert _durable_imported_ids(db) == ["android_T1"], (
+        "the failed batch's T2 reached the database, or T1's committed row was lost"
+    )
 
 
 def test_income_inference_uses_a_valid_account_type():

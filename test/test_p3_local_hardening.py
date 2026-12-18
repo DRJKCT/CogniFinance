@@ -31,6 +31,7 @@ from PyQt6.QtWidgets import QComboBox, QDialog, QFormLayout
 
 import main
 import sync_tab
+import ui_config
 import ui_main
 
 
@@ -105,7 +106,7 @@ def _saved_geometry(tmp_path, monkeypatch, data, raw=None):
         path.write_text(raw, encoding="utf-8")
     else:
         _write_json(path, data)
-    monkeypatch.setattr(main, "UI_CONFIG_PATH", path)
+    monkeypatch.setattr(ui_config, "UI_CONFIG_PATH", path)
     return main._load_saved_geometry()
 
 

@@ -189,6 +189,10 @@ class SimplePlansTab(QWidget):
         self.month = plans_data.shift_month(self.month, delta)
         self.refresh()
 
+    def _money(self, value) -> str:
+        """Money text in this ledger's base currency (test doubles may omit it)."""
+        return fmt_money(value, code=getattr(self.gl, "base_currency", None))
+
     def refresh(self):
         self._apply_theme()
         t = self._theme
@@ -211,7 +215,7 @@ class SimplePlansTab(QWidget):
         self._set_actions_enabled(True)
         left = self.summary.left_to_assign
         if left < 0:
-            self.left_amount.setText(fmt_money(-left))
+            self.left_amount.setText(self._money(-left))
             self.left_amount.setStyleSheet(f"color: {t['negative']};")
             self.left_note.setText(
                 "Over-assigned: you have given envelopes more than you "
@@ -219,7 +223,7 @@ class SimplePlansTab(QWidget):
             )
         else:
             self.left_amount.setStyleSheet("")
-            self.left_amount.setText(fmt_money(left))
+            self.left_amount.setText(self._money(left))
             self.left_note.setText(
                 f"Income received in {plans_data.month_title(self.month)}, "
                 "minus what you have assigned to envelopes."
@@ -227,7 +231,7 @@ class SimplePlansTab(QWidget):
 
         if plan:
             self.income_label.setText(
-                f"Expected this month: {fmt_money(plan['expected_amount'])}"
+                f"Expected this month: {self._money(plan['expected_amount'])}"
             )
         else:
             self.income_label.setText("No income plan set for this month.")
@@ -274,8 +278,8 @@ class SimplePlansTab(QWidget):
         head.addWidget(name)
         head.addStretch()
         value = QLabel(
-            f"{fmt_money(abs(env.available))} over" if over
-            else f"{fmt_money(env.available)} left"
+            f"{self._money(abs(env.available))} over" if over
+            else f"{self._money(env.available)} left"
         )
         value.setStyleSheet(
             f"font-size: 15px; font-weight: 700; "
@@ -293,14 +297,14 @@ class SimplePlansTab(QWidget):
         layout.addWidget(bar)
 
         detail = QLabel(
-            f"Assigned {fmt_money(env.assigned)}  \u00b7  "
-            f"Spent {fmt_money(env.spent)}"
+            f"Assigned {self._money(env.assigned)}  \u00b7  "
+            f"Spent {self._money(env.spent)}"
         )
         detail.setObjectName("Muted")
         layout.addWidget(detail)
 
         explain = [budget_summary.policy_sentence(env.policy)]
-        carried = plans_data.carried_sentence(env, fmt_money)
+        carried = plans_data.carried_sentence(env, self._money)
         if carried:
             explain.append(carried)
         if not env.tracks_spending:

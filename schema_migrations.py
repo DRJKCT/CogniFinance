@@ -51,6 +51,21 @@ class MigrationError(RuntimeError):
     at the last successfully applied version."""
 
 
+#: Newest schema version this build knows for each module whose migrations
+#: have run in this process. Restore validation reads it through
+#: :func:`known_max_versions` to refuse a backup written by a newer build.
+_KNOWN_MAX_VERSIONS: dict[str, int] = {}
+
+
+def known_max_versions() -> dict[str, int]:
+    """Newest schema version this build has been told about, per module."""
+    return dict(_KNOWN_MAX_VERSIONS)
+
+
+def _record_known_version(module: str, version: int) -> None:
+    _KNOWN_MAX_VERSIONS[module] = max(_KNOWN_MAX_VERSIONS.get(module, 0), int(version))
+
+
 @dataclass(frozen=True)
 class Migration:
     version: int
@@ -142,10 +157,22 @@ def run_migrations(gl, module: str, migrations: List[Migration],
     if versions != list(range(2, 2 + len(versions))):
         raise MigrationError(f"Migration versions for '{module}' must be consecutive starting at 2: {versions}")
 
+    # The newest version this build knows for the module. Used below to
+    # refuse a database written by a newer build (a down-version is never
+    # safe: unknown columns/rows would be silently ignored or rewritten).
+    newest_known = versions[-1] if versions else 1
+    _record_known_version(module, newest_known)
+
     conn, cur = gl._connect()
     try:
         _ensure_version_table(conn, cur)
         recorded = get_version(cur, module)
+        if recorded is not None and recorded > newest_known:
+            raise MigrationError(
+                f"The {module} data is at schema v{recorded}, but this build only knows up "
+                f"to v{newest_known}: it was written by a newer version of CogniFinance. "
+                "Refusing to open it with an older build; nothing was changed."
+            )
         current = recorded or 1
         pending = [m for m in ordered if m.version > current]
         if not pending:

@@ -23,10 +23,9 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from typing import Callable, List, NamedTuple, Optional, Tuple
 
 import portfolio_valuation
+from currency import CENT, ZERO
 from ledger import REPORT_LINE_METADATA
 
-ZERO = Decimal("0.00")
-CENT = Decimal("0.01")
 DASH = "\u2014"
 
 # A poster takes one parsed CSV row and returns (ok, message), the same shape

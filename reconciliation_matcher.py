@@ -36,11 +36,13 @@ from difflib import SequenceMatcher
 from enum import Enum
 from typing import List, Dict, Any, Tuple, Optional
 
+# The one merchant identity in the app. Merchant Memory learns under this
+# module's merchant_key; the matcher must compare the same identity, not a
+# second, differently-normalised string.
+from merchant_normalization import normalize_merchant
+from currency import ZERO
+
 logger = logging.getLogger(__name__)
-
-# Fallback for Decimal zero if not available from ledger
-ZERO = Decimal("0.00")
-
 
 class MatchTier(Enum):
     GREEN = "green"
@@ -66,27 +68,16 @@ def _matchable(tx) -> bool:
 
 
 def _normalize_description_for_dupes(desc: str) -> str:
-    """Normalize transaction description for better matching."""
-    if not desc:
-        return ""
-    desc = desc.lower().strip()
+    """The merchant identity for duplicate/merchant matching.
 
-    prefixes = [
-        "pos purchase", "pos withdrawal", "atm withdrawal", "online purchase",
-        "debit", "credit", "payment to", "payment from", "transfer to",
-        "transfer from", "deposit", "withdrawal", "purchase"
-    ]
-    for prefix in prefixes:
-        if desc.startswith(prefix):
-            desc = desc[len(prefix):].strip()
-            break
-
-    suffixes = [" - debit", " - credit", " *", " #"]
-    for suffix in suffixes:
-        if desc.endswith(suffix):
-            desc = desc[:-len(suffix)].strip()
-
-    return " ".join(desc.split())
+    Delegates to merchant_normalization.normalize_merchant -- the normaliser
+    Merchant Memory learns under -- so a pattern stored under merchant_key is
+    matched here under the same identity ("SQ *STARBUCKS #0234" and
+    "STARBUCKS #0234" are one merchant). Similarity is case-insensitive, so
+    the key is case-folded to lower case.
+    """
+    merchant_key, _merchant_display = normalize_merchant(desc or "")
+    return merchant_key.lower()
 
 def ledger_tx_to_candidate(tx, index: int = 0) -> Optional[MatchCandidate]:
     """Convert a GeneralLedger Transaction to a MatchCandidate."""

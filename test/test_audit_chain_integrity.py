@@ -29,8 +29,9 @@ def test_audit_chain_integrity():
     if not os.path.exists(db_path):
         pytest.skip(f"Database file not found at {db_path}")
 
-    # Open the live ledger
-    gl = GeneralLedger(db_path, passphrase)
+    # Open the live ledger read-only: the deep-audit child must not create
+    # schema or run migrations against the database the GUI is writing.
+    gl = GeneralLedger(db_path, passphrase, read_only=True)
 
     # Run the verification
     is_valid, message = gl.verify_audit_chain_integrity()

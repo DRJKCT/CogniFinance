@@ -24,6 +24,7 @@ from PyQt6.QtCore import Qt, QDate, pyqtSignal
 from PyQt6.QtGui import QColor, QFont
 
 from ledger import GeneralLedger, ZERO
+from currency import format_money
 from ui_helpers import add_refresh_row, setup_table_headers, money_item
 from budget_engine import (
     derive_expected_income,
@@ -154,7 +155,8 @@ class BudgetsTab(QWidget):
         # --- Ready to Assign ---
         rta = ready_to_assign(self.gl, month)
         rta_color = "#007a00" if rta >= ZERO else "#b00000"
-        self.ready_to_assign_label.setText(f"Ready to Assign: ${rta:,.2f}")
+        self.ready_to_assign_label.setText(
+            f"Ready to Assign: {format_money(rta, self.gl.base_currency)}")
         self.ready_to_assign_label.setStyleSheet(
             f"padding: 6px; border-radius: 6px; color: {rta_color};"
         )
@@ -172,7 +174,8 @@ class BudgetsTab(QWidget):
 
         self._refresh_derived_preview()
         if plan:
-            self.income_expected.setText(f"{plan['expected_amount']:.2f}")
+            self.income_expected.setText(format_money(
+                plan["expected_amount"], self.gl.base_currency, show_symbol=False))
         else:
             self.income_expected.clear()
 
@@ -198,9 +201,9 @@ class BudgetsTab(QWidget):
             policy_item = QTableWidgetItem(
                 "Carry Forward" if policy == "carry_forward" else "Reset Monthly"
             )
-            assigned_item = money_item(assigned)
-            spent_item = money_item(spent)
-            avail_item = money_item(available)
+            assigned_item = money_item(assigned, code=self.gl.base_currency)
+            spent_item = money_item(spent, code=self.gl.base_currency)
+            avail_item = money_item(available, code=self.gl.base_currency)
 
             if available < ZERO:
                 avail_item.setForeground(red)
@@ -227,7 +230,8 @@ class BudgetsTab(QWidget):
             self.history_table.setItem(i, 0, QTableWidgetItem(r["created_at"] or ""))
             self.history_table.setItem(i, 1, QTableWidgetItem(r["category_name"]))
             self.history_table.setItem(i, 2, QTableWidgetItem(r["event_type"]))
-            self.history_table.setItem(i, 3, money_item(r["amount"]))
+            self.history_table.setItem(
+                i, 3, money_item(r["amount"], code=self.gl.base_currency))
             self.history_table.setItem(i, 4, QTableWidgetItem(r["note"] or ""))
 
     def refresh_account_dropdown(self):
@@ -250,7 +254,8 @@ class BudgetsTab(QWidget):
         month = self.month_edit.date().toString("yyyy-MM")
         source = self.income_source.currentData()
         amount, label = derive_expected_income(self.gl, month, source)
-        self.income_derived_label.setText(f"${amount:,.2f} — {label}")
+        self.income_derived_label.setText(
+            f"{format_money(amount, self.gl.base_currency)} — {label}")
 
     def _save_income_plan(self):
         month = self.month_edit.date().toString("yyyy-MM")

@@ -23,6 +23,9 @@ DEFAULT_BASE_CURRENCY = "CAD"   # one place to change; the app should prompt
                                 # first transaction is posted.
 
 CENT = Decimal("0.01")
+#: The one zero for money arithmetic (two base-currency decimals). Every module
+#: imports this instead of defining its own ``Decimal("0")``/``Decimal("0.00")``.
+ZERO = Decimal("0.00")
 RATE_DECIMALS = 12
 RATE_QUANT = Decimal(1).scaleb(-RATE_DECIMALS)
 
@@ -148,12 +151,15 @@ _SYMBOLS = {
 
 
 def format_money(value, code=None, *, signed: bool = False, show_code: bool = False,
-                 decimal_point: str = ".", group_separator: str = ",") -> str:
+                 show_symbol: bool = True, decimal_point: str = ".",
+                 group_separator: str = ",") -> str:
     """The one place money becomes text.
 
     Decimals come from the currency (JPY 0, KWD 3), not from a fixed 2. ``code=None``
     keeps the historical dollar look for callers that have no currency at hand.
     ``show_code`` renders "1,234.50 USD"; otherwise the symbol (or the code) leads.
+    ``show_symbol=False`` renders the bare value (with the right decimals), for
+    numeric table columns that carry the currency in a heading instead.
     ``signed`` adds a leading "+" to positive amounts. Separators are parameters so
     the tax screens can pass their locale's.
     """
@@ -180,10 +186,15 @@ def format_money(value, code=None, *, signed: bool = False, show_code: bool = Fa
 
     if show_code and normalized:
         prefix, suffix = "", f" {normalized}"
-    elif normalized:
+    elif normalized and show_symbol:
         prefix, suffix = _SYMBOLS.get(normalized, f"{normalized}\u00a0"), ""
+    elif normalized:
+        prefix, suffix = "", ""
+    elif show_symbol:
+        prefix = _SYMBOLS.get(DEFAULT_BASE_CURRENCY, f"{DEFAULT_BASE_CURRENCY}\u00a0")
+        suffix = ""
     else:
-        prefix, suffix = _SYMBOLS["CAD"], ""
+        prefix, suffix = "", ""
 
     sign = "+" if signed and amount > 0 else ("-" if negative else "")
     return f"{sign}{prefix}{body}{suffix}"

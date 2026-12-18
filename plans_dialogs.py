@@ -23,6 +23,7 @@ import plans_data
 from ledger import ZERO
 from simple_inputs import parse_amount
 from simple_theme import fmt_money
+from currency import DEFAULT_BASE_CURRENCY
 
 
 class _Base(QDialog):
@@ -67,7 +68,9 @@ class _Base(QDialog):
     def _envelope_combo(self, envelopes, current: Optional[str] = None, show_available=False):
         combo = QComboBox()
         for env in envelopes:
-            text = env.category if not show_available else f"{env.category}  ({fmt_money(env.available)} available)"
+            code = getattr(self.ledger, "base_currency", None) or DEFAULT_BASE_CURRENCY
+            text = (env.category if not show_available
+                    else f"{env.category}  ({fmt_money(env.available, code=code)} available)")
             combo.addItem(text, env.category)
         if current:
             combo.setCurrentIndex(max(0, combo.findData(current)))
@@ -103,7 +106,8 @@ class AssignDialog(_Base):
             amount = parse_amount(self.amount_edit.text())
         except ValueError:
             amount = None
-        shown = fmt_money(amount) if amount is not None else "the amount"
+        shown = (fmt_money(amount, code=getattr(self.ledger, "base_currency", None))
+                 if amount is not None else "the amount")
         if self.take_back:
             self.note.setText(f"Returns {shown} from {name} to Left to assign.")
         else:
@@ -159,7 +163,8 @@ class MoveDialog(_Base):
         source = self.from_combo.currentData() or "the first envelope"
         target = self.to_combo.currentData() or "the second envelope"
         try:
-            shown = fmt_money(parse_amount(self.amount_edit.text()))
+            shown = fmt_money(parse_amount(self.amount_edit.text()),
+                              code=getattr(self.ledger, "base_currency", None))
         except ValueError:
             shown = "the amount"
         self.note.setText(f"Moves {shown} from {source} to {target}. "

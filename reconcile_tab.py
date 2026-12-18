@@ -10,6 +10,7 @@ end date (see period_lock.py); locked rows can no longer be toggled.
 import itertools
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
+from typing import Optional
 from PyQt6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QLabel, QPushButton,
     QTreeWidget, QTreeWidgetItem, QHeaderView, QMessageBox,
@@ -19,7 +20,9 @@ from PyQt6.QtCore import Qt, QDate, QItemSelectionModel, QTimer
 from PyQt6.QtGui import QColor, QKeyEvent
 
 from ledger import GeneralLedger
+from currency import format_money
 from reconciliation_errors import find_error_candidates, matches_error_pattern
+from reconciliation_rules import reconciliation_tolerance, statement_balance_in_ledger_sign
 from ui_helpers import add_refresh_row, get_transaction_display_amount
 from report_engine import ReportEngine
 
@@ -147,7 +150,7 @@ class ReconcileTab(QWidget):
         info = QLabel(
             "Select a row and press Space (or click) to toggle reconciled. "
             "Shift+Up/Down selects a range. Ctrl+Enter finishes once the "
-            "difference reaches $0.00. If it doesn't, Ctrl+E scans for likely "
+            "difference reaches zero. If it doesn't, Ctrl+E scans for likely "
             "transposition or sign-reversal errors and flags candidates "
             "(F4 jumps between flagged rows)."
         )
@@ -187,7 +190,7 @@ class ReconcileTab(QWidget):
         btn_toggle.clicked.connect(self._toggle_selected)
         btn_row.addWidget(btn_toggle)
 
-        self.diff_label = QLabel("Cleared: $0.00  |  Statement: $0.00  |  Difference: $0.00")
+        self.diff_label = QLabel("Cleared: --  |  Statement: --  |  Difference: --")
         self.diff_label.setStyleSheet("font-weight: bold;")
         btn_row.addWidget(self.diff_label)
         btn_row.addStretch()
@@ -270,7 +273,8 @@ class ReconcileTab(QWidget):
                 item.setText(1, tx.description)
                 item.setText(2, self._simple_category_label(tx))
                 amount = get_transaction_display_amount(self.gl, tx)
-                item.setText(3, f"{amount:,.2f}")
+                item.setText(3, format_money(
+                    amount, self._account_code(account), show_symbol=False))
             else:
                 item.setText(0, str(tx.id))
                 item.setText(1, tx.date)
@@ -292,8 +296,10 @@ class ReconcileTab(QWidget):
                 for line in tx.lines:
                     sub_item = QTreeWidgetItem(item)
                     sub_item.setText(2, line.account_name)
-                    dr_text = f"Dr: {line.dr:.2f}" if line.dr > 0 else ""
-                    cr_text = f"Cr: {line.cr:.2f}" if line.cr > 0 else ""
+                    dr_text = (f"Dr: {format_money(line.dr, self._account_code(line.account_name), show_symbol=False)}"
+                           if line.dr > 0 else "")
+                    cr_text = (f"Cr: {format_money(line.cr, self._account_code(line.account_name), show_symbol=False)}"
+                           if line.cr > 0 else "")
                     sub_item.setText(3, f"{dr_text}  {cr_text}".strip())
 
                     sub_bg = QColor("#22262E") if self.is_dark_mode else QColor("#f0f4f8")
@@ -381,18 +387,27 @@ class ReconcileTab(QWidget):
         ``cleared_balance_as_of`` returns a liability in credit-normal form
         (positive when owed), while the statement is entered in bank sign
         (negative when owed). Without this flip a card statement can never tie.
+        The rule itself lives in ``reconciliation_rules`` so the tab and
+        ``GeneralLedger.reconciliation_report`` cannot disagree.
         """
         account = self._current_account() if account is None else account
         acc = self.gl.accounts.get(account) if account else None
-        if acc is not None and acc.account_type == "Liability":
-            return -statement_balance
-        return statement_balance
+        return statement_balance_in_ledger_sign(acc, statement_balance)
+
+    def _account_code(self, account=None) -> Optional[str]:
+        """The currency this tab must format in: the selected account's own."""
+        account = self._current_account() if account is None else account
+        acc = self.gl.accounts.get(account) if account else None
+        return acc.currency if acc is not None else self.gl.base_currency
 
     def _update_difference(self):
         account = self._current_account()
         end_date = self.end_date_edit.date().toString("yyyy-MM-dd") if account else None
 
         cleared = self.gl.cleared_balance_as_of(account, end_date) if account else Decimal("0.00")
+        acc = self.gl.accounts.get(account) if account else None
+        code = acc.currency if acc is not None else None
+        tolerance = reconciliation_tolerance(acc, self.gl.base_currency)
 
         try:
             statement_balance = Decimal(self.ending_balance_edit.text() or "0")
@@ -400,7 +415,8 @@ class ReconcileTab(QWidget):
             statement_balance = None
 
         if statement_balance is None:
-            self.diff_label.setText(f"Cleared: ${cleared:.2f}  |  Statement: (invalid)  |  Difference: --")
+            self.diff_label.setText(
+                f"Cleared: {format_money(cleared, code)}  |  Statement: (invalid)  |  Difference: --")
             self.diff_label.setStyleSheet("font-weight: bold; color: #c0392b;")
             self.finish_btn.setEnabled(False)
             self.find_errors_btn.setEnabled(False)
@@ -408,31 +424,27 @@ class ReconcileTab(QWidget):
 
         expected = self._statement_balance_in_ledger_sign(statement_balance, account)
         difference = expected - cleared
-        self.diff_label.setText(
-            f"Cleared: ${cleared:.2f}  |  Statement: ${statement_balance:.2f}  |  Difference: ${difference:.2f}"
-        )
-        is_balanced = abs(difference) < Decimal("0.005")
+        if acc is not None and acc.account_type == "Liability":
+            # The entered figure is bank-sign; the compared figure is the same
+            # amount in the ledger's credit-normal sign. Show both so the row
+            # adds up: difference == statement (ledger sign) - cleared.
+            self.diff_label.setText(
+                f"Cleared: {format_money(cleared, code)}  |  "
+                f"Statement (bank sign): {format_money(statement_balance, code)}  |  "
+                f"Statement (ledger sign): {format_money(expected, code)}  |  "
+                f"Difference: {format_money(difference, code)}"
+            )
+        else:
+            self.diff_label.setText(
+                f"Cleared: {format_money(cleared, code)}  |  "
+                f"Statement: {format_money(statement_balance, code)}  |  "
+                f"Difference: {format_money(difference, code)}"
+            )
+        is_balanced = abs(difference) <= tolerance
         color = "#1b5e20" if is_balanced else "#c0392b"
         self.diff_label.setStyleSheet(f"font-weight: bold; color: {color};")
         self.finish_btn.setEnabled(is_balanced)
         self.find_errors_btn.setEnabled(not is_balanced)
-
-    def _account_amount(self, tx, account: str) -> Decimal:
-        """
-        Signed contribution of this transaction to the given account, using
-        the same normal-balance convention as GeneralLedger.cleared_balance_as_of:
-        Asset/Expense accounts are dr-normal (dr - cr), Liability/Equity/
-        Revenue accounts are cr-normal (cr - dr).
-        """
-        acc = self.gl.accounts.get(account)
-        is_dr_normal = acc is not None and acc.NORMAL_BALANCES[acc.account_type] == "DR"
-        total = Decimal("0.00")
-        found = False
-        for line in tx.lines:
-            if line.account_name == account:
-                total += (line.dr - line.cr) if is_dr_normal else (line.cr - line.dr)
-                found = True
-        return total if found else Decimal("0.00")
 
     def _find_error_candidates(self, account: str, delta: Decimal, as_of_date: str) -> ErrorAnalysis:
         """
@@ -508,7 +520,9 @@ class ReconcileTab(QWidget):
 
         notes = {}
         for tx, new_amt in analysis.transpositions:
-            notes[tx.id] = f"Possible transposition: entered as this amount, statement suggests ${new_amt:.2f}"
+            notes[tx.id] = (
+                "Possible transposition: entered as this amount, statement suggests "
+                f"{format_money(new_amt, self._account_code(account), show_symbol=False)}")
         for tx in analysis.sign_reversals:
             notes[tx.id] = notes.get(tx.id, "") + " Possible sign reversal (Dr/Cr flipped)."
 
@@ -516,7 +530,8 @@ class ReconcileTab(QWidget):
             self._apply_flags(notes)
             self._flagged_cursor = -1
             self._jump_to_next_flagged()
-            msg = f"Out of balance by ${delta:.2f} — "
+            msg = (f"Out of balance by "
+                   f"{format_money(delta, self._account_code(account))} — ")
             parts = []
             if analysis.transpositions:
                 parts.append(f"{len(analysis.transpositions)} possible transposition(s)")
@@ -525,13 +540,15 @@ class ReconcileTab(QWidget):
             msg += ", ".join(parts) + ". Flagged below."
         elif matches_error_pattern(delta):
             msg = (
-                f"Out of balance by ${delta:.2f} — this matches a transposition or "
+                f"Out of balance by {format_money(delta, self._account_code(account))} — "
+                "this matches a transposition or "
                 "sign-reversal pattern, but no single reconciled transaction matches "
                 "exactly. Could be more than one error, or an unreconciled item."
             )
         else:
             msg = (
-                f"Out of balance by ${delta:.2f} — doesn't match a transposition or "
+                f"Out of balance by {format_money(delta, self._account_code(account))} — "
+                "doesn't match a transposition or "
                 "sign-reversal signature. Look for a missing or duplicate entry instead."
             )
 
@@ -561,6 +578,14 @@ class ReconcileTab(QWidget):
             return
         end_qdate = self.end_date_edit.date()
         end_date = end_qdate.toString("yyyy-MM-dd")
+
+        try:
+            statement_balance = Decimal(self.ending_balance_edit.text() or "0")
+        except InvalidOperation:
+            QMessageBox.critical(
+                self, "Invalid Statement Balance",
+                "Enter the statement ending balance before finishing the reconciliation.")
+            return
 
         already = self.gl.locked_through(account)
         if already and end_date <= already:
@@ -601,14 +626,62 @@ class ReconcileTab(QWidget):
             return
 
         ok, msg = self.gl.lock_period(account, end_date)
-        self.refresh_data()
         if not ok:
+            self.refresh_data()
             QMessageBox.critical(self, "Lock Failed", msg)
             return
-        QMessageBox.information(
-            self, "Reconciliation Complete",
-            f"{account} reconciled and locked through {end_date}."
-        )
+
+        # Persist the figure the user actually reconciled to. Without this the
+        # entered statement balance is thrown away when the period freezes, and
+        # the automated checkpoint check has nothing to compare against.
+        ok_cp, cp_msg = self.gl.record_statement_balance(
+            account, end_date, statement_balance, source="reconcile_tab")
+        self.refresh_data()
+        if not ok_cp:
+            QMessageBox.warning(
+                self, "Checkpoint Not Saved",
+                f"{account} was reconciled and locked through {end_date}, but the "
+                f"statement ending balance could not be saved as a checkpoint:\n\n{cp_msg}"
+            )
+            return
+
+        acc = self.gl.accounts.get(account)
+        code = acc.currency if acc is not None else None
+        checkpoint_rows = [
+            row for row in self.gl.reconciliation_report(account)
+            if row["date"] == end_date
+        ]
+        if not checkpoint_rows:
+            QMessageBox.warning(
+                self, "Reconciliation Complete",
+                f"{account} was reconciled and locked through {end_date}, and the "
+                f"statement ending balance {format_money(statement_balance, code)} "
+                "was saved as a checkpoint. It could not be verified against the "
+                "ledger balance."
+            )
+            return
+
+        row = checkpoint_rows[-1]
+        tolerance = reconciliation_tolerance(acc, self.gl.base_currency)
+        if row["matched"]:
+            QMessageBox.information(
+                self, "Reconciliation Complete",
+                f"{account} reconciled and locked through {end_date}.\n\n"
+                f"Statement ending balance {format_money(statement_balance, code)} was "
+                f"saved as a reconciliation checkpoint and matches the ledger balance "
+                f"{format_money(row['ledger_balance'], code)} within "
+                f"{format_money(tolerance, code)}."
+            )
+        else:
+            QMessageBox.warning(
+                self, "Reconciliation Complete - Checkpoint Mismatch",
+                f"{account} reconciled and locked through {end_date}.\n\n"
+                f"Statement ending balance {format_money(statement_balance, code)} was "
+                f"saved as a reconciliation checkpoint, but it does not match the "
+                f"ledger's running balance of {format_money(row['ledger_balance'], code)} "
+                f"as of {end_date} (difference {format_money(row['difference'], code)}). "
+                "Unreconciled transactions inside the locked period can explain this."
+            )
 
     def _reopen_last_period(self):
         account = self._current_account()

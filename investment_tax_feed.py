@@ -36,10 +36,8 @@ import logging
 from decimal import Decimal
 from typing import Any, Dict, List, Tuple
 
+from currency import CENT, ZERO
 logger = logging.getLogger(__name__)
-
-ZERO = Decimal("0")
-CENT = Decimal("0.01")
 
 
 def _has_investment_tables(gl) -> bool:

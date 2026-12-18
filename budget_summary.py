@@ -32,7 +32,7 @@ some envelopes must say "N of M" and link to the full list.
 """
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 import budget_engine
 from ledger import ZERO, money
@@ -87,6 +87,27 @@ def _state(assigned: Decimal, spent: Decimal, available: Decimal) -> str:
     if assigned == ZERO and spent == ZERO and available == ZERO:
         return STATE_EMPTY
     return STATE_OK
+
+
+def spending_by_budget(summary: BudgetSummary,
+                       spending_by_account: Dict[str, Decimal]) -> Dict[str, Decimal]:
+    """Restate account-keyed spending under the name each budget is known by.
+
+    Pro budgets are named after the Expense account they track, so the two
+    keys already agree there. A Simple-created envelope chooses its own name
+    and links an account instead; a report that looks spending up by budget
+    name (the Overview's Budget Alerts) must therefore see the linked
+    account's spending filed under the envelope's name, or the envelope can
+    never appear over budget.
+
+    Account-keyed entries are kept as they are, so an account-based report
+    over the same dict is unaffected.
+    """
+    by_budget = dict(spending_by_account)
+    for env in summary.envelopes:
+        if env.linked_account:
+            by_budget[env.category] = spending_by_account.get(env.linked_account, ZERO)
+    return by_budget
 
 
 def summarize(ledger, month: str) -> BudgetSummary:

@@ -4,10 +4,10 @@ Do not edit by hand -- rerun the build script instead.
 """
 
 SHIPPED_TEMPLATE_MANIFEST = {
-    "Associate Dentist": "b2b8e3cff5b056ab106690ecd67d00ef9db5281d1aafe242f2408c13cc513132",
+    "Associate Dentist": "73c1e5fa398ab74ef6144d1724fae7849731cd0286a940fd55c6b63e09e1150b",
     "canada_alberta": "b3d71b189a31aff53d3f63aa1485b50c63269702d05ded5529d1d2d1f9226677",
     "canada_british_columbia": "5aa886ec4e7b1bcba0778b54bae1442f2f5932d85b3c81701bd44eab78718138",
-    "canada_capital_gains": "6db81697d2d047eb1f488d1c95a9c9350bbf17a9e204cbdb796284e493871a3f",
+    "canada_capital_gains": "268852a19a8f98a0c9373cf1b117baa01f11b9476207beff1be9680bd56a8552",
     "canada_federal": "7d274ee85a3803eb9ca7bc01717992c16e1b775c05958d88ccc2471435754b7e",
     "canada_manitoba": "1ebb4af39471397185df0c1ce80f3a2e8545a821b4e5edc4941af72a0d564b6c",
     "canada_new_brunswick": "1433f9969e489ba3632784a992c531f6eab9b52eb8152205f8894c65fb3d1e4b",

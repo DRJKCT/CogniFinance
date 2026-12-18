@@ -41,8 +41,8 @@ class TestRunnerManager(QObject):
         self.log_output.emit("=" * 50)
         self.log_output.emit("AUDIT SCHEDULER: Evaluating cooldowns...")
 
-        run_weekly = should_run_integrity_check(self.db_dir, cooldown_days=7)
-        run_deep = should_run_deep_check(self.db_dir, cooldown_days=DEEP_AUDIT_INTERVAL_DAYS)
+        run_weekly = should_run_integrity_check(cooldown_days=7)
+        run_deep = should_run_deep_check(cooldown_days=DEEP_AUDIT_INTERVAL_DAYS)
 
         if not run_weekly and not run_deep:
             self.log_output.emit("No audits currently due. Exiting scheduler.")
@@ -117,7 +117,7 @@ class TestRunnerManager(QObject):
             return
 
         if exit_code == 0:
-            save_cooldown_timestamp(self.db_dir)
+            save_cooldown_timestamp()
             self.audit_completed.emit(True, "Weekly audit passed.")
         else:
             self.audit_completed.emit(False, f"Weekly audit failed: {summary}")
@@ -127,7 +127,7 @@ class TestRunnerManager(QObject):
             return
 
         if exit_code == 0:
-            save_cooldown_timestamp(self.db_dir)
+            save_cooldown_timestamp()
             self.log_output.emit("✅ Weekly audit passed. Transitioning to Deep audit...")
         else:
             self.log_output.emit(f"❌ Weekly audit failed: {summary}. Proceeding to Deep audit anyway...")
@@ -144,6 +144,26 @@ class TestRunnerManager(QObject):
         self.deep_checker.log_output.connect(self.log_output.emit)
         self.deep_checker.finished_signal.connect(self._on_deep_audit_finished)
         self.deep_checker.start()
+
+    def is_audit_running(self) -> bool:
+        """True while any audit child process is still running.
+
+        Auto-lock must defer until this is False: the deep-audit child holds
+        the plaintext DEK in its 0600 key file, so closing the books under it
+        would keep working with the key after the lock.
+        """
+        for checker in (self.supply_chain_auditor, self.weekly_checker,
+                        self.deep_checker):
+            process = getattr(checker, "process", None)
+            if process is None:
+                continue
+            try:
+                if process.state() != QProcess.ProcessState.NotRunning:
+                    return True
+            except RuntimeError:
+                # The C++ object was already deleted; it is not running.
+                continue
+        return False
 
     def _get_infra_failures(self) -> int:
         """Reads the consecutive infrastructure failure counter from disk."""
@@ -176,6 +196,10 @@ class TestRunnerManager(QObject):
         """Step 3: Finalize deep audit based on exact exit code."""
         if self._shutting_down:
             return
+
+        # The child is done: drop the checker (it only held the DEK until
+        # start() wrote the key file, but no lingering reference is wanted).
+        self.deep_checker = None
 
         # SCENARIO A: Tests ran to completion (Exit 0 = pass, Exit 1 = test failure)
         if exit_code in (0, 1):
@@ -224,7 +248,7 @@ class TestRunnerManager(QObject):
 
     def _update_deep_audit_timestamp(self):
         """Persists successful deep audit timestamp to the db cooldown file."""
-        save_deep_cooldown_timestamp(self.db_dir)
+        save_deep_cooldown_timestamp()
 
     def cleanup(self):
         """Ensures subprocesses don't orphan if the app closes mid-test."""

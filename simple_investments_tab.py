@@ -35,6 +35,7 @@ from PyQt6.QtWidgets import (
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 
+from currency import ZERO
 from investment_engine import (
     InvestmentEngine, VALID_TAX_STATUSES,
 )
@@ -67,8 +68,6 @@ from simple_theme import LIGHT, DARK, fmt_money, stylesheet
 from graphs import price_history_line
 
 logger = logging.getLogger(__name__)
-
-ZERO = Decimal("0.00")
 DASH = "—"
 
 # Price chart window. One year of daily points is the common brokerage default
@@ -333,7 +332,7 @@ class SimpleInvestmentsTab(QWidget):
 
         card, lay = self._card("Realized Gains / Losses")
         self.realized_page = RealizedPage(self.gl, self.engine, REALIZED_COMPACT, compact=True,
-                                          money=lambda total: fmt_money(total, signed=True))
+                                          money=lambda total: fmt_money(total, signed=True, code=self.gl.base_currency))
         lay.addWidget(self.realized_page)
         col.addWidget(card)
 
@@ -416,7 +415,7 @@ class SimpleInvestmentsTab(QWidget):
 
         card, lay = self._card("Realized Gains / Losses")
         self.crypto_realized_page = CryptoRealizedPage(self.gl, self.crypto_engine, CRYPTO_REALIZED_COMPACT,
-                                                       compact=True, money=lambda total: fmt_money(total, signed=True))
+                                                       compact=True, money=lambda total: fmt_money(total, signed=True, code=self.gl.base_currency))
         lay.addWidget(self.crypto_realized_page)
         col.addWidget(card)
 

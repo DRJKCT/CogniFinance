@@ -295,9 +295,11 @@ class SwitchMethodTests(AcbBase):
     def test_refusals(self):
         self.three_lots()
         self.assertFalse(self.eng.set_cost_basis_method("AAPL", "LIFO")[0])
+        # An idempotent no-op is not a refusal: the requested state already
+        # holds, so report success and make clear nothing changed.
         ok, msg = self.eng.set_cost_basis_method("AAPL", "FIFO")
-        self.assertFalse(ok)
-        self.assertIn("already uses", msg)
+        self.assertTrue(ok, "an idempotent no-op must report success")
+        self.assertEqual(msg, "No changes made.")
         self.assertFalse(self.eng.set_cost_basis_method("NOPE", "ACB")[0])
         self.assertEqual(self.lot_count(), 3)
         self.assertEqual(scalar(self.gl, "SELECT COUNT(*) FROM sql_investment_method_changes"), 0)

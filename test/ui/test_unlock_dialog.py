@@ -68,6 +68,42 @@ def test_a_wrong_passphrase_is_refused_and_the_lockout_starts(qapp, tmp_path, mo
         dialog.deleteLater()
 
 
+def test_quit_escapes_a_lockout_without_unlocking(qapp, tmp_path, monkeypatch):
+    """A lockout may block the unlock attempt and Cancel, but never the exit.
+
+    The dialog used to have no way out while the countdown ran: Ok and Cancel
+    were disabled and reject() was a no-op, so the user was trapped. Quit is
+    the explicit path out; it must not unlock anything.
+    """
+    prepare(monkeypatch, tmp_path)
+    dialog = main.UnlockDialog()
+    try:
+        rejected = []
+        dialog.rejected.connect(lambda: rejected.append(True))
+
+        dialog.passphrase_edit.setText("not-the-passphrase")
+        dialog.accept()
+
+        assert dialog.locked is True
+        assert not dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
+        assert not dialog.buttons.button(QDialogButtonBox.StandardButton.Cancel).isEnabled()
+
+        # The normal Cancel/Esc path stays blocked while locked ...
+        dialog.reject()
+        assert rejected == []
+
+        # ... but Quit always closes the dialog, as a rejection.
+        assert dialog.quit_button.isEnabled()
+        dialog.quit_button.click()
+
+        assert rejected == [True]
+        assert dialog.passphrase == ""
+        assert not dialog.countdown_timer.isActive()
+    finally:
+        dialog.countdown_timer.stop()
+        dialog.deleteLater()
+
+
 def test_the_real_recovery_dialog_reports_the_key_that_worked(
         qapp, tmp_path, monkeypatch):
     """The flag main.UnlockDialog checks must come from the real dialog.

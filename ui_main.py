@@ -83,6 +83,7 @@ from simple_plans_tab import SimplePlansTab
 from simple_reports_tab import SimpleReportsTab
 from simple_sync_tab import SimpleSyncTab
 from simple_settings_tab import SimpleSettingsTab
+import budget_summary
 import ui_config
 from crypto_envelope import unlock_with_primary, unlock_with_recovery
 
@@ -648,6 +649,126 @@ class CollapsibleSidebar(QWidget):
         if 0 <= index < len(self.buttons):
             self._on_button_clicked(index)
 
+def _forget_live_dek(shell):
+    """Clear the DEK from a shell's ledger and every cached consumer.
+
+    Module-level so the lock path works on any object that carries the same
+    attributes (the unit tests drive ``_lock_now`` with a stub shell), and so
+    no consumer can quietly keep the key after the books are closed.
+    """
+    for ledger_owner in (getattr(shell, "gl", None),
+                         getattr(shell, "_retired_gl", None)):
+        if ledger_owner is None:
+            continue
+        try:
+            ledger_owner.dek_hex = None
+        except Exception:
+            pass
+    reader = getattr(getattr(shell, "tab_audit", None), "reader", None)
+    if reader is not None:
+        try:
+            reader.dek_hex = None
+        except Exception:
+            pass
+    runner = getattr(shell, "test_manager", None)
+    if runner is not None:
+        try:
+            runner.dek_hex = None
+        except Exception:
+            pass
+        # The audit checkers are parentless QObjects (outside the shell's Qt
+        # tree), so the object walk never reaches them: clear each one
+        # explicitly, including the child's plaintext key file.
+        for attr in ("deep_checker", "weekly_checker", "supply_chain_auditor"):
+            checker = getattr(runner, attr, None)
+            if checker is None:
+                continue
+            try:
+                checker.dek_hex = None
+            except Exception:
+                pass
+            clear_key_file = getattr(checker, "_clear_passphrase_file", None)
+            if callable(clear_key_file):
+                try:
+                    clear_key_file()
+                except Exception:
+                    pass
+
+
+def _audit_is_running(shell):
+    """True while the audit runner still has a child process working.
+
+    Module-level for the same stub-shell reason as ``_forget_live_dek``.
+    """
+    runner = getattr(shell, "test_manager", None)
+    probe = getattr(runner, "is_audit_running", None)
+    if not callable(probe):
+        return False
+    try:
+        return bool(probe())
+    except Exception:
+        logger.warning("Could not tell whether an integrity audit is running",
+                       exc_info=True)
+        return False
+
+
+def _perform_unlock(shell, passphrase, used_recovery):
+    """The unlock body: derive the DEK, reopen, rebind every consumer.
+
+    A module-level function (rather than ``BudgetApp`` method) so the body
+    itself never has to be a Qt slot: the slot wrapper above owns the failure
+    policy, and the tests drive this exact body with a stub shell.
+    """
+    if used_recovery:
+        dek_bytes = unlock_with_recovery(passphrase)
+    else:
+        dek_bytes = unlock_with_primary(passphrase)
+    dek_hex = dek_bytes.hex()
+    shell._stored_dek_hex = dek_hex
+    retired_gl = shell.gl
+
+    # Re-open the ledger
+    from schema_migrations import MigrationError
+    while True:
+        try:
+            shell.gl = GeneralLedger(shell.gl.db_path, dek_hex)
+            break
+        except MigrationError as error:
+            answer = QMessageBox.critical(
+                shell, "Upgrade Could Not Complete",
+                f"{error}\n\nA pre-upgrade backup is in your backups folder. "
+                "Retry once the lock clears, or close the app and restore that backup.",
+                QMessageBox.StandardButton.Retry | QMessageBox.StandardButton.Close,
+                QMessageBox.StandardButton.Retry)
+            if answer != QMessageBox.StandardButton.Retry:
+                raise
+
+    shell._retired_gl = retired_gl
+    try:
+        # Refresh all tabs with new ledger reference
+        shell._rebind_ledger_to_tabs(dek_hex)
+    finally:
+        shell._retired_gl = None
+
+    shell._is_locked = False
+    shell._set_ledger_locked(False)
+
+    # The box is only offered when the user opted out of the strict lock.
+    # A recovery passphrase is never cached: it is the break-glass credential
+    # and main.py deliberately refuses to save it too.
+    if (not used_recovery
+            and getattr(shell._lock_screen, 'save_to_keyring', False)
+            and keyring is not None):
+        try:
+            db_dir = os.path.dirname(shell.gl.db_path)
+            keyring_key = f"ledger_db::{os.path.abspath(db_dir)}"
+            keyring.set_password(KEYRING_SERVICE_NAME, keyring_key, passphrase)
+        except Exception:
+            pass
+
+    shell._reset_auto_lock_timer()
+
+
 class BudgetApp(QMainWindow):
     def __init__(self, db_path: str, dek_hex: str, target_width: Optional[int] = None, target_height: Optional[int] = None):
         super().__init__()
@@ -831,8 +952,6 @@ class BudgetApp(QMainWindow):
         self._init_balance_sheet()
 
         logging.getLogger().addHandler(self.tab_log.log_handler)
-
-        self._closing = False
 
         # Setup test manager
         base_dir = os.path.dirname(os.path.abspath(__file__))
@@ -1412,22 +1531,13 @@ class BudgetApp(QMainWindow):
     def _save_theme_preference(self, mode: str):
         """Saves the theme preference through the atomic UI-config writer."""
         try:
-            ui_config.update_ui_config({"theme": mode}, path=UI_CONFIG_PATH)
+            ui_config.update_ui_config({"theme": mode})
         except Exception as e:
             logging.warning(f"Failed to save UI config: {e}")
 
     def _load_saved_theme(self):
-        """Loads the theme preference on startup."""
-        config_path = str(UI_CONFIG_PATH)
-        mode = "light"
-
-        if os.path.exists(config_path):
-            try:
-                with open(config_path, 'r') as f:
-                    config = json.load(f)
-                    mode = config.get("theme", "light")
-            except Exception:
-                pass
+        """Loads the theme preference on startup (including a legacy copy)."""
+        mode = ui_config.load_ui_config().get("theme", "light")
 
         self._sync_theme_combos(mode)
         self._theme_committed = mode
@@ -1549,6 +1659,27 @@ class BudgetApp(QMainWindow):
             self._reset_auto_lock_timer()
             return
 
+        # A live sync server still owns the open ledger. Closing the books now
+        # would leave it posting into the retired instance, so defer the lock
+        # (the same policy the scheduled integrity audit uses) until the
+        # server has stopped; the idle timer will try again.
+        active_sync = getattr(self, "_active_sync_server", None)
+        if callable(active_sync) and active_sync() is not None:
+            self._reset_auto_lock_timer()
+            self.statusBar().showMessage(
+                "Auto-lock deferred: Mobile sync currently active.", 4000)
+            return
+
+        # A running integrity audit owns a child process holding the DEK in a
+        # 0600 key file (and the shell owns a copy of it). Closing the books
+        # under it would keep the key live after the lock, so defer like the
+        # sync guard does; the idle timer tries again.
+        if _audit_is_running(self):
+            self._reset_auto_lock_timer()
+            self.statusBar().showMessage(
+                "Auto-lock deferred: integrity audit currently running.", 4000)
+            return
+
         self._is_locked = True
 
         if hasattr(self, '_auto_lock_timer'):
@@ -1565,12 +1696,23 @@ class BudgetApp(QMainWindow):
         # books from the OS keyring while this marker is set.
         self._set_ledger_locked(True)
 
+        # Remember the instance the screens are still pointed at, so the unlock
+        # can move every reference onto the reopened ledger instance.
+        self._retired_gl = self.gl
+
         # Close the ledger connection securely
         try:
             self.gl.checkpoint()
             self.gl.close()
         except Exception:
             pass
+
+        # Closing the books is not enough: the key it was opened with must not
+        # survive in process memory. Drop the shell's copy and every stale copy
+        # a consumer retained (the retired ledger, the audit reader, the test
+        # runner). The unlock re-derives the key from the fresh passphrase.
+        self._stored_dek_hex = None
+        _forget_live_dek(self)
 
         self._show_lock_screen()
 
@@ -1616,85 +1758,119 @@ class BudgetApp(QMainWindow):
         QApplication.instance().quit()
 
     def _on_lock_screen_unlocked(self, passphrase, used_recovery):
-        """Reopen the books after the lock screen accepted the passphrase."""
-        if used_recovery:
-            dek_bytes = unlock_with_recovery(passphrase)
-        else:
-            dek_bytes = unlock_with_primary(passphrase)
-        dek_hex = dek_bytes.hex()
-        self._stored_dek_hex = dek_hex
+        """Qt slot: reopen the books after the lock screen accepted a passphrase.
 
-        # Re-open the ledger
-        from schema_migrations import MigrationError
-        while True:
+        Any failure here is re-covered rather than allowed to unwind: an
+        exception escaping a PyQt6 slot is routed to qFatal and aborts the
+        process, which would leave the locked marker persisted and no way back.
+        """
+        try:
+            _perform_unlock(self, passphrase, used_recovery)
+        except Exception as error:
+            logger.exception(
+                "Unlock failed; the books remain closed: %s", error)
+            self._is_locked = True
+            self._set_ledger_locked(True)
             try:
-                self.gl = GeneralLedger(self.gl.db_path, dek_hex)
-                break
-            except MigrationError as error:
-                answer = QMessageBox.critical(
-                    self, "Upgrade Could Not Complete",
-                    f"{error}\n\nA pre-upgrade backup is in your backups folder. "
-                    "Retry once the lock clears, or close the app and restore that backup.",
-                    QMessageBox.StandardButton.Retry | QMessageBox.StandardButton.Close,
-                    QMessageBox.StandardButton.Retry)
-                if answer != QMessageBox.StandardButton.Retry:
-                    raise
-
-        # Refresh all tabs with new ledger reference
-        self._rebind_ledger_to_tabs(dek_hex)
-
-        self._is_locked = False
-        self._set_ledger_locked(False)
-
-        # The box is only offered when the user opted out of the strict lock.
-        # A recovery passphrase is never cached: it is the break-glass credential
-        # and main.py deliberately refuses to save it too.
-        if (not used_recovery
-                and getattr(self._lock_screen, 'save_to_keyring', False)
-                and keyring is not None):
-            try:
-                db_dir = os.path.dirname(self.gl.db_path)
-                keyring_key = f"ledger_db::{os.path.abspath(db_dir)}"
-                keyring.set_password(KEYRING_SERVICE_NAME, keyring_key, passphrase)
+                self._show_lock_screen()
             except Exception:
-                pass
+                logger.exception("Could not re-cover the lock screen")
+            label = getattr(getattr(self, "_lock_screen", None),
+                            "status_label", None)
+            if label is not None:
+                try:
+                    label.setText(
+                        f"Unlock failed: {error}. The books are still closed.")
+                except Exception:
+                    pass
 
-        self._reset_auto_lock_timer()
+    def _live_sync_servers(self):
+        """Every mobile-sync server under the shell, found through the tree.
+
+        Both presentations own a SyncTab, and Simple Mode's SyncTab is embedded
+        inside SimpleSyncTab. Walking the object tree means a future surface is
+        covered without another hand-maintained list.
+        """
+        servers = []
+        seen = set()
+        for obj in iter_objects(self):
+            server = getattr(obj, "sync_server", None)
+            if server is None or id(server) in seen:
+                continue
+            seen.add(id(server))
+            servers.append(server)
+        return servers
+
+    def _active_sync_server(self):
+        """The mobile-sync server the app is running right now, if any."""
+        finder = getattr(self, "_live_sync_servers", None)
+        if not callable(finder):
+            return None
+        try:
+            servers = finder()
+        except Exception:
+            return None
+        return servers[0] if servers else None
+
+    def _retired_ledger(self):
+        """The ledger instance the screens are still pointed at, if any."""
+        retired = getattr(self, "_retired_gl", None)
+        if retired is not None and retired is not self.gl:
+            return retired
+
+        # Fallback for callers that did not come through the lock path: the one
+        # distinct ledger every consumer under the shell still holds.
+        found = []
+
+        def remember(value):
+            if value is None or value is self.gl:
+                return
+            if all(value is not seen for seen in found):
+                found.append(value)
+
+        for obj in iter_objects(self):
+            for attr in ("ledger", "gl"):
+                try:
+                    remember(getattr(obj, attr))
+                except Exception:
+                    continue
+        import_manager = getattr(self, "import_manager", None)
+        if import_manager is not None:
+            remember(getattr(import_manager, "gl", None))
+        for server in self._live_sync_servers():
+            context = getattr(server, "sync_context", None)
+            if context is not None:
+                remember(getattr(context, "gl", None))
+        return found[0] if len(found) == 1 else None
 
     def _rebind_ledger_to_tabs(self, dek_hex):
-        """Update all tabs with the new ledger instance after unlock."""
-        # Update tabs that hold direct ledger references
-        tabs_with_ledger = [
-            'tab_reconcile', 'tab_transactions', 'tab_transactions2',
-            'tab_budgets', 'tab_recurring', 'tab_investments',
-            'tab_charts', 'tab_reports', 'tab_rules', 'tab_taxes',
-            'tab_sync', 'tab_audit', 'tab_settings',
-            'tab_simple_home', 'tab_simple_money', 'tab_simple_plans',
-            'tab_simple_reports', 'tab_simple_sync', 'tab_simple_settings',
-            'tab_simple_investments',
-            'tab_simple_taxes',
-        ]
+        """Point every ledger consumer at the ledger this unlock reopened.
 
-        for tab_name in tabs_with_ledger:
-            tab = getattr(self, tab_name, None)
-            if not tab:
-                continue
-            old = getattr(tab, 'ledger', None) or getattr(tab, 'gl', None)
-            if old is not None and old is not self.gl:
-                rebind_ledger(tab, old, self.gl)
-            discard_drafts(tab)
-            if callable(getattr(tab, 'refresh', None)):
-                tab.refresh()
-            elif callable(getattr(tab, 'refresh_data', None)):
-                tab.refresh_data()
+        The set is derived from the object tree, not a maintained list: every
+        Qt object under the shell that still holds ``ledger``/``gl`` is moved,
+        and so are the owners outside that tree -- the ImportManager and any
+        SyncContext started before the lock. Refreshing then rebuilds the
+        engines and tables the screens keep on top of the reference.
+        """
+        retired = self._retired_ledger()
+        if retired is not None:
+            rebind_ledger(self, retired, self.gl)
 
-        # Refresh overview and other UI
-        self.refresh_overview()
-        self.refresh_accounts_table()
-        self.refresh_balance_sheet()
+            import_manager = getattr(self, "import_manager", None)
+            if (import_manager is not None
+                    and getattr(import_manager, "gl", None) is retired):
+                import_manager.gl = self.gl
+
+            for server in self._live_sync_servers():
+                context = getattr(server, "sync_context", None)
+                if context is not None and getattr(context, "gl", None) is retired:
+                    context.gl = self.gl
+
+            discard_drafts(self)
 
         # The audit tab holds a reader rather than a ledger; point it at the
-        # newly opened database too.
+        # newly opened database *before* the refresh pass below, because its
+        # refresh reads through that reader (the lock cleared its DEK).
         audit_tab = getattr(self, "tab_audit", None)
         if audit_tab is not None and callable(getattr(audit_tab, "rebind", None)):
             try:
@@ -1702,6 +1878,20 @@ class BudgetApp(QMainWindow):
             except Exception:
                 logger.warning("The audit tab could not rebind to the new ledger",
                                exc_info=True)
+
+        # The lock cleared the test runner's cached DEK; restore it so the
+        # scheduled deep audit child can still be handed the key by file.
+        runner = getattr(self, "test_manager", None)
+        if runner is not None:
+            try:
+                runner.dek_hex = dek_hex
+            except Exception:
+                logger.warning("The test runner could not be rebound", exc_info=True)
+
+        # Refresh every screen through the shell's own tab -> refresh map, so a
+        # screen added later is covered without a second list to keep in step.
+        for index in range(self.stacked_widget.count()):
+            self._refresh_current_tab(index)
 
     def _on_settings_changed(self):
         """React to settings changes (auto-lock enable/disable, timeout change)."""
@@ -2250,7 +2440,13 @@ class BudgetApp(QMainWindow):
         # 1. Fetch Data
         report = gl.monthly_income_expense_report(today.year(), today.month())
         budgets = [b for b in gl.get_all_budgets() if b.month == month]
-        spending = gl.spending_by_category(month)
+        # Budget alerts are keyed by budget/envelope name, spending by Expense
+        # account. A Simple-created envelope has its own name and a linked
+        # account, so file the account's spending under the envelope's name
+        # or the alert can never fire for it.
+        summary = budget_summary.summarize(gl, month)
+        spending = budget_summary.spending_by_budget(
+            summary, gl.spending_by_category(month))
         unreconciled_count = len(gl.get_unreconciled_transactions())
 
         # 2. Prepare Recent Transactions (Pre-calculate display amounts)
@@ -2275,7 +2471,8 @@ class BudgetApp(QMainWindow):
             spending=spending,
             recent_txs=recent_txs_data,
             unreconciled_count=unreconciled_count,
-            backup_html_snippet=backup_html_snippet
+            backup_html_snippet=backup_html_snippet,
+            currency=gl.base_currency,
         )
 
         # INJECT DARK MODE CSS IF ACTIVE
@@ -2325,6 +2522,7 @@ class BudgetApp(QMainWindow):
             grouped=grouped,
             simple_mode=getattr(self, 'is_simple_mode', False),
             labels={name: acc.display_label for name, acc in gl.accounts.items()},
+            currency=gl.base_currency,
         )
 
         # 3. Dark-mode CSS injection -- keep exactly as it is today.
@@ -2369,7 +2567,9 @@ class BudgetApp(QMainWindow):
         self.statusBar().showMessage(message)
 
     def _run_silent_auto_backup(self, trigger: str = "close"):
-        """Creates a timestamped encrypted backup in ~/BudgetData/backups/ and prunes backups older than 30 days."""
+        """Creates a timestamped encrypted backup in ~/BudgetData/backups/ and prunes
+        auto_backup_* files older than 30 days (pre_migration_* and manual backups
+        in that folder are never touched)."""
         if getattr(self, "_tour_parts", None) is not None:
             return
         try:
@@ -2384,14 +2584,39 @@ class BudgetApp(QMainWindow):
             if not ok:
                 raise RuntimeError(msg)
 
+            # Retention applies to this feature's own files only. BACKUP_DIR also
+            # holds pre_migration_* safety backups (schema_migrations) and manual
+            # backups the user saved there; deleting those by age would destroy
+            # the only recovery copy, so only auto_backup_* is ever pruned.
             cutoff_time = time.time() - (30 * 86400)
-            for filename in os.listdir(backup_dir):
+            pruned = []
+            try:
+                backup_files = os.listdir(backup_dir)
+            except OSError as list_error:
+                logger.warning(f"Could not list backups for pruning: {list_error}")
+                backup_files = []
+            for filename in backup_files:
+                if not filename.startswith("auto_backup_") or not filename.endswith(".db"):
+                    continue
                 file_path = os.path.join(backup_dir, filename)
-                if os.path.isfile(file_path) and os.path.getmtime(file_path) < cutoff_time:
-                    try:
-                        os.remove(file_path)
-                    except OSError:
-                        pass
+                try:
+                    if not os.path.isfile(file_path):
+                        continue
+                    if os.path.getmtime(file_path) >= cutoff_time:
+                        continue
+                    os.remove(file_path)
+                    pruned.append(filename)
+                    logger.info(f"Pruned expired auto backup: {filename}")
+                except OSError as prune_error:
+                    logger.warning(f"Could not prune old auto backup {filename}: {prune_error}")
+            if pruned:
+                self.notifications.add(
+                    Severity.INFO,
+                    "Old Backups Removed",
+                    f"Removed {len(pruned)} automatic backup(s) older than 30 days. "
+                    "Manual and pre-migration safety backups were kept.",
+                    "backup_retention",
+                )
         except Exception as e:
             logging.warning(f"Silent auto-backup on {trigger} failed: {e}")
             self.notifications.add(
@@ -2459,7 +2684,6 @@ class BudgetApp(QMainWindow):
             QMessageBox.critical(self, "Restore Failed", msg)
 
     def closeEvent(self, event):
-        self._closing = True
         try:
             self.tab_sync.stop_sync()
         except Exception:
@@ -2467,6 +2691,23 @@ class BudgetApp(QMainWindow):
 
         if hasattr(self, 'test_manager'):
             self.test_manager.cleanup()
+
+        # The import QThread writes through the same ledger the close path is
+        # about to close. Stop it and wait (bounded) for it to finish before
+        # the checkpoint/close: otherwise the worker can abort mid-write.
+        import_manager = getattr(self, "import_manager", None)
+        if import_manager is not None:
+            shutdown = getattr(import_manager, "shutdown", None)
+            if callable(shutdown):
+                try:
+                    if not shutdown(5000):
+                        logger.warning(
+                            "The import thread could not be stopped before the "
+                            "ledger closed.")
+                except Exception:
+                    logger.warning("Stopping the import thread failed",
+                                   exc_info=True)
+
         parts = getattr(self, "_tour_parts", None)
         if parts is not None:
             self._tour_parts = None

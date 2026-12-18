@@ -35,11 +35,9 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import List, Tuple, Optional
 
 from lot_matcher import Lot, consume_fifo, consume_specific_lots, LotMatcherError
-from currency import to_base, parse_decimal, normalize_currency
+from currency import ZERO, to_base, parse_decimal, normalize_currency
 
 logger = logging.getLogger(__name__)
-
-ZERO = Decimal("0.00")
 
 REALIZED_GAINS_REPORT_LINE = "Crypto — Realized Gains"
 REALIZED_LOSSES_ACCOUNT = "Realized Losses — Crypto"

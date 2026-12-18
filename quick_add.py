@@ -274,7 +274,9 @@ class QuickAddBody(QWidget):
             return self._set_status(ledger_messages.for_simple_mode(message), True)
         self.payee_edit.clear()
         self.amount_edit.clear()
-        self._set_status(f"Added {payee}: {fmt_money(amount)}", False)
+        self._set_status(
+            f"Added {payee}: {fmt_money(amount, code=self.ledger.base_currency)}",
+            False)
         self.data_modified.emit()
 
 

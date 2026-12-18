@@ -31,9 +31,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from typing import Callable, Dict, List, Optional
 
 import price_history
-
-ZERO = Decimal("0")
-CENT = Decimal("0.01")
+from currency import CENT, ZERO
 STALE_AFTER_DAYS = 7
 
 # status values on each valued row

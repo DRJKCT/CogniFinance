@@ -2,12 +2,14 @@
 #For CogniFinance ver 0.9.73
 
 import os
-import glob
+import functools
 import hashlib
+import hmac
 import json
 import logging
 import re
 import threading
+import time
 from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from typing import List, Dict, Any, Tuple, Optional
 from dataclasses import dataclass, field
@@ -18,10 +20,11 @@ from calendar import monthrange
 
 from config import BACKUP_DIR
 from currency import (
-    DEFAULT_BASE_CURRENCY, FxInfo, FxRate, normalize_currency, minor_unit,
+    CENT, ZERO, DEFAULT_BASE_CURRENCY, FxInfo, FxRate, normalize_currency,
     quantize_native, quantize_rate, to_base, derive_rate, fx_tolerance, parse_decimal,
 )
 from period_lock import PeriodLocks, PeriodLockMixin, PeriodLockedError
+from reconciliation_rules import reconciliation_tolerance, statement_balance_in_ledger_sign
 from merchant_normalization import normalize_merchant
 from recurring_engine import (
     detect_recurring_candidates,
@@ -32,9 +35,18 @@ from recurring_engine import (
     PROMOTE_THRESHOLD,
 )
 
-# Currency Constants and Helper
-ZERO = Decimal("0.00")
-CENT = Decimal("0.01")
+# --- Tax category-map entry helpers -----------------------------------------
+# A category_map entry is either an account name (adds to the bucket) or
+# {"account": name, "sign": -1} (subtracts: expenses, realized losses). The tax
+# profile dialog persists the signed shape, so every ledger reader normalises
+# entries through these two helpers instead of treating an entry as a name.
+def entry_account(entry) -> str:
+    return entry["account"] if isinstance(entry, dict) else entry
+
+
+def entry_sign(entry) -> int:
+    return entry.get("sign", 1) if isinstance(entry, dict) else 1
+
 
 # --- Merchant Memory / learned categorization tunables ---
 # All in one place per design decision: never hardcode these inline.
@@ -46,6 +58,75 @@ MERCHANT_MEMORY_RATING_MODIFIERS = {"green": 1.2, "yellow": 1.0}
 
 #logging for silent ledger failures
 logger = logging.getLogger(__name__)
+
+#: Fallback for in-memory test doubles that inherit read methods without
+#: running ``GeneralLedger.__init__``. Real ledgers always carry their own lock.
+_STATE_GUARD_FALLBACK = threading.RLock()
+
+
+def _state_guard(ledger):
+    """The ledger's own re-entrant state lock (a fallback for test doubles)."""
+    lock = getattr(ledger, "_state_lock", None)
+    return lock if lock is not None else _STATE_GUARD_FALLBACK
+
+
+def _locked_read(method):
+    """Run a read under the ledger's state lock (a coherent read snapshot).
+
+    Balance and report readers walk the live ``accounts``/``entries`` state; a
+    writer publishing a two-line transaction (or creating/deleting an account)
+    holds the same lock, so a reader either sees the state before the change or
+    after it, never one leg applied and the other not.
+    """
+    @functools.wraps(method)
+    def locked(self, *args, **kwargs):
+        with _state_guard(self):
+            return method(self, *args, **kwargs)
+    return locked
+
+
+#: Bounded retry policy for SQLITE_BUSY on the non-batch write path. WAL still
+#: allows only one writer; serializing in-process writers removes almost all
+#: contention, and the retry covers the rest (another app instance or tool).
+_WRITE_BUSY_ATTEMPTS = 10
+_WRITE_BUSY_BASE_DELAY = 0.01
+_WRITE_BUSY_MAX_DELAY = 0.25
+
+
+def _write_guard(ledger):
+    """The ledger's own writer lock (a fallback for test doubles)."""
+    lock = getattr(ledger, "_write_lock", None)
+    return lock if lock is not None else _STATE_GUARD_FALLBACK
+
+
+def _is_database_busy(error) -> bool:
+    message = str(error).lower()
+    return ("database is locked" in message
+            or "database table is locked" in message
+            or "database is busy" in message)
+
+
+def _run_with_busy_retry(operation, attempts: int = _WRITE_BUSY_ATTEMPTS,
+                         base_delay: float = _WRITE_BUSY_BASE_DELAY,
+                         max_delay: float = _WRITE_BUSY_MAX_DELAY):
+    """Run a write, retrying only SQLITE_BUSY with bounded backoff.
+
+    A busy database is transient contention, not a rejected transaction: the
+    card's four-writer acceptance test intermittently surfaced "database is
+    locked" from the first INSERT in the non-batch persist path. Retrying here
+    keeps that a slow post instead of a false "post failed".
+    """
+    for attempt in range(attempts):
+        try:
+            return operation()
+        except sqlite3.OperationalError as error:
+            if not _is_database_busy(error) or attempt + 1 >= attempts:
+                raise
+            delay = min(max_delay, base_delay * (2 ** attempt))
+            logger.warning(
+                "Ledger write hit a busy database (attempt %d/%d); "
+                "retrying in %.3fs", attempt + 1, attempts, delay)
+            time.sleep(delay)
 
 def money(value) -> Decimal:
     if value is None:
@@ -65,12 +146,16 @@ SQLCIPHER_COMPATIBILITY = int(os.environ.get("LEDGER_SQLCIPHER_COMPATIBILITY", "
 SQLCIPHER_KDF_ITER = int(os.environ.get("LEDGER_SQLCIPHER_KDF_ITER", "256000"))
 
 
-def open_ledger_connection(db_path: str, dek_hex: str):
+def open_ledger_connection(db_path: str, dek_hex: str, read_only: bool = False):
     """Open the encrypted database with the one policy the whole app uses.
 
     Every reader and writer comes through here, so the PRAGMAs, the busy timeout
     and the wrong-key translation cannot drift between modules. AuditLogReader and
     the ledger's own ``_connect`` both delegate to it.
+
+    ``read_only`` is the deep-audit path: the connection is switched to
+    ``query_only`` so an audit child cannot create or migrate anything in the
+    live database.
     """
     conn = sqlite3.connect(db_path)
     cur = conn.cursor()
@@ -80,6 +165,8 @@ def open_ledger_connection(db_path: str, dek_hex: str):
         cur.execute(f"PRAGMA kdf_iter = {SQLCIPHER_KDF_ITER}")
         cur.execute("PRAGMA busy_timeout = 5000;")
         cur.execute("SELECT count(*) FROM sqlite_master;")
+        if read_only:
+            cur.execute("PRAGMA query_only = ON;")
     except sqlite3.DatabaseError as error:
         conn.close()
         raise ValueError(
@@ -295,10 +382,16 @@ class Account:
 
     def __init__(self, name: str, account_type: str, report_line: Optional[str] = None,
                  currency: Optional[str] = None, id: Optional[int] = None,
-                 label: Optional[str] = None):
+                 label: Optional[str] = None, validate_report_line: bool = True):
         if account_type not in self.NORMAL_BALANCES:
             raise ValueError("Invalid account type.")
-        if report_line is not None and REPORT_LINE_TO_TYPE.get(report_line) != account_type:
+        # Validation is for user input on write. Rows loaded back from the
+        # database were validated against the hardcoded table in force when
+        # they were written, and that table changes between releases: a
+        # renamed or moved line must not make the whole database unopenable.
+        if (validate_report_line
+                and report_line is not None
+                and REPORT_LINE_TO_TYPE.get(report_line) != account_type):
             raise ValueError(f"'{report_line}' is not a valid report line for account type '{account_type}'.")
         self.name = name
         self.account_type = account_type
@@ -319,7 +412,15 @@ class Account:
     def subcategory(self) -> Optional[str]:
         """Derived presentation grouping -- None when no report_line is set, so
         renderers can tell 'unclassified' apart from a real subcategory
-        and fall back to a flat listing rather than a fake bucket label."""
+        and fall back to a flat listing rather than a fake bucket label.
+
+        A persisted line that no longer exists in the hardcoded table, or one
+        that has since moved to another account type, is also unclassified:
+        its raw text stays on ``report_line`` for display/round-tripping, but
+        it must not be presented under a subcategory that contradicts the
+        account's own type."""
+        if REPORT_LINE_TO_TYPE.get(self.report_line) != self.account_type:
+            return None
         return REPORT_LINE_TO_SUBCATEGORY.get(self.report_line)
 
     def add_entry(self, date: str, description: str, dr: Decimal, cr: Decimal,
@@ -332,12 +433,14 @@ class Account:
             "ndr": dr if ndr is None else ndr, "ncr": cr if ncr is None else ncr,
         })
 
+    @_locked_read
     def get_balance(self) -> Decimal:
         total_dr = sum((e["dr"] for e in self.entries), ZERO)
         total_cr = sum((e["cr"] for e in self.entries), ZERO)
         bal = total_dr - total_cr if self.NORMAL_BALANCES[self.account_type] == "DR" else total_cr - total_dr
         return money(bal)
 
+    @_locked_read
     def get_native_balance(self) -> Decimal:
         """Balance in the account's own currency (what the bank statement shows)."""
         total_dr = sum((e["ndr"] for e in self.entries), ZERO)
@@ -426,9 +529,52 @@ def _append_account_event(cur, account_id, stored_name, event, field, old_value,
     return event_id
 
 
+#: Every ledger table that can hold data a migration could rewrite or that the
+#: migration path otherwise touches. The pre-migration backup probe reads these,
+#: so a database whose only rows are accounts, budgets, locks or rules still
+#: gets a safety backup before the schema changes.
+_LEDGER_USER_DATA_TABLES = (
+    "sql_accounts",
+    "sql_transactions",
+    "sql_transaction_lines",
+    "sql_transaction_history",
+    "sql_account_events",
+    "sql_category_rules",
+    "sql_budget_envelopes",
+    "sql_budget_income_plan",
+    "sql_budget_ledger",
+    "sql_period_locks",
+    "sql_period_lock_log",
+    "sql_statement_balances",
+    "sql_merchant_draft",
+    "sql_merchant_pattern",
+    "sql_merchant_blacklist",
+    "sql_recurring_draft",
+    "sql_recurring_pattern",
+    "sql_recurring_blacklist",
+    "sql_fx_rates",
+    "tax_profile",
+)
+
+
 def _ledger_has_user_data(cur) -> bool:
-    cur.execute("SELECT 1 FROM sql_transactions LIMIT 1")
-    return cur.fetchone() is not None
+    """True when the database already holds rows a migration could rewrite.
+
+    Probing only sql_transactions left a real install whose accounts (with
+    their labels), budgets or period locks were non-empty -- but which had no
+    transaction yet -- migrating with no safety backup. Tables older schemas
+    have not created yet are skipped rather than raising.
+    """
+    for table in _LEDGER_USER_DATA_TABLES:
+        cur.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (table,))
+        if cur.fetchone() is None:
+            continue
+        cur.execute(f"SELECT 1 FROM {table} LIMIT 1")
+        if cur.fetchone() is not None:
+            return True
+    return False
 
 
 def _migrate_ledger_v2(conn, cur) -> None:
@@ -482,9 +628,61 @@ def _migrate_ledger_v2(conn, cur) -> None:
 
 HISTORY_CHAIN_GENESIS = "0" * 64
 
+#: New history rows keep the v2 payload (so the golden v2 pins still hold);
+#: the row is covered by a DEK-keyed MAC on top of the public row hash.
+HISTORY_CHAIN_ROW_VERSION = 2
+
+#: A keyed anchor over the (id, version, row_hash) sequence. It is what makes
+#: the version column non-forgeable: an edit plus a version flip changes the
+#: sequence and can only be re-anchored with the key.
+HISTORY_CHAIN_ANCHOR_GENESIS = "0" * 64
+HISTORY_CHAIN_ANCHOR_META_KEY = "history_chain_anchor"
+
 #: Where the last chain-verification result is stored. The audit reader reads
-#: this key; record_chain_verification() is the only writer.
+#: this key; record_chain_verification() is the only writer. The companion MAC
+#: key makes that verdict tamper-evident (the value alone is unprotected).
 ACCOUNT_VERIFY_META_KEY = "account_last_verify"
+ACCOUNT_VERIFY_MAC_KEY = "account_last_verify_mac"
+
+
+def derive_history_chain_key(dek_hex: str) -> bytes:
+    """The HMAC key for the audit chain, derived from the ledger's DEK.
+
+    Kept module-level so the verifier, the writers, the migration and the
+    read-only audit child can all derive the same key without holding the
+    ledger's private state. The DEK itself is key material -- it is hashed
+    into a separate chain key and is never reused as the HMAC key directly.
+    """
+    if not dek_hex:
+        raise ValueError("A DEK is required to derive the audit-chain key")
+    return hmac.new(str(dek_hex).encode("utf-8"),
+                    b"CogniFinance/history-chain/v1",
+                    hashlib.sha256).digest()
+
+
+def _history_row_mac(chain_key: bytes, row_id: int, version: int,
+                     row_hash: str) -> str:
+    """Keyed MAC covering one row's identity, pinned version and public hash."""
+    payload = (f"CogniFinance/history-row/v1|{row_id}|{int(version)}|"
+               f"{row_hash}")
+    return hmac.new(chain_key, payload.encode("utf-8"),
+                    hashlib.sha256).hexdigest()
+
+
+def _history_chain_anchor(chain_key: bytes, previous_anchor: str, row_id: int,
+                          version: int, row_hash: str) -> str:
+    """Extend the keyed anchor with one row position."""
+    payload = (f"CogniFinance/history-anchor/v1|{previous_anchor}|{row_id}|"
+               f"{int(version)}|{row_hash}")
+    return hmac.new(chain_key, payload.encode("utf-8"),
+                    hashlib.sha256).hexdigest()
+
+
+def verdict_mac(dek_hex: str, status: str) -> str:
+    """Keyed MAC over a stored "last verified" verdict."""
+    payload = f"CogniFinance/verdict/v1|{status}"
+    return hmac.new(derive_history_chain_key(dek_hex),
+                    payload.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 def _history_payload_v2(tx_id, change_type, changed_at, date, description,
@@ -497,8 +695,12 @@ def _history_payload_v2(tx_id, change_type, changed_at, date, description,
         separators=(",", ":"), ensure_ascii=False)
 
 
-def _update_history_head(cur) -> None:
-    """Write the transaction-history head after an append, on the same cursor."""
+def _update_history_head(cur, chain_key: Optional[bytes] = None) -> None:
+    """Write the transaction-history head after an append, on the same cursor.
+
+    When ``chain_key`` is given the keyed anchor is extended too, so every
+    write records the row's position and pinned hash version under the DEK.
+    """
     cur.execute("SELECT id, row_hash FROM sql_transaction_history ORDER BY id DESC LIMIT 1")
     last = cur.fetchone()
     cur.execute("SELECT COUNT(*) FROM sql_transaction_history")
@@ -513,6 +715,23 @@ def _update_history_head(cur) -> None:
             "INSERT INTO sql_ledger_meta (key, value) VALUES (?, ?) "
             "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             (key, value))
+
+    if chain_key is None or last is None:
+        return
+    cur.execute("SELECT value FROM sql_ledger_meta WHERE key = ?",
+                (HISTORY_CHAIN_ANCHOR_META_KEY,))
+    stored = cur.fetchone()
+    anchor = stored[0] if stored and stored[0] else HISTORY_CHAIN_ANCHOR_GENESIS
+    cur.execute(
+        "SELECT id, hash_version, row_hash FROM sql_transaction_history "
+        "ORDER BY id DESC LIMIT 1")
+    row_id, version, row_hash = cur.fetchone()
+    anchor = _history_chain_anchor(chain_key, anchor, row_id,
+                                  int(version or 1), row_hash)
+    cur.execute(
+        "INSERT INTO sql_ledger_meta (key, value) VALUES (?, ?) "
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (HISTORY_CHAIN_ANCHOR_META_KEY, anchor))
 
 
 def _migrate_ledger_v3(conn, cur) -> None:
@@ -545,13 +764,74 @@ def _migrate_ledger_v3(conn, cur) -> None:
             (key, value))
 
 
+#: The one predicate for "this imported statement id is still owned": only a
+#: non-voided row counts. A voided original is a closed correction pair, so its
+#: id is free again and a re-import may repost it.
+IMPORTED_ID_EXISTS_SQL = (
+    "SELECT 1 FROM sql_transactions "
+    "WHERE imported_id = ? AND is_voided = 0 LIMIT 1")
+
+#: Partial UNIQUE index that makes the predicate a database invariant: at most
+#: one LIVE row may carry a given imported_id. It is partial on is_voided too,
+#: because the predicate treats a voided row as no owner (and edit_transaction
+#: voids the original before inserting the corrected row that keeps its id).
+IMPORTED_ID_UNIQUE_INDEX = "sql_transactions_imported_id_unique"
+
+
+def _migrate_ledger_v5(conn, cur) -> None:
+    """v5: make "one live owner per imported_id" a database invariant.
+
+    The pre-check in record_transaction can race (two writers both see no
+    row), so the same predicate is also enforced by a partial UNIQUE index.
+    A database written before this index can already hold a duplicated id
+    from that race; creating the index over it would make the ledger
+    unopenable. Those rows keep their money and history; the later duplicate
+    (highest id) gives up imported_id so exactly one live row owns it.
+    """
+    cur.execute(
+        "SELECT imported_id FROM sql_transactions "
+        "WHERE imported_id IS NOT NULL AND is_voided = 0 "
+        "GROUP BY imported_id HAVING COUNT(*) > 1")
+    duplicates = [row[0] for row in cur.fetchall()]
+    for imported_id in duplicates:
+        cur.execute(
+            "SELECT id FROM sql_transactions WHERE imported_id = ? "
+            "AND is_voided = 0 ORDER BY id", (imported_id,))
+        ids = [row[0] for row in cur.fetchall()]
+        for stale_id in ids[1:]:
+            cur.execute(
+                "UPDATE sql_transactions SET imported_id = NULL WHERE id = ?",
+                (stale_id,))
+            logger.warning(
+                "Ledger upgrade: transaction %s gave up imported_id %r because "
+                "another live row already owned it; the row itself is kept.",
+                stale_id, imported_id)
+    cur.execute(
+        f"CREATE UNIQUE INDEX IF NOT EXISTS {IMPORTED_ID_UNIQUE_INDEX} "
+        "ON sql_transactions(imported_id) "
+        "WHERE imported_id IS NOT NULL AND is_voided = 0")
+
+
 class GeneralLedger(PeriodLockMixin):
-    def __init__(self, db_path: str, dek_hex: str):
+    def __init__(self, db_path: str, dek_hex: str, read_only: bool = False):
         if not dek_hex:
             raise ValueError("A DEK hex string is strictly required to unlock the ledger data")
+        if read_only and not os.path.exists(db_path):
+            raise FileNotFoundError(
+                f"A read-only ledger open requires an existing database: {db_path}")
 
         self.db_path = db_path
         self.dek_hex = dek_hex
+        self.read_only = bool(read_only)
+        # One re-entrant lock owned by the ledger. Every publish/mutation of
+        # the in-memory state and every public snapshot that must be coherent
+        # takes it, so sync/import threads and the UI cannot observe a
+        # half-applied change.
+        self._state_lock = threading.RLock()
+        # One in-process writer at a time: SQLite/WAL still allows a single
+        # writer, so serializing here turns cross-thread write contention into
+        # an orderly queue instead of SQLITE_BUSY races.
+        self._write_lock = threading.RLock()
         self.accounts: Dict[str, Account] = {}
         self.transactions: List[Transaction] = []
         self.category_rules: List[CategoryRule] = []
@@ -567,14 +847,66 @@ class GeneralLedger(PeriodLockMixin):
         # The id of the most recently posted transaction, set in both normal
         # and batch postings, so callers never infer identity from list order.
         self.last_posted_id: Optional[int] = None
-        self._main_conn = None
         self._event_clock = None      # tests may inject a fixed UTC clock
+
+        if self.read_only:
+            # The deep audit opens the live file to verify it: schema
+            # creation and migrations are writes and must not run here.
+            return
 
         self._init_db()
         self._load_from_db()
 
     def _connect(self):
-        return open_ledger_connection(self.db_path, self.dek_hex)
+        return open_ledger_connection(
+            self.db_path, self.dek_hex,
+            read_only=getattr(self, "read_only", False))
+
+    def _history_chain_key(self) -> bytes:
+        """The DEK-derived HMAC key for this ledger's audit chain."""
+        return derive_history_chain_key(self.dek_hex)
+
+    def _migrate_ledger_v4(self, conn, cur) -> None:
+        """v4: key the audit chain (per-row MACs plus a keyed anchor).
+
+        Old rows keep their public v1/v2 row hashes exactly as written; the
+        migration only adds the keyed layer on top, so a pre-existing chain
+        stays verifiable. Runs once, inside the migration runner's transaction.
+        """
+        cur.execute("PRAGMA table_info(sql_transaction_history)")
+        columns = {row[1] for row in cur.fetchall()}
+        if "row_mac" not in columns:
+            cur.execute(
+                "ALTER TABLE sql_transaction_history ADD COLUMN row_mac TEXT")
+
+        chain_key = self._history_chain_key()
+        cur.execute("SELECT COUNT(*), COUNT(row_mac) FROM sql_transaction_history")
+        total_rows, keyed_rows = cur.fetchone()
+        # A genuine pre-v4 chain is entirely unkeyed. A *mixture* means some
+        # rows were written by the keyed code and others had their MAC erased
+        # -- there is no legitimate path to that state (v4 runs exactly once),
+        # so refuse instead of silently blessing a partly rewritten chain.
+        if total_rows and 0 < keyed_rows < total_rows:
+            raise RuntimeError(
+                "The audit-chain upgrade found a mixture of keyed and unkeyed "
+                "history rows, which a normal upgrade cannot produce; refusing "
+                "to re-key a chain that may have been rewritten.")
+
+        cur.execute("SELECT id, hash_version, row_hash FROM sql_transaction_history "
+                    "ORDER BY id ASC")
+        rows = cur.fetchall()
+        anchor = HISTORY_CHAIN_ANCHOR_GENESIS
+        for row_id, version, row_hash in rows:
+            version = int(version or 1)
+            cur.execute(
+                "UPDATE sql_transaction_history SET row_mac = ? WHERE id = ?",
+                (_history_row_mac(chain_key, row_id, version, row_hash), row_id))
+            anchor = _history_chain_anchor(chain_key, anchor, row_id, version,
+                                           row_hash)
+        cur.execute(
+            "INSERT INTO sql_ledger_meta (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (HISTORY_CHAIN_ANCHOR_META_KEY, anchor))
 
     def _harden_file_permissions(self, path: str) -> None:
         """Best-effort: restrict a sensitive file to owner read/write only."""
@@ -882,12 +1214,20 @@ class GeneralLedger(PeriodLockMixin):
         run_migrations(
             self, "ledger",
             [Migration(2, "account labels and account event log", _migrate_ledger_v2),
-             Migration(3, "transaction history actor, surface and head", _migrate_ledger_v3)],
+             Migration(3, "transaction history actor, surface and head", _migrate_ledger_v3),
+             Migration(4, "keyed audit chain (row MACs and anchor)", self._migrate_ledger_v4),
+             Migration(5, "one live owner per imported statement id", _migrate_ledger_v5)],
             _ledger_has_user_data,
         )
         self._harden_file_permissions(self.db_path)
 
     def _load_from_db(self):
+        # Reloading replaces every in-memory list: readers must either see the
+        # old consistent state or the new one, never the half-built model.
+        with _state_guard(self):
+            self._load_from_db_locked()
+
+    def _load_from_db_locked(self):
         self.accounts = {}
         self.transactions = []
         self.category_rules = []
@@ -919,11 +1259,25 @@ class GeneralLedger(PeriodLockMixin):
                 rows = cur.fetchall()
 
             for account_id, name, acc_type, report_line, acc_currency, label in rows:
+                # Persisted rows are trusted as stored: the hardcoded report
+                # line table can rename or move a line between releases, and
+                # re-validating here would make the whole database unopenable.
+                # Keep the raw line (so it round-trips), log the drift, and let
+                # Account.subcategory treat it as unclassified.
+                if report_line is not None and REPORT_LINE_TO_TYPE.get(report_line) != acc_type:
+                    logger.warning(
+                        "Account %r has persisted report line %r that does not match "
+                        "account type %r in this build; treating it as unclassified.",
+                        name, report_line, acc_type)
                 # NULL currency means "follows the base currency".
-                self.accounts[name] = Account(
+                account = Account(
                     name, acc_type, report_line,
                     currency=acc_currency or self.base_currency,
-                    id=account_id, label=label)
+                    id=account_id, label=label, validate_report_line=False)
+                # Accounts created by this ledger share its state lock so
+                # Account.get_balance() is a coherent read too.
+                account._state_lock = self._state_lock
+                self.accounts[name] = account
 
             # Load EVERY transaction, voided or not -- the ledger is
             # append-only, and void_transaction() corrects a mistake by
@@ -957,12 +1311,13 @@ class GeneralLedger(PeriodLockMixin):
             conn.close()
 
     def _imported_id_exists(self, imported_id):
-        """Return True if imported_id already exists in the ledger.
+        """Return True if imported_id is still owned by a non-voided row.
 
-        During an atomic sync batch, query the active transaction connection
-        so IDs inserted earlier in the same uncommitted batch are visible.
-        For normal operations, _connect() returns (conn, cur), so both values
-        must be unpacked before executing the query.
+        Both branches use the same predicate (IMPORTED_ID_EXISTS_SQL): a voided
+        original no longer owns its statement id, so re-importing the statement
+        after a void is allowed. During an atomic sync batch, the query runs on
+        the active transaction connection so ids inserted earlier in the same
+        uncommitted batch are visible.
         """
         if not imported_id:
             return False
@@ -973,54 +1328,21 @@ class GeneralLedger(PeriodLockMixin):
             if violation:
                 raise RuntimeError(violation)
             row = active_conn.execute(
-                "SELECT 1 FROM sql_transactions WHERE imported_id = ? LIMIT 1",
-                (imported_id,)
-            ).fetchone()
+                IMPORTED_ID_EXISTS_SQL, (imported_id,)).fetchone()
             return row is not None
 
         conn, cur = self._connect()
         try:
-            cur.execute(
-                "SELECT 1 FROM sql_transactions WHERE imported_id = ? AND is_voided = 0 LIMIT 1",
-                (imported_id,)
-            )
+            cur.execute(IMPORTED_ID_EXISTS_SQL, (imported_id,))
             return cur.fetchone() is not None
         finally:
             conn.close()
 
-    def create_hot_backup(self, backup_dir: str, keep_last: int = 5) -> Tuple[bool, str]:
-        """
-        Creates a safe, point-in-time backup of the encrypted database
-        using SQLCipher's VACUUM INTO. Safe to run while the app is active.
-        """
-
-        os.makedirs(backup_dir, exist_ok=True)
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        backup_path = os.path.join(backup_dir, f"ledger_backup_{timestamp}.db")
-
-        conn, cur = self._connect()
-        try:
-
-            cur.execute("VACUUM INTO ?", (backup_path,))
-            conn.commit()
-
-            # Prune old backups to prevent the folder from consuming all disk space
-            files = glob.glob(os.path.join(backup_dir, "ledger_backup_*.db"))
-            files.sort(key=os.path.getctime, reverse=True)
-            for old_file in files[keep_last:]:
-                try:
-                    os.remove(old_file)
-                except OSError:
-                    pass
-
-            return True, backup_path
-        except Exception as e:
-            logger.error(f"Hot backup failed: {e}")
-            return False, str(e)
-        finally:
-            if conn is not self._main_conn:
-                conn.close()
-
+    @staticmethod
+    def _is_imported_id_conflict(exc: BaseException) -> bool:
+        """True for the unique-index error the imported_id race produces."""
+        return (isinstance(exc, sqlite3.IntegrityError)
+                and "imported_id" in str(exc).lower())
 
     def begin_transaction(self) -> None:
         """Begin an atomic database transaction for a sync batch."""
@@ -1039,7 +1361,15 @@ class GeneralLedger(PeriodLockMixin):
         self._active_transaction_owner = threading.get_ident()
 
     def commit_transaction(self) -> None:
-        """Commit the active batch and then publish its in-memory state."""
+        """Commit the active batch and then publish its in-memory state.
+
+        The database commit is the point of no return: once it succeeds the
+        rows are durable. Publishing them to the in-memory accounts/transactions
+        is a display step and must never turn a committed batch into a reported
+        failure. If publishing raises, in-memory state is reloaded from disk and
+        the call returns normally -- "committed but not displayed" -- instead of
+        attempting a rollback that can no longer undo anything.
+        """
         conn = self._active_transaction_conn
         if conn is None:
             raise RuntimeError("No ledger transaction is active.")
@@ -1049,10 +1379,8 @@ class GeneralLedger(PeriodLockMixin):
         pending = self._active_transaction_pending
         try:
             conn.commit()
-            for tx in pending:
-                self._apply_transaction_to_accounts(tx)
-                self.transactions.append(tx)
         except Exception:
+            # Nothing became durable: roll the batch back and discard it.
             try:
                 conn.rollback()
             finally:
@@ -1062,10 +1390,34 @@ class GeneralLedger(PeriodLockMixin):
                 conn.close()
             raise
 
+        # The batch is durable from here on. Close the batch connection and
+        # clear the batch before publishing so the in-memory step cannot see or
+        # mutate batch state.
+        last_posted_id = self.last_posted_id
         self._active_transaction_conn = None
         self._active_transaction_pending = []
         self._active_transaction_owner = None
         conn.close()
+
+        try:
+            with _state_guard(self):
+                for tx in pending:
+                    self._apply_transaction_to_accounts(tx)
+                    self.transactions.append(tx)
+        except Exception as e:
+            # A publish failure is a display problem, not a commit failure:
+            # resynchronize memory from the durable rows. last_posted_id names
+            # the last row persisted by _persist_transaction() and must survive
+            # the reload so callers can still find the batch's final row.
+            logger.error(
+                "Ledger batch committed but its in-memory publish failed (%s); "
+                "reloading ledger state from the database. The rows are committed.",
+                e,
+            )
+            try:
+                self._load_from_db()
+            finally:
+                self.last_posted_id = last_posted_id
 
     def rollback_transaction(self) -> None:
         """Roll back the active batch and discard all pending state."""
@@ -1181,8 +1533,11 @@ class GeneralLedger(PeriodLockMixin):
             return False, str(e)
         finally:
             conn.close()
-        self.accounts[name] = Account(name, acc_type, report_line,
-                                      currency=code, id=account_id, label=None)
+        with _state_guard(self):
+            account = Account(name, acc_type, report_line,
+                              currency=code, id=account_id, label=None)
+            account._state_lock = self._state_lock
+            self.accounts[name] = account
         return True, f"Account '{name}' created."
 
     def _insert_account(self, cur, name, acc_type, report_line, stored_currency,
@@ -1241,7 +1596,8 @@ class GeneralLedger(PeriodLockMixin):
             return False, str(e)
         finally:
             conn.close()
-        account.label = new_label or None
+        with _state_guard(self):
+            account.label = new_label or None
         return True, "Account label updated."
 
     def account_display_label(self, stored_name: str) -> str:
@@ -1485,14 +1841,15 @@ class GeneralLedger(PeriodLockMixin):
             return False, str(e)
         finally:
             conn.close()
-        if label_changed:
-            account.label = new_label or None
-        if type_changed:
-            account.account_type = new_type
-        if cleared:
-            account.report_line = None
-        if currency_changed:
-            account.currency = code
+        with _state_guard(self):
+            if label_changed:
+                account.label = new_label or None
+            if type_changed:
+                account.account_type = new_type
+            if cleared:
+                account.report_line = None
+            if currency_changed:
+                account.currency = code
         message = "Account updated."
         if cleared:
             message += (" Its report line was cleared since it no longer applies "
@@ -1524,7 +1881,8 @@ class GeneralLedger(PeriodLockMixin):
             return False, str(e)
         finally:
             conn.close()
-        del self.accounts[name]
+        with _state_guard(self):
+            del self.accounts[name]
         self.period_locks.set(name, None)
         return True, f"Account '{name}' deleted."
 
@@ -1568,6 +1926,7 @@ class GeneralLedger(PeriodLockMixin):
         acc.report_line = report_line
         return True, "Report line updated."
 
+    @_locked_read
     def get_account_hierarchy(self, name: str) -> Optional[Dict[str, Optional[str]]]:
         """The account_type / subcategory / report_line breakdown for one account."""
         acc = self.accounts.get(name)
@@ -1575,6 +1934,7 @@ class GeneralLedger(PeriodLockMixin):
             return None
         return {"account_type": acc.account_type, "subcategory": acc.subcategory, "report_line": acc.report_line}
 
+    @_locked_read
     def get_accounts_grouped_for_report(self) -> Dict[str, Dict[Optional[str], List[str]]]:
         """
         Every account nested account_type -> subcategory -> [account
@@ -1694,16 +2054,27 @@ class GeneralLedger(PeriodLockMixin):
             try:
                 self._persist_transaction(tx, actor=actor, surface=surface)
             except Exception as e:
+                # The pre-check above narrows, but cannot close, the window
+                # between "does this id exist?" and "insert the row". The
+                # partial unique index is the real invariant, so report a race
+                # with the same message the pre-check uses rather than leaking
+                # a raw UNIQUE constraint error to the importer.
+                if imported_id and self._is_imported_id_conflict(e):
+                    msg = f"Duplicate imported transaction ID: {imported_id}"
+                    logger.warning(
+                        f"Ledger rejected transaction '{description}': {msg}")
+                    return False, msg
                 logger.error(f"Ledger failed to persist transaction '{description}': {e}")
                 return False, str(e)
 
-        if self._active_transaction_conn is not None:
-            # Do not expose the transaction through in-memory ledger state
-            # until the whole batch has committed successfully.
-            self._active_transaction_pending.append(tx)
-        else:
-            self._apply_transaction_to_accounts(tx)
-            self.transactions.append(tx)
+        with _state_guard(self):
+            if self._active_transaction_conn is not None:
+                # Do not expose the transaction through in-memory ledger state
+                # until the whole batch has committed successfully.
+                self._active_transaction_pending.append(tx)
+            else:
+                self._apply_transaction_to_accounts(tx)
+                self.transactions.append(tx)
 
         return True, "Posted successfully."
 
@@ -1807,7 +2178,13 @@ class GeneralLedger(PeriodLockMixin):
             (tx_id, change_type, changed_at, date, description, lines_json,
              change_reason, prev_hash, row_hash, actor, surface),
         )
-        _update_history_head(cur)
+        history_id = cur.lastrowid
+        chain_key = self._history_chain_key()
+        cur.execute(
+            "UPDATE sql_transaction_history SET row_mac = ? WHERE id = ?",
+            (_history_row_mac(chain_key, history_id, HISTORY_CHAIN_ROW_VERSION,
+                              row_hash), history_id))
+        _update_history_head(cur, chain_key)
 
     def _fetch_transaction_snapshot(self, cur, tx_id: int):
         """Read a transaction's current (date, description, lines) directly
@@ -1846,29 +2223,58 @@ class GeneralLedger(PeriodLockMixin):
                               actor=actor, surface=surface)
             return
 
-        conn, cur = self._connect()
-        try:
-            cur.execute(
-                "INSERT INTO sql_transactions (date, description, imported_id, reconciled) VALUES (?, ?, ?, ?)",
-                (tx.date, tx.description, tx.imported_id, 1 if tx.reconciled else 0),
-            )
-            tx_id = cur.lastrowid
-            tx.id = tx_id
-            self.last_posted_id = tx_id
-            for line in tx.lines:
-                cur.execute(self._LINE_INSERT_SQL, self._line_params(tx_id, line))
-                line.id = cur.lastrowid
-            self._log_history(cur, tx_id, "created", tx.date, tx.description, tx.lines,
-                              actor=actor, surface=surface)
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            conn.close()
+        def _write_once():
+            conn, cur = self._connect()
+            try:
+                # Take SQLite's write lock up front. A deferred transaction
+                # that does a read before its first write can be refused with
+                # SQLITE_BUSY without the busy handler getting to wait.
+                _begin_write(cur)
+                cur.execute(
+                    "INSERT INTO sql_transactions (date, description, imported_id, reconciled) VALUES (?, ?, ?, ?)",
+                    (tx.date, tx.description, tx.imported_id, 1 if tx.reconciled else 0),
+                )
+                tx_id = cur.lastrowid
+                tx.id = tx_id
+                self.last_posted_id = tx_id
+                for line in tx.lines:
+                    cur.execute(self._LINE_INSERT_SQL, self._line_params(tx_id, line))
+                    line.id = cur.lastrowid
+                self._log_history(cur, tx_id, "created", tx.date, tx.description, tx.lines,
+                                  actor=actor, surface=surface)
+                conn.commit()
+            except Exception:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                raise
+            finally:
+                conn.close()
+
+        # One in-process writer at a time; the bounded retry covers a lock
+        # held by another process. A busy database is a slow post, never a
+        # reported failure, so the import/sync callers do not drop the row.
+        with _write_guard(self):
+            _run_with_busy_retry(_write_once)
+
+    def read_snapshot(self) -> Tuple[List[Transaction], Dict[str, int]]:
+        """A coherent read view: transactions plus per-account entry counts.
+
+        Taken under the ledger's one lock, so a caller comparing the two (or a
+        UI rendering both) can never see one side of a half-applied publish.
+        """
+        with _state_guard(self):
+            return (list(self.transactions),
+                    {name: len(account.entries)
+                     for name, account in self.accounts.items()})
 
     def get_transactions(self, start_date: Optional[str] = None, end_date: Optional[str] = None, account: Optional[str] = None, search: Optional[str] = None) -> List[Transaction]:
-        result = self.transactions
+        # A snapshot, not the live list: callers iterate/sort this while import
+        # and sync threads publish, and a returned live list would let a caller
+        # reorder the ledger (and race the writer).
+        with _state_guard(self):
+            result = list(self.transactions)
         if start_date:
             try:
                 datetime.strptime(start_date, "%Y-%m-%d")
@@ -2199,6 +2605,7 @@ class GeneralLedger(PeriodLockMixin):
                     net[line.account_name] = net.get(line.account_name, ZERO) + line.dr - line.cr
         return {k: money(v) for k, v in net.items() if money(v) > ZERO}
 
+    @_locked_read
     def balance_sheet(self) -> Dict[str, Dict[str, Any]]:
         result = {k: {"total": ZERO, "accounts": {}} for k in ["assets", "liabilities", "equity", "income", "expenses"]}
         for name, acc in self.accounts.items():
@@ -2223,6 +2630,7 @@ class GeneralLedger(PeriodLockMixin):
             result[k]["total"] = money(result[k]["total"])
         return result
 
+    @_locked_read
     def balance_sheet_data(self, as_of_date: str) -> Dict[str, Any]:
         """
         Per-account balances as of a specific date, grouped by
@@ -2274,6 +2682,7 @@ class GeneralLedger(PeriodLockMixin):
 
         return result
 
+    @_locked_read
     def equity_statement_data(self, start_date: str, end_date: str) -> Dict[str, Any]:
         """
         Opening balance, period activity, and closing balance for each
@@ -2377,13 +2786,27 @@ class GeneralLedger(PeriodLockMixin):
     def import_ledger_csv(self, path: str) -> int:
         import csv
         conn, cur = self._connect()
+        tx_groups = {}
+        # Accounts created while reading the file are staged here and only
+        # published to self.accounts AFTER the insert transaction commits, so
+        # a later parse failure (which rolls the DB back) cannot leave phantom
+        # accounts in memory.
+        pending_accounts: Dict[str, Account] = {}
         try:
-            tx_groups = {}
             with open(path, "r", encoding="utf-8") as f:
                 reader = csv.reader(f)
                 header = next(reader, None)
                 if not header:
                     return 0
+                # Newer exports carry an explicit transaction id, so two
+                # distinct transactions that share a date and description are
+                # not collapsed into one. Older files have no such column and
+                # fall back to the historical (date, description) grouping.
+                tx_id_index = None
+                for index, name in enumerate(header):
+                    if str(name).strip().lower() == "transaction id":
+                        tx_id_index = index
+                        break
                 for row in reader:
                     if len(row) < 6:
                         continue
@@ -2407,7 +2830,7 @@ class GeneralLedger(PeriodLockMixin):
                         native = parse_decimal(cell(7) if dr > ZERO else cell(8), "native amount")
                         fx = FxInfo(line_ccy, native, parse_decimal(cell(9), "FX rate"),
                                     cell(10) or date, cell(11) or "manual")
-                    if acc_name not in self.accounts:
+                    if acc_name not in self.accounts and acc_name not in pending_accounts:
                         lowered = acc_name.lower()
                         match = next(
                             (other for other in self.accounts.values()
@@ -2422,11 +2845,22 @@ class GeneralLedger(PeriodLockMixin):
                             _inserted, new_id = self._insert_account(
                                 cur, acc_name, acc_type, None,
                                 line_ccy if fx else None, "local user", "import")
-                            self.accounts[acc_name] = Account(
+                            new_account = Account(
                                 acc_name, acc_type,
                                 currency=line_ccy if fx else self.base_currency,
                                 id=new_id)
-                    tx_groups.setdefault((date, desc), []).append((acc_name, dr, cr, fx))
+                            new_account._state_lock = self._state_lock
+                            pending_accounts[acc_name] = new_account
+                    if tx_id_index is not None:
+                        tx_id = row[tx_id_index].strip() if len(row) > tx_id_index else ""
+                        group_key = ("tx", tx_id) if tx_id else ("date-desc", date, desc)
+                    else:
+                        group_key = ("date-desc", date, desc)
+                    group = tx_groups.get(group_key)
+                    if group is None:
+                        group = tx_groups[group_key] = {
+                            "date": date, "description": desc, "lines": []}
+                    group["lines"].append((acc_name, dr, cr, fx))
             conn.commit()
         except Exception:
             conn.rollback()
@@ -2434,9 +2868,14 @@ class GeneralLedger(PeriodLockMixin):
         finally:
             conn.close()
 
+        # The account inserts are committed now, so it is safe to expose them.
+        with _state_guard(self):
+            self.accounts.update(pending_accounts)
+
         imported = 0
-        for (date, desc), lines in tx_groups.items():
-            ok, _ = self.record_transaction(date, desc, lines, persist=True)
+        for group in tx_groups.values():
+            ok, _ = self.record_transaction(
+                group["date"], group["description"], group["lines"], persist=True)
             if ok:
                 imported += 1
         return imported
@@ -2450,6 +2889,12 @@ class GeneralLedger(PeriodLockMixin):
         the statement. Returns False and changes nothing in that case.
         Raises ValueError when the transaction does not exist.
         """
+        # The flag lives in SQLite, so a foreign thread would write on its own
+        # connection while the owned batch holds the write lock. Refuse first.
+        owner_msg = self._batch_owner_violation()
+        if owner_msg:
+            return False
+
         for tx in self.transactions:
             if tx.id == tx_id:
                 if tx.is_voided or tx.reverses_tx_id:
@@ -2502,8 +2947,10 @@ class GeneralLedger(PeriodLockMixin):
         raise ValueError("Transaction not found.")
 
     def get_unreconciled_transactions(self) -> List[Transaction]:
-        return [t for t in self.transactions if not t.reconciled]
+        with _state_guard(self):
+            return [t for t in self.transactions if not t.reconciled]
 
+    @_locked_read
     def trial_balance(self) -> List[Dict[str, Any]]:
         rows = []
         for name, acc in self.accounts.items():
@@ -2518,6 +2965,7 @@ class GeneralLedger(PeriodLockMixin):
             rows.append({"name": name, "type": acc.account_type, "dr": money(dr), "cr": money(cr)})
         return rows
 
+    @_locked_read
     def trial_balance_data(self, as_of_date: str) -> Dict[str, Any]:
         """
         Raw data for a formal trial balance as of a given date.
@@ -2574,7 +3022,7 @@ class GeneralLedger(PeriodLockMixin):
             "groups": grouped,
             "total_dr": money(total_dr),
             "total_cr": money(total_cr),
-            "balanced": abs(total_dr - total_cr) < Decimal("0.005"),
+            "balanced": abs(total_dr - total_cr) < CENT,
             "difference": money(total_dr - total_cr),
         }
 
@@ -2600,13 +3048,17 @@ class GeneralLedger(PeriodLockMixin):
                     fx.rate_date if fx else "",
                     _sanitize_for_csv(fx.rate_source) if fx else "",
                     self.base_currency,
+                    # Explicit transaction identity: without it an import can
+                    # only group (date, description) and two distinct
+                    # same-day transactions would collapse into one.
+                    tx.id if tx.id is not None else "",
                     _sanitize_for_csv(self.account_display_label(line.account_name)),
                 ])
         with open(path, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["Date", "Description", "Account Name", "Account Type", "Debit (base)", "Credit (base)",
                         "Currency", "Native Debit", "Native Credit", "FX Rate", "FX Rate Date",
-                        "FX Rate Source", "Base Currency", "Account Label"])
+                        "FX Rate Source", "Base Currency", "Transaction ID", "Account Label"])
             w.writerows(rows)
 
     def add_category_rule(self, keyword: str, category: str, case_sensitive: bool = False, enabled: bool = True) -> Tuple[bool, str]:
@@ -2622,7 +3074,8 @@ class GeneralLedger(PeriodLockMixin):
             return False, str(e)
         finally:
             conn.close()
-        self.category_rules.append(CategoryRule(rid, keyword, category, case_sensitive, enabled))
+        with _state_guard(self):
+            self.category_rules.append(CategoryRule(rid, keyword, category, case_sensitive, enabled))
         return True, "Rule created."
 
     def update_category_rule(self, rule_id: int, keyword: str, category: str, case_sensitive: bool, enabled: bool) -> Tuple[bool, str]:
@@ -3069,8 +3522,8 @@ class GeneralLedger(PeriodLockMixin):
         active sync-transaction batch, newly posted transactions aren't
         appended to self.transactions until the whole batch commits.
         """
-        return self.transactions[-1] if self.transactions else None
-
+        with _state_guard(self):
+            return self.transactions[-1] if self.transactions else None
     def get_pattern(self, merchant_key: str, category: str) -> Optional[Dict[str, Any]]:
         """
         Confidence view for one exact (merchant_key, category) pair.
@@ -3703,6 +4156,7 @@ class GeneralLedger(PeriodLockMixin):
             conn.close()
         return True, "Recurring pattern declared."
 
+    @_locked_read
     def business_income_total(self, start_date: str, end_date: str) -> Decimal:
         """Sum total net income/revenue across all Income accounts within the date range."""
         total = ZERO
@@ -3722,9 +4176,8 @@ class GeneralLedger(PeriodLockMixin):
         eligible_accounts = set()
         for accounts in category_map.values():
             if isinstance(accounts, str):
-                eligible_accounts.add(accounts)
-            else:
-                eligible_accounts.update(accounts)
+                accounts = [accounts]
+            eligible_accounts.update(entry_account(entry) for entry in accounts)
 
         txs = self.get_transactions(start_date=start_date, end_date=end_date)
         result = []
@@ -3737,6 +4190,7 @@ class GeneralLedger(PeriodLockMixin):
                         break
         return result
 
+    @_locked_read
     def aggregate_by_category(
         self, start_date: str, end_date: str, category_map: Dict[str, Any]
     ) -> Dict[str, Decimal]:
@@ -3813,15 +4267,22 @@ class GeneralLedger(PeriodLockMixin):
         if not category_map:
             return {}
 
-        # Filter the map to only include actual Expense accounts
+        # Filter the map to only include actual Expense accounts, keeping each
+        # entry's signed shape so a subtract entry still subtracts downstream
+        # (aggregate_by_category applies the sign).
         expense_map = {}
         for cat, accounts in category_map.items():
             if isinstance(accounts, str):
                 accounts = [accounts]
-            exp_accs = [
-                acc_name for acc_name in accounts
-                if acc_name in self.accounts and self.accounts[acc_name].account_type == "Expense"
-            ]
+            exp_accs = []
+            for entry in accounts:
+                acc_name = entry_account(entry)
+                if acc_name in self.accounts and self.accounts[acc_name].account_type == "Expense":
+                    # Keep the dict shape even for an explicit +1: downstream
+                    # readers apply "later entry wins" over this filtered map,
+                    # and a stripped +1 can no longer override an earlier -1.
+                    exp_accs.append({"account": acc_name,
+                                     "sign": entry_sign(entry)})
             if exp_accs:
                 expense_map[cat] = exp_accs
 
@@ -3876,41 +4337,70 @@ class GeneralLedger(PeriodLockMixin):
             if amt != ZERO
         ])
 
-        txs = self.get_business_expense_transactions(start_date, end_date, category_map)
         biz_rows = []
         eligible_accounts = {
-            acc
+            entry_account(entry)
             for accs in category_map.values()
-            for acc in (accs if isinstance(accs, list) else [accs])
+            for entry in (accs if isinstance(accs, list) else [accs])
         }
-        for tx in txs:
+        # The Summary sheet's Total Expenses applies each category-map entry's
+        # "sign" through aggregate_by_category (default +1, a later dict entry
+        # wins); the detail itemisation must apply the same account -> sign map
+        # or a subtract entry makes the two disagree by twice its amount.
+        account_sign = {}
+        for accs in category_map.values():
+            if isinstance(accs, str):
+                accs = [accs]
+            for entry in accs:
+                if isinstance(entry, dict) and entry.get("account"):
+                    account_sign[entry["account"]] = entry.get("sign", 1)
+        # Itemise the same signed net activity the Summary sheet uses: debits
+        # minus credits. A voided entry is skipped together with the reversal
+        # that cancels it -- the pair nets to zero, so leaving both out keeps
+        # the detail total equal to the summary. Listing gross debits would
+        # overstate refunded and voided expenses.
+        for tx in self.get_transactions(start_date=start_date, end_date=end_date):
+            if tx.is_voided or tx.reverses_tx_id is not None:
+                continue
             for line in tx.lines:
                 acc = self.accounts.get(line.account_name)
-                if acc and acc.account_type == "Expense" and line.dr > ZERO:
+                if acc and acc.account_type == "Expense":
                     if line.account_name in eligible_accounts:
-                        biz_rows.append({
-                            "Date": tx.date,
-                            "Description": tx.description,
-                            "Account": line.account_name,
-                            "Amount": line.dr,
-                        })
+                        amount = money(
+                            (line.dr - line.cr)
+                            * account_sign.get(line.account_name, 1)
+                        )
+                        if amount != ZERO:
+                            biz_rows.append({
+                                "Date": tx.date,
+                                "Description": tx.description,
+                                "Account": line.account_name,
+                                "Amount": amount,
+                            })
         df_biz = pd.DataFrame(biz_rows)
 
         df_med = None
         if include_medical and medical_accounts:
             med_rows = []
             med_txs = self.get_transactions(start_date=start_date, end_date=end_date)
+            # Same signed netting as medical_expenses_total() and the Summary
+            # sheet: debit minus credit, with a voided entry and its cancelling
+            # reversal both skipped so the detail total matches the total.
             for tx in med_txs:
+                if tx.is_voided or tx.reverses_tx_id is not None:
+                    continue
                 for line in tx.lines:
                     acc = self.accounts.get(line.account_name)
-                    if acc and acc.account_type == "Expense" and line.dr > ZERO:
+                    if acc and acc.account_type == "Expense":
                         if line.account_name in medical_accounts:
-                            med_rows.append({
-                                "Date": tx.date,
-                                "Description": tx.description,
-                                "Account": line.account_name,
-                                "Amount": line.dr,
-                            })
+                            amount = money(line.dr - line.cr)
+                            if amount != ZERO:
+                                med_rows.append({
+                                    "Date": tx.date,
+                                    "Description": tx.description,
+                                    "Account": line.account_name,
+                                    "Amount": amount,
+                                })
             df_med = pd.DataFrame(med_rows) if med_rows else None
 
         for df in [df_summary, df_exp, df_biz, df_med]:
@@ -3928,6 +4418,7 @@ class GeneralLedger(PeriodLockMixin):
             if include_medical and df_med is not None:
                 df_med.to_excel(writer, sheet_name="Medical_Expenses", index=False)
 
+    @_locked_read
     def get_account_totals(self, account_name: str, start_date: str, end_date: str) -> Tuple[Decimal, Decimal]:
         """
         Returns (total_debits, total_credits) for a specific account
@@ -4380,18 +4871,39 @@ class GeneralLedger(PeriodLockMixin):
         the SAME rate as the original, so the reversal cancels it exactly
         in both base and native terms regardless of where rates have moved.
         """
+        # A foreign thread must not open a second connection mid-batch: it
+        # would block on the batch's write lock or reload memory with the
+        # batch's rows still uncommitted. Refuse before touching anything.
+        owner_msg = self._batch_owner_violation()
+        if owner_msg:
+            return False, owner_msg
 
         guard_msg = self._investment_crypto_lock_message(tx_id)
         if guard_msg:
             return False, guard_msg
         conn, cur = self._connect()
         try:
-            # 1. Fetch original state
-            cur.execute("SELECT date, description, reconciled FROM sql_transactions WHERE id = ? AND is_voided = 0", (tx_id,))
+            # 1. Fetch original state. A row carrying reverses_tx_id is the
+            # machine-generated reversal for another transaction. Voiding it
+            # would post a reversal-of-reversal that cancels the offset and
+            # resurrects the original amount -- while get_transactions_for_account()
+            # and the reconciliation matcher hide reversal-tagged rows, so the
+            # resurrected balance would be invisible there. A reversal is a
+            # closed correction pair and is never voidable or editable.
+            cur.execute(
+                "SELECT date, description, reconciled, is_voided, reverses_tx_id "
+                "FROM sql_transactions WHERE id = ?", (tx_id,))
             row = cur.fetchone()
             if not row:
                 return False, "Transaction not found or already voided."
-            old_date, old_desc, reconciled = row
+            old_date, old_desc, reconciled, is_voided, reverses_tx_id = row
+            if reverses_tx_id is not None:
+                return False, (
+                    "Cannot void a reversal transaction. Reversals are "
+                    "system-generated corrections for an already-voided entry; "
+                    "voiding one would resurrect the original amount.")
+            if is_voided:
+                return False, "Transaction not found or already voided."
 
             cur.execute("SELECT DISTINCT account_name FROM sql_transaction_lines WHERE tx_id = ?", (tx_id,))
             lock_msg = self.period_lock_violation(old_date, [r[0] for r in cur.fetchall()])
@@ -4450,6 +4962,12 @@ class GeneralLedger(PeriodLockMixin):
         statement's id so re-parsing that same statement dedupes against the
         merged row instead of importing it again.
         """
+        # Same batch-owner rule as void_transaction: refuse a foreign thread
+        # before it opens a connection or reloads memory mid-batch.
+        owner_msg = self._batch_owner_violation()
+        if owner_msg:
+            return False, owner_msg, None
+
         guard_msg = self._investment_crypto_lock_message(tx_id)
         if guard_msg:
             return False, guard_msg, None
@@ -4491,14 +5009,29 @@ class GeneralLedger(PeriodLockMixin):
         if lock_msg:
             return False, lock_msg, None
 
+        # The corrected row keeps (or adopts) this imported statement id; it is
+        # reported if the unique index refuses it.
+        corrected_imp_id: Optional[str] = imported_id
         conn, cur = self._connect()
         try:
-            # 2. Fetch original state
-            cur.execute("SELECT date, description, reconciled, imported_id  FROM sql_transactions WHERE id = ? AND is_voided = 0", (tx_id,))
+            # 2. Fetch original state. A reversal row is a closed correction
+            # pair with the transaction it reverses: editing it would break
+            # the pair and double-post the difference. Refuse it, like a void.
+            cur.execute(
+                "SELECT date, description, reconciled, imported_id, is_voided, reverses_tx_id "
+                "FROM sql_transactions WHERE id = ?", (tx_id,))
             row = cur.fetchone()
             if not row:
                 return False, "Transaction not found or already voided.", None
-            old_date, old_desc, reconciled, old_imp_id = row
+            old_date, old_desc, reconciled, old_imp_id, is_voided, reverses_tx_id = row
+            if reverses_tx_id is not None:
+                msg = (
+                    "Cannot edit a reversal transaction. Reversals are "
+                    "system-generated corrections for an already-voided entry; "
+                    "editing one would corrupt the voided pair.")
+                return False, msg, None
+            if is_voided:
+                return False, "Transaction not found or already voided.", None
 
             cur.execute("SELECT DISTINCT account_name FROM sql_transaction_lines WHERE tx_id = ?", (tx_id,))
             lock_msg = self.period_lock_violation(old_date, [r[0] for r in cur.fetchall()])
@@ -4556,6 +5089,10 @@ class GeneralLedger(PeriodLockMixin):
             conn.commit()
         except Exception as e:
             conn.rollback()
+            if corrected_imp_id and self._is_imported_id_conflict(e):
+                return (False,
+                        f"Duplicate imported transaction ID: {corrected_imp_id}",
+                        None)
             return False, str(e), None
         finally:
             conn.close()
@@ -4571,16 +5108,18 @@ class GeneralLedger(PeriodLockMixin):
         conn, cur = self._connect()
         try:
             cur.execute(
-                "SELECT id, tx_id, change_type, changed_at, date, description, lines_json, change_reason, prev_hash, row_hash, actor, surface, hash_version "
+                "SELECT id, tx_id, change_type, changed_at, date, description, lines_json, change_reason, prev_hash, row_hash, actor, surface, hash_version, row_mac "
                 "FROM sql_transaction_history ORDER BY id ASC"
             )
             rows = cur.fetchall()
 
+            chain_key = self._history_chain_key()
             expected_prev_hash = HISTORY_CHAIN_GENESIS
+            expected_anchor = HISTORY_CHAIN_ANCHOR_GENESIS
             for row in rows:
                 (hid, tx_id, change_type, changed_at, date, description, lines_json,
                  change_reason, stored_prev_hash, stored_row_hash, actor, surface,
-                 hash_version) = row
+                 hash_version, stored_row_mac) = row
 
                 if stored_prev_hash != expected_prev_hash:
                     return False, f"Chain broken at history ID {hid}: expected prev_hash {expected_prev_hash[:16]}..., got {stored_prev_hash[:16]}..."
@@ -4599,13 +5138,33 @@ class GeneralLedger(PeriodLockMixin):
                 if computed_hash != stored_row_hash:
                     return False, f"Tampering detected at history ID {hid}: row hash mismatch."
 
+                # The row MAC pins the row's id, version and public hash under
+                # the DEK. A rewrite that flips hash_version cannot produce it.
+                if not stored_row_mac:
+                    return False, (f"Tampering detected at history ID {hid}: "
+                                   f"the keyed row MAC is missing.")
+                expected_mac = _history_row_mac(chain_key, hid, version,
+                                               stored_row_hash)
+                if not hmac.compare_digest(str(stored_row_mac), expected_mac):
+                    return False, (f"Tampering detected at history ID {hid}: "
+                                   f"row MAC mismatch.")
+
+                expected_anchor = _history_chain_anchor(
+                    chain_key, expected_anchor, hid, version, stored_row_hash)
                 expected_prev_hash = stored_row_hash
 
             cur.execute("SELECT key, value FROM sql_ledger_meta "
-                        "WHERE key LIKE 'history_head_%'")
+                        "WHERE key LIKE 'history_head_%' OR key = ?",
+                        (HISTORY_CHAIN_ANCHOR_META_KEY,))
             head = dict(cur.fetchall())
             if not head:
                 return False, "The transaction history head is missing."
+            stored_anchor = head.get(HISTORY_CHAIN_ANCHOR_META_KEY)
+            if not stored_anchor:
+                return False, "The transaction history chain anchor is missing."
+            if not hmac.compare_digest(str(stored_anchor), expected_anchor):
+                return False, ("The transaction history chain anchor does not "
+                               "match the rows (the version sequence was rewritten).")
             if int(head.get("history_head_count", "-1")) != len(rows):
                 return False, "The transaction history is missing rows (head count mismatch)."
             expected_head = rows[-1][9] if rows else HISTORY_CHAIN_GENESIS
@@ -4633,6 +5192,11 @@ class GeneralLedger(PeriodLockMixin):
             cur.execute(
                 "INSERT OR REPLACE INTO sql_ledger_meta (key, value) VALUES (?, ?)",
                 (ACCOUNT_VERIFY_META_KEY, status))
+            # Sign the verdict with the DEK-derived key: the value alone is
+            # unprotected, so an editor could otherwise rewrite "passed".
+            cur.execute(
+                "INSERT OR REPLACE INTO sql_ledger_meta (key, value) VALUES (?, ?)",
+                (ACCOUNT_VERIFY_MAC_KEY, verdict_mac(self.dek_hex, status)))
             conn.commit()
         finally:
             conn.close()
@@ -4728,6 +5292,12 @@ class GeneralLedger(PeriodLockMixin):
         through update_transaction() would -- this is a bulk *edit*, not
         a special bypass of the audit trail.
         """
+        # A foreign thread must not open a second connection mid-batch (the
+        # bulk rewrite and its reload would race the batch's uncommitted rows).
+        owner_msg = self._batch_owner_violation()
+        if owner_msg:
+            return False, owner_msg
+
         if new_account not in self.accounts:
             return False, f"Account '{new_account}' does not exist."
         if old_account == new_account:
@@ -4808,6 +5378,7 @@ class GeneralLedger(PeriodLockMixin):
             f"from '{old_account}' to '{new_account}'."
         )
 
+    @_locked_read
     def income_statement_data(self, start_date: str, end_date: str) -> Dict[str, Any]:
         """
         Raw account activity grouped for the income statement builder.
@@ -4839,7 +5410,6 @@ class GeneralLedger(PeriodLockMixin):
             "depreciation": [],
             "interest_and_bank": [],
             "income_tax": [],
-            "other_expenses": [],
             "other_unclassified": [],
             "investment_income": [],
             "investment_losses": [],
@@ -4921,8 +5491,7 @@ class GeneralLedger(PeriodLockMixin):
         total_opex = group_total("operating_expenses")
         operating_income = money(gross_profit + total_opex)
         total_other = (
-            group_total("other_expenses")
-            + group_total("depreciation")
+            group_total("depreciation")
             + group_total("interest_and_bank")
             + group_total("income_tax")
             + group_total("other_unclassified")
@@ -4943,6 +5512,7 @@ class GeneralLedger(PeriodLockMixin):
 
         return {"groups": groups, "totals": totals}
 
+    @_locked_read
     def monthly_income_expense_report(self, year: int, month: int) -> Dict[str, Any]:
         """Income and expenses for a month, netted the way each account type
         normally balances: Revenue credits minus debits, Expense debits minus
@@ -5147,6 +5717,7 @@ class GeneralLedger(PeriodLockMixin):
             conn.close()
         return [self._history_row_to_dict(r) for r in rows]
 
+    @_locked_read
     def cleared_balance_as_of(self, account_name: str, as_of_date: str, in_base: bool = False) -> Decimal:
         """
         The ledger's balance for an account considering ONLY transactions
@@ -5191,7 +5762,9 @@ class GeneralLedger(PeriodLockMixin):
         if account_name not in self.accounts:
             raise ValueError(f"Account '{account_name}' does not exist.")
         results = []
-        for tx in self.transactions:
+        with _state_guard(self):
+            transactions = list(self.transactions)
+        for tx in transactions:
             if tx.is_voided or tx.reverses_tx_id:
                 continue
             if start_date and tx.date < start_date:
@@ -5232,8 +5805,6 @@ class GeneralLedger(PeriodLockMixin):
             conn.close()
 
     # ---------------- Reconciliation ----------------
-
-    RECONCILIATION_TOLERANCE = CENT
 
     def record_statement_balance(self, account_name: str, date: str, balance: Any, source: Optional[str] = None) -> Tuple[bool, str]:
         """
@@ -5310,6 +5881,7 @@ class GeneralLedger(PeriodLockMixin):
             conn.close()
         return True, "Checkpoint deleted."
 
+    @_locked_read
     def running_balance_as_of(self, account_name: str, as_of_date: str, native: bool = False) -> Decimal:
         """
         The ledger's own computed balance for an account, using only
@@ -5336,6 +5908,7 @@ class GeneralLedger(PeriodLockMixin):
             return quantize_native(bal, acc.currency)
         return money(bal)
 
+    @_locked_read
     def reconciliation_report(self, account_name: Optional[str] = None, tolerance: Optional[Decimal] = None) -> List[Dict[str, Any]]:
         """
         Compare each recorded statement-balance checkpoint against the
@@ -5343,29 +5916,39 @@ class GeneralLedger(PeriodLockMixin):
         date. One row per checkpoint; "matched" is True when the two
         balances agree within `tolerance`.
 
+        Checkpoints are stored the way the statement shows them (bank sign:
+        a liability's negative ending balance means money is owed), while the
+        ledger's running balance is normal-balance signed (a liability is
+        positive when owed). Both sides are compared in the ledger's sign
+        through ``statement_balance_in_ledger_sign``, the same rule the
+        reconciliation tab uses -- without it every liability checkpoint is
+        off by twice the balance and can never match.
+
         Comparison happens in the ACCOUNT'S OWN currency (statements are in
         that currency), so exchange-rate movement never causes a false
         mismatch. Default tolerance is one minor unit of that currency
-        (one cent for base-currency accounts).
+        (one cent for base-currency accounts), from the shared
+        ``reconciliation_tolerance`` helper.
         """
         results = []
         for cp in self.get_statement_balances(account_name):
             acc = self.accounts.get(cp["account_name"])
             if acc is None:
                 continue
-            foreign = acc.currency != self.base_currency
             ledger_balance = self.running_balance_as_of(cp["account_name"], cp["date"], native=True)
             tol = tolerance
             if tol is None:
-                tol = minor_unit(acc.currency) if foreign else self.RECONCILIATION_TOLERANCE
-            raw_diff = ledger_balance - cp["balance"]
-            difference = quantize_native(raw_diff, acc.currency) if foreign else money(raw_diff)
+                tol = reconciliation_tolerance(acc, self.base_currency)
+            statement_balance = statement_balance_in_ledger_sign(acc, cp["balance"])
+            raw_diff = ledger_balance - statement_balance
+            difference = quantize_native(raw_diff, acc.currency) if acc.currency != self.base_currency else money(raw_diff)
             results.append(
                 {
                     "account_name": cp["account_name"],
                     "currency": acc.currency,
                     "date": cp["date"],
                     "statement_balance": cp["balance"],
+                    "statement_balance_ledger_sign": statement_balance,
                     "ledger_balance": ledger_balance,
                     "difference": difference,
                     "matched": abs(difference) <= tol,

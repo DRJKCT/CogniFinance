@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import List, Tuple, Optional
 
-ZERO = Decimal("0.00")
+from currency import ZERO
 
 
 class LotMatcherError(ValueError):

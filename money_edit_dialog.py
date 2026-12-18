@@ -37,7 +37,7 @@ import home_data
 import ledger_messages
 import money_data
 from ledger import ZERO
-from currency import currency_decimals
+from currency import format_money
 from simple_inputs import parse_amount
 from simple_theme import fmt_money
 
@@ -60,16 +60,20 @@ def blocked_reason(ledger, tx) -> Optional[str]:
 
 def _line_text(ledger, line) -> str:
     """'Account: debit 1,000.00 USD (1,300.00 CAD at 1.3)' for a foreign line,
-    the ordinary '$' wording for a base-currency one."""
+    the base currency's own wording for a base-currency one."""
     fx = line.fx
     if fx is None:
-        side = (f"debit {fmt_money(line.dr)}" if line.dr > ZERO else f"credit {fmt_money(line.cr)}")
+        side = (f"debit {fmt_money(line.dr, code=ledger.base_currency)}"
+                if line.dr > ZERO
+                else f"credit {fmt_money(line.cr, code=ledger.base_currency)}")
         return f"{line.account_name}: {side}"
     native = line.native_dr if line.dr > ZERO else line.native_cr
     base_amount = line.dr if line.dr > ZERO else line.cr
     side = "debit" if line.dr > ZERO else "credit"
-    return (f"{line.account_name}: {side} {native:,.{currency_decimals(fx.currency)}f} {fx.currency} "
-            f"({base_amount:,.2f} {ledger.base_currency} at {format(fx.rate, 'f')})")
+    return (f"{line.account_name}: {side} "
+            f"{format_money(native, fx.currency, show_code=True)} "
+            f"({format_money(base_amount, ledger.base_currency, show_code=True)} "
+            f"at {format(fx.rate, 'f')})")
 
 
 class MoneyEditDialog(QDialog):
@@ -178,7 +182,8 @@ class MoneyEditDialog(QDialog):
                 layout.addWidget(self._label(_line_text(self.ledger, line), muted=False))
 
         if amount is not None:
-            self.amount_edit.setText(f"{amount:.2f}")
+            self.amount_edit.setText(
+                format_money(amount, self.ledger.base_currency, show_symbol=False))
         for caption, widget in fields:
             layout.addWidget(self._label(caption))
             layout.addWidget(widget)

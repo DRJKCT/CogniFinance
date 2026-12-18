@@ -35,6 +35,18 @@ from ui_helpers import get_signed_display_amount
 from simple_theme import LIGHT, DARK, fmt_money, stylesheet   # noqa: E402
 
 
+def _base_money(tab, value, signed: bool = False) -> str:
+    """Money text in the tab's ledger base currency.
+
+    ``getattr`` keeps this usable on the partial test double that renders
+    _fill_accounts()/_fill_recent() without a ledger; it then falls back to the
+    module default, exactly as before.
+    """
+    ledger = getattr(tab, "ledger", None)
+    return fmt_money(
+        value, signed=signed, code=getattr(ledger, "base_currency", None))
+
+
 def _fmt_native(amount: Decimal, currency: str, signed: bool = False) -> str:
     """'1,000 USD' in the account's own currency, with that currency's decimals."""
     return _format_money(amount, currency, signed=signed, show_code=True)
@@ -307,7 +319,7 @@ class SimpleHomeTab(QWidget):
         s = data.spending
         year, month = s.month.split("-")
         self.spending_period.setText(datetime(int(year), int(month), 1).strftime("%B %Y"))
-        self.spending_total.setText(fmt_money(s.total))
+        self.spending_total.setText(_base_money(self, s.total))
         self.sparkline.set_data(s.cumulative, t["accent"])
         if s.top_categories:
             self.spending_top.setText("Top categories: " + ", ".join(n for n, _ in s.top_categories))
@@ -344,7 +356,8 @@ class SimpleHomeTab(QWidget):
             currency = getattr(account, "currency", None)
             native_balance = getattr(account, "native_balance", None)
             foreign = currency is not None and native_balance is not None
-            shown = _fmt_native(native_balance, currency) if foreign else fmt_money(account.balance)
+            shown = (_fmt_native(native_balance, currency) if foreign
+                     else _base_money(self, account.balance))
             if account.owed:
                 value = QLabel(f"{shown} owed")
                 value.setStyleSheet(f"color: {t['negative']}; font-weight: 600; font-size: 15px;")
@@ -354,7 +367,7 @@ class SimpleHomeTab(QWidget):
             row.addWidget(name)
             row.addStretch()
             if foreign:
-                carried = QLabel(fmt_money(account.balance))
+                carried = QLabel(_base_money(self, account.balance))
                 carried.setObjectName("Muted")
                 carried.setToolTip("What this balance is carried at in your books, "
                                    "using the exchange rate recorded on each transaction.")
@@ -398,9 +411,9 @@ class SimpleHomeTab(QWidget):
             row_native = getattr(row, "native_amount", None)
             if row_currency is not None and row_native is not None:
                 amount = QLabel(_fmt_native(row_native, row_currency, signed=True))
-                amount.setToolTip(f"{fmt_money(row.amount, signed=True)} in your books")
+                amount.setToolTip(f"{_base_money(self, row.amount, signed=True)} in your books")
             else:
-                amount = QLabel(fmt_money(row.amount, signed=True))
+                amount = QLabel(_base_money(self, row.amount, signed=True))
             color = t["accent"] if row.amount > 0 else (t["negative"] if row.amount < 0 else t["muted"])
             amount.setStyleSheet(f"color: {color}; font-weight: 600;")
             amount.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
@@ -423,10 +436,10 @@ class SimpleHomeTab(QWidget):
         b = data.budget
         month_name = datetime(int(b.month[:4]), int(b.month[5:7]), 1).strftime("%B")
         if b.left_to_assign < 0:
-            lta = QLabel(f"Over-assigned by {fmt_money(abs(b.left_to_assign))} for {month_name}")
+            lta = QLabel(f"Over-assigned by {_base_money(self, abs(b.left_to_assign))} for {month_name}")
             lta.setStyleSheet(f"color: {t['negative']}; font-size: 12px; font-weight: 600;")
         else:
-            lta = QLabel(f"Left to assign for {month_name}: {fmt_money(b.left_to_assign)}")
+            lta = QLabel(f"Left to assign for {month_name}: {_base_money(self, b.left_to_assign)}")
             lta.setObjectName("Muted")
         lta.setWordWrap(True)
         self.budget_layout.addWidget(lta)
@@ -441,8 +454,8 @@ class SimpleHomeTab(QWidget):
             top = QHBoxLayout()
             top.addWidget(QLabel(env.category))
             top.addStretch()
-            text = (f"{fmt_money(abs(env.available))} over" if over
-                    else f"{fmt_money(env.available)} left")
+            text = (f"{_base_money(self, abs(env.available))} over" if over
+                    else f"{_base_money(self, env.available)} left")
             value = QLabel(text)
             value.setStyleSheet(f"color: {t['negative'] if over else t['text']}; font-weight: 600;")
             top.addWidget(value)

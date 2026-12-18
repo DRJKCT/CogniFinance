@@ -77,7 +77,7 @@ def _assert_live_db_intact(tmp_path: Path, gl: GeneralLedger) -> None:
 
 
 def _snapshot_files(tmp_path: Path) -> list[Path]:
-    return [p for p in tmp_path.iterdir() if "snapshot" in p.name.lower()]
+    return [p for p in tmp_path.iterdir() if "pre_restore" in p.name.lower()]
 
 
 # ---------------------------------------------------------------------------
@@ -136,7 +136,7 @@ def test_wrong_dek_candidate_is_rejected_and_live_db_untouched(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# c2: a valid restore verifies the reopened DB and keeps the snapshot
+# c2: a valid restore verifies the reopened DB and keeps a timestamped snapshot
 # ---------------------------------------------------------------------------
 def test_valid_restore_replaces_live_db_and_keeps_pre_restore_snapshot(tmp_path):
     gl = _live_ledger(tmp_path)
@@ -172,3 +172,88 @@ def test_valid_restore_replaces_live_db_and_keeps_pre_restore_snapshot(tmp_path)
         assert [tx.description for tx in fresh.transactions] == ["backup-row"]
     finally:
         fresh.close()
+
+
+def test_two_restores_keep_two_distinct_snapshots(tmp_path):
+    """A second restore must not overwrite the only copy of the pre-first restore data."""
+    gl = _live_ledger(tmp_path)
+    first_candidate = _backup_from(tmp_path, "first_source.db", "first-backup-row")
+    manager = backup_manager.BackupManager(str(tmp_path))
+
+    ok, message = manager.execute_restore(gl, first_candidate)
+    assert ok is True, message
+    first_snapshots = _snapshot_files(tmp_path)
+    assert len(first_snapshots) == 1
+
+    # The app is restarted after a restore; the test reopens the restored DB.
+    reopened = GeneralLedger(str(tmp_path / "live.db"), DEK)
+    try:
+        assert [tx.description for tx in reopened.transactions] == ["first-backup-row"]
+        second_candidate = _backup_from(tmp_path, "second_source.db", "second-backup-row")
+        ok, message = manager.execute_restore(reopened, second_candidate)
+    finally:
+        reopened.close()
+
+    assert ok is True, message
+    snapshots = _snapshot_files(tmp_path)
+    assert len(snapshots) == 2, "each restore must keep its own snapshot"
+    assert len({p.name for p in snapshots}) == 2, "the snapshot names must be distinct"
+    assert "restart" in message.lower()
+    assert str(snapshots[-1]) in message or any(str(p) in message for p in snapshots)
+
+    # The newest snapshot holds the rows that were live before the second restore.
+    def rows(path: Path) -> list[str]:
+        conn, cur = open_ledger_connection(str(path), DEK)
+        try:
+            cur.execute("SELECT description FROM sql_transactions ORDER BY id")
+            return [row[0] for row in cur.fetchall()]
+        finally:
+            conn.close()
+
+    snapshot_rows = [rows(p) for p in snapshots]
+    assert any("live-original" in r for r in snapshot_rows), (
+        "the first restore's snapshot must survive the second restore"
+    )
+    assert any("first-backup-row" in r for r in snapshot_rows), (
+        "the second restore must snapshot the data it replaced"
+    )
+
+    final = GeneralLedger(str(tmp_path / "live.db"), DEK)
+    try:
+        assert [tx.description for tx in final.transactions] == ["second-backup-row"]
+    finally:
+        final.close()
+
+
+def test_snapshot_is_never_overwritten_even_within_one_second(tmp_path, monkeypatch):
+    """The timestamp alone may collide; the second restore must still not clobber."""
+    from datetime import datetime as real_datetime
+
+    class _FixedDatetime:
+        @classmethod
+        def now(cls):
+            return real_datetime(2026, 1, 2, 3, 4, 5)
+
+    monkeypatch.setattr(backup_manager, "datetime", _FixedDatetime)
+    gl = _live_ledger(tmp_path)
+    first_candidate = _backup_from(tmp_path, "fixed_first.db", "fixed-first-row")
+    second_candidate = _backup_from(tmp_path, "fixed_second.db", "fixed-second-row")
+    manager = backup_manager.BackupManager(str(tmp_path))
+
+    ok, message = manager.execute_restore(gl, first_candidate)
+    assert ok is True, message
+    reopened = GeneralLedger(str(tmp_path / "live.db"), DEK)
+    ok, message = manager.execute_restore(reopened, second_candidate)
+    reopened.close()
+    assert ok is True, message
+
+    snapshots = _snapshot_files(tmp_path)
+    assert len(snapshots) == 2, "a colliding snapshot name must not overwrite the first"
+    assert len({p.name for p in snapshots}) == 2
+    for snapshot in snapshots:
+        conn, cur = open_ledger_connection(str(snapshot), DEK)
+        try:
+            cur.execute("SELECT count(*) FROM sql_transactions")
+            assert cur.fetchone()[0] > 0, "every kept snapshot must still be readable"
+        finally:
+            conn.close()

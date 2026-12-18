@@ -36,6 +36,4 @@ reconciliation_matcher.py: pure matching logic (tiers and suggestions); no Qt, n
 backup_manager.py: encrypted backups and restoration.
 audit.py, audit_tab.py: audit history and the chain verifier.
 tax_parser.py, tax_calculator.py, tax_profile.py: tax templates, computation and profile storage.
-tax_manager.py: legacy template manager with no production caller; tax_parser is the live loader.
 docs/briefs/: the four-brief review of 2026-12-12 and the change order.
-index.json: generated call-site index (code_index.py); stale unless regenerated.

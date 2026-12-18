@@ -209,8 +209,12 @@ class RecurringTab(QWidget):
             self.candidate_table.setItem(row, 0, key_item)
             self.candidate_table.setItem(row, 1, QTableWidgetItem(draft["category"]))
             self.candidate_table.setItem(row, 2, QTableWidgetItem(draft["interval"].title()))
-            self.candidate_table.setItem(row, 3, money_item(draft["expected_amount"]))
-            self.candidate_table.setItem(row, 4, money_item(draft["amount_variance"]))
+            self.candidate_table.setItem(
+                row, 3, money_item(draft["expected_amount"],
+                                    code=self.gl.base_currency))
+            self.candidate_table.setItem(
+                row, 4, money_item(draft["amount_variance"],
+                                    code=self.gl.base_currency))
             self.candidate_table.setItem(row, 5, QTableWidgetItem(draft["expected_next_date"] or "—"))
             self.candidate_table.setItem(row, 6, QTableWidgetItem(str(draft["occurrences"])))
             self.candidate_table.setItem(row, 7, QTableWidgetItem(f"{draft['confidence'] * 100:.0f}%"))
@@ -227,7 +231,9 @@ class RecurringTab(QWidget):
             self.pattern_table.setItem(row, 0, key_item)
             self.pattern_table.setItem(row, 1, QTableWidgetItem(pattern["category"]))
             self.pattern_table.setItem(row, 2, QTableWidgetItem(pattern["interval"].title()))
-            self.pattern_table.setItem(row, 3, money_item(pattern["expected_amount"]))
+            self.pattern_table.setItem(
+                row, 3, money_item(pattern["expected_amount"],
+                                    code=self.gl.base_currency))
             self.pattern_table.setItem(row, 4, QTableWidgetItem(pattern["expected_next_date"] or "—"))
             self.pattern_table.setItem(row, 5, QTableWidgetItem(str(pattern["occurrences"])))
             self.pattern_table.setItem(row, 6, QTableWidgetItem(f"{pattern['confidence'] * 100:.0f}%"))

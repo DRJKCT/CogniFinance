@@ -177,6 +177,13 @@ class SimpleSyncTab(QWidget):
         self.sync_reprocess_button.clicked.connect(self._reprocess_sync_transactions)
         self.sync_reprocess_button.setEnabled(False)
         action_row.addWidget(self.sync_reprocess_button)
+        self.sync_discard_button = QPushButton("Discard Held")
+        self.sync_discard_button.setObjectName("SecondaryButton")
+        self.sync_discard_button.setToolTip(
+            "Remove one held transaction that can never be posted")
+        self.sync_discard_button.clicked.connect(self._discard_sync_held)
+        self.sync_discard_button.setEnabled(False)
+        action_row.addWidget(self.sync_discard_button)
         action_row.addStretch()
         status_layout.addLayout(action_row)
         layout.addWidget(status_card)
@@ -286,6 +293,7 @@ class SimpleSyncTab(QWidget):
         self.sync_held_label.setText(self._sync_tab.sync_held_label.text())
         self.sync_create_account_button.setEnabled(self._sync_tab.sync_create_account_button.isEnabled())
         self.sync_reprocess_button.setEnabled(self._sync_tab.sync_reprocess_button.isEnabled())
+        self.sync_discard_button.setEnabled(self._sync_tab.sync_discard_button.isEnabled())
         self.sync_start_button.setEnabled(self._sync_tab.sync_start_button.isEnabled())
         self.sync_stop_button.setEnabled(self._sync_tab.sync_stop_button.isEnabled())
 
@@ -306,6 +314,10 @@ class SimpleSyncTab(QWidget):
         self._sync_tab.reprocess_sync_transactions()
         self._sync_ui_from_embedded()
         self.data_modified.emit()
+
+    def _discard_sync_held(self):
+        self._sync_tab.discard_sync_held()
+        self._sync_ui_from_embedded()
 
     # ============================================================
     # Theme & Refresh

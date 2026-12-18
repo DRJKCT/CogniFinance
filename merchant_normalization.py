@@ -102,7 +102,7 @@ def normalize_merchant(raw_string: str) -> Tuple[str, str]:
     if not raw_string or not raw_string.strip():
         return "", ""
 
-    s = raw_string.strip()
+    s = raw_string.strip().upper()
     s = _PROCESSOR_PREFIX_RE.sub("", s)
     s = _strip_trailing_noise(s)
 

@@ -502,12 +502,6 @@ def _confirmation_tag(session_key: bytes, session_id: str, role: str) -> bytes:
     """
     return hmac.new(session_key, CONFIRM_CONTEXT + session_id.encode() + role.encode(), hashlib.sha256).digest()
 
-def _spake2_debug(label: str, data: bytes) -> None:
-    print(
-        f"SPAKE2 DEBUG - {label} SHA256: "
-        f"{hashlib.sha256(data).hexdigest()}"
-    )
-
 class PairingHandshake:
     """
     Authenticated key exchange using SPAKE2, a Password-Authenticated

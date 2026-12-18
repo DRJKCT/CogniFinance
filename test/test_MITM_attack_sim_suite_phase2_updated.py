@@ -8,8 +8,11 @@ These tests focus on state-machine, integration, and application-layer
 vectors that the first MITM suite (pure crypto primitives) didn't cover.
 
 Each test is designed to surface a specific class of vulnerability.
-Some tests are expected to PASS (protocol resists the attack); others
-are marked EXPECTED_ISSUE where the current code has a known weakness.
+Every check is a real pytest assertion: report() prints the evidence for a
+human reading the standalone script, and the enclosing test fails if its
+verdict is False. (Historically some checks were only reported as
+EXPECTED_ISSUE and never failed the suite; those weaknesses are fixed now,
+so a regression must fail pytest rather than print a quiet note.)
 
 Attack vectors tested:
   13. Trust-store poisoning (second identity pinned before conflict check)
@@ -21,7 +24,7 @@ Attack vectors tested:
   19. ReplayGuard: missing timestamp
   20. ReplayGuard: capacity preserves replay protection
   21. ReplayGuard: rollback restores retryability
-  22. Held transaction validation bypass
+  22. Held transaction validation at reprocess (NaN amount rejected)
   23. HTTP Authorization header + token comparison
   24. Lockout state: quit-and-relaunch bypass
 """
@@ -95,6 +98,15 @@ RESULTS = []
 
 
 def report(test_name, passed, detail="", expected_issue=False):
+    """Print one check's result and return its verdict.
+
+    Every ``test_*`` function asserts on this return value, so a failing
+    check fails pytest; the printed lines are for humans running the
+    standalone script (``python test/test_MITM_attack_sim_suite_phase2_updated.py``).
+    KNOWN_ISSUE is historical wording: the weaknesses these vectors targeted
+    are fixed now, and a regression must fail the suite rather than be
+    reported as an expected issue.
+    """
     if expected_issue and not passed:
         status = "KNOWN_ISSUE"
     elif passed:
@@ -107,6 +119,7 @@ def report(test_name, passed, detail="", expected_issue=False):
         for line in detail.strip().split("\n"):
             print(f"         {line}")
     print()
+    return passed
 
 
 # ---------------------------------------------------------------------------
@@ -189,7 +202,7 @@ def test_trust_store_poisoning():
         f"conflicting identity rejected before pin: {conflict_raised} (should be True)\n"
         f"the rejected identity must not modify the existing trust-store entry."
     )
-    report("Trust-store poisoning: conflicting identity rejected before pin",
+    assert report("Trust-store poisoning: conflicting identity rejected before pin",
            passed, detail)
 
 
@@ -247,7 +260,7 @@ def test_imported_id_exists_table_name():
         f"     and change 'conn = self._connect()' to 'conn, cur = self._connect()'\n"
         f"     in the non-active path."
     )
-    report("_imported_id_exists: wrong table name + tuple unpacking bug",
+    assert report("_imported_id_exists: wrong table name + tuple unpacking bug",
            passed, detail, expected_issue=True)
 
 
@@ -311,7 +324,7 @@ def test_account_type_mismatch():
         f"Note: ACCOUNT_TYPE_PATTERNS may legitimately contain 'Income' as a source-data\n"
         f"prefix/suggestion; that is not an account-type mismatch."
     )
-    report("Account type 'Income' vs 'Revenue' mismatch", passed, detail)
+    assert report("Account type 'Income' vs 'Revenue' mismatch", passed, detail)
 
 
 # ---------------------------------------------------------------------------
@@ -355,7 +368,7 @@ def test_limiter_persistence():
         f"lockout active after restart: {locked} (should be True)\n"
         f"state cleared after success: {cleared} (should be True)"
     )
-    report("PairingAttemptLimiter: persistence across restart", passed, detail)
+    assert report("PairingAttemptLimiter: persistence across restart", passed, detail)
 
 
 # ---------------------------------------------------------------------------
@@ -392,7 +405,7 @@ def test_limiter_malformed_messages():
         f"derive() with garbage raised PairingError: {raised} (should be True)\n"
         f"failure recorded in limiter: {failure_recorded} (should be True)"
     )
-    report("PairingAttemptLimiter: malformed SPAKE2 messages counted", passed, detail)
+    assert report("PairingAttemptLimiter: malformed SPAKE2 messages counted", passed, detail)
 
 
 # ---------------------------------------------------------------------------
@@ -426,7 +439,7 @@ def test_reconnect_without_pinning():
         f"raised PairingError: {raised} (should be True)\n"
         f"error mentions 'No pinned identity': {'No pinned identity' in error_msg} (should be True)"
     )
-    report("ReconnectHandshake: rejects without prior pairing", passed, detail)
+    assert report("ReconnectHandshake: rejects without prior pairing", passed, detail)
 
 
 # ---------------------------------------------------------------------------
@@ -466,7 +479,7 @@ def test_replay_guard_missing_timestamp():
         f"invalid timestamp rejected: {rejected[1]} (should be True)\n"
         f"ReplayGuard v0.3 requires every replay-protected message to carry a valid timestamp."
     )
-    report("ReplayGuard: missing/invalid timestamp rejected", passed, detail)
+    assert report("ReplayGuard: missing/invalid timestamp rejected", passed, detail)
 
 
 # ---------------------------------------------------------------------------
@@ -510,7 +523,7 @@ def test_replay_guard_capacity():
         f"original message remains replay-protected: {replay_rejected} (should be True)\n"
         f"ReplayGuard v0.3 uses capacity back-pressure instead of evicting fresh IDs."
     )
-    report("ReplayGuard: capacity preserves replay protection", passed, detail)
+    assert report("ReplayGuard: capacity preserves replay protection", passed, detail)
 
 
 # ---------------------------------------------------------------------------
@@ -554,102 +567,61 @@ def test_replay_guard_rollback():
         f"after rollback, message is retryable: {retryable} (should be True)\n"
         f"This confirms snapshot()/restore() correctly allows retry after failure."
     )
-    report("ReplayGuard: rollback restores retryability", passed, detail)
+    assert report("ReplayGuard: rollback restores retryability", passed, detail)
 
 
 # ---------------------------------------------------------------------------
-# Test 22: Held transaction validation bypass
+# Test 22: Held transaction validation at reprocess
 # ---------------------------------------------------------------------------
-def test_held_transaction_validation_bypass():
+def test_held_transaction_nan_amount_is_rejected_at_reprocess():
+    """A held transaction is validated at reprocess, not posted blindly.
+
+    Transactions with unknown accounts bypass DesktopLedger.accept_batch
+    validation when they arrive. reprocess_held() posts them later through
+    _post_transaction_to_ledger(), which must still parse and validate the
+    amount: a NaN amount used to slip past a simple ``< 0`` comparison.
     """
-    Transactions with unknown accounts are held without going through
-    DesktopLedger.accept_batch validation. When reprocessed via
-    reprocess_held, they should be validated — but the current
-    reprocess_held calls _post_transaction_to_ledger which doesn't
-    run DesktopLedger.verify_transaction first.
+    import desktop_sync_server as dss
+    from ledger import GeneralLedger
 
-    Test: hold a transaction with a negative amount, then verify it
-    would be posted without amount validation.
-    """
-    # DesktopLedger.accept_batch validates amounts, but held transactions
-    # bypass it. reprocess_held calls _post_transaction_to_ledger which
-    # calls GeneralLedger.record_transaction which DOES validate amounts
-    # via TransactionLine checks (dr < ZERO, cr < ZERO).
+    gl = GeneralLedger(os.path.join(TMP, "held_nan.db"), "00" * 32)
+    gl.set_base_currency("CAD")
 
-    # The real question: does the held transaction go through
-    # DesktopLedger.accept_batch at all?
-    ledger = DesktopLedger()
-
-    # A transaction with unknown accounts — should be held, not validated
-    tx = {
-        "transaction_id": "tx-held-1",
-        "date": "2026-01-01",
-        "description": "Test",
-        "amount": "-100.00",  # negative — invalid
-        "debit_account": "UnknownAccount1",
-        "credit_account": "UnknownAccount2",
+    ctx = dss.SyncContext.__new__(dss.SyncContext)
+    ctx.gl = gl
+    ctx._state_lock = threading.Lock()
+    ctx.held_transactions = {
+        "held-nan": {
+            "transaction_id": "held-nan",
+            "date": "2026-01-08",
+            "description": "Held NaN amount",
+            "amount": "nan",  # legacy two-line shape; not a decimal
+            "debit_account": "Groceries",
+            "credit_account": "Checking Account",
+        }
     }
+    ctx.desktop_ledger = DesktopLedger()
 
-    # accept_batch won't see this because it has unknown accounts
-    # (the sync handler splits by account existence before calling accept_batch)
-    # So it goes to held_transactions without validation.
+    result = ctx.reprocess_held()
 
-    # When reprocessed, _post_transaction_to_ledger calls:
-    #   amt = money(tx["amount"])
-    #   lines = [(tx["debit_account"], amt, money(0)), (tx["credit_account"], money(0), amt)]
-    #   ctx.gl.record_transaction(...)
-    #
-    # money("-100.00") = Decimal("-100.00")
-    # record_transaction checks: if line.dr < ZERO → reject
-    # BUT: for a negative amount, the debit side would be negative,
-    # which IS caught by record_transaction's validation.
-
-    # However, what about NaN or inf? money() does Decimal(str(value)).
-    # money("nan") raises InvalidOperation, caught by... nothing in _post_transaction_to_ledger's
-    # try/except Exception. So it would return (False, str(e)).
-
-    # Let's test: does a held transaction with NaN amount get caught at reprocess time?
-    from decimal import Decimal, InvalidOperation
-
-    nan_caught = False
-    try:
-        result = Decimal("nan")
-        # money() would return this, then record_transaction checks dr < ZERO
-        # Decimal("nan") < Decimal("0.00") → False (NaN comparisons are always False)
-        # So the "negative" check PASSES, and the NaN amount could slip through!
-        slips_through = not (result < Decimal("0.00"))
-        nan_caught = not slips_through
-    except Exception:
-        nan_caught = True
-
-    nan_lt_zero = None
-    try:
-        nan_lt_zero = Decimal('nan') < Decimal('0.00')
-    except Exception:
-        nan_lt_zero = 'InvalidOperation raised'
-
-    detail = (
-        f"Held transactions bypass DesktopLedger.accept_batch validation.\n"
-        f"At reprocess time, _post_transaction_to_ledger calls money(amount)\n"
-        f"then record_transaction which checks dr < ZERO.\n"
-        f"\n"
-        f"Decimal('nan') < Decimal('0.00') = {nan_lt_zero}\n"
-        f"(NaN comparisons raise InvalidOperation in Python's Decimal)\n"
-        f"\n"
-        f"IMPACT: A held transaction with amount='nan' would cause\n"
-        f"  money('nan') to raise InvalidOperation, which is caught by\n"
-        f"  _post_transaction_to_ledger's except Exception → returns (False, error).\n"
-        f"  So NaN is actually caught, but the error message is cryptic.\n"
-        f"\n"
-        f"However, parse_amount_strict() is NOT called in the sync path.\n"
-        f"  _post_transaction_to_ledger uses money() directly, which does\n"
-        f"  Decimal(str(value)) without the strict regex/validation.\n"
-        f"\n"
-        f"MITIGATION: Add parse_amount_strict(tx['amount']) to\n"
-        f"  _post_transaction_to_ledger before calling record_transaction."
+    rejected_ids = [item["transaction_id"] for item in result["rejected"]]
+    passed = (
+        result["posted"] == []
+        and rejected_ids == ["held-nan"]
+        and "amount" in result["rejected"][0]["reason"].lower()
+        and "held-nan" in ctx.held_transactions
+        and gl.transactions == []
     )
-    report("Held transaction: NaN amount bypasses validation",
-           nan_caught, detail, expected_issue=True)
+    detail = (
+        f"reprocess posted: {result['posted']} (should be [])\n"
+        f"rejected ids: {rejected_ids} (should be ['held-nan'])\n"
+        f"rejection reason mentions the invalid amount: "
+        f"{'amount' in result['rejected'][0]['reason'].lower()} (should be True)\n"
+        f"still held for retry/discard: {'held-nan' in ctx.held_transactions} (should be True)\n"
+        f"nothing reached the ledger: {gl.transactions == []} (should be True)"
+    )
+    assert report("Held transaction: NaN amount rejected at reprocess",
+                  passed, detail), detail
 
 
 # ---------------------------------------------------------------------------
@@ -677,7 +649,7 @@ def test_http_token_header_and_comparison():
         f"legacy X-Cogni-Sync-Token header still used: {uses_legacy_header} (should be False)\n"
         f"The HTTP authentication path now expects Authorization: Bearer <token>."
     )
-    report("HTTP token: Authorization header + constant-time comparison", passed, detail)
+    assert report("HTTP token: Authorization header + constant-time comparison", passed, detail)
 
 
 # ---------------------------------------------------------------------------
@@ -720,7 +692,7 @@ def test_lockout_persistence():
         f"clear removes file: {cleared} (should be True)\n"
         f"(quit-and-relaunch cannot bypass the backoff timer)"
     )
-    report("Lockout state: persistence across restart", passed, detail)
+    assert report("Lockout state: persistence across restart", passed, detail)
 
 
 # ---------------------------------------------------------------------------
@@ -779,7 +751,7 @@ def test_cross_session_key_isolation():
         f"key_a message can't be decrypted with key_b: {cross_decrypt_fails} (should be True)\n"
         f"(HKDF info binding includes session_id, preventing cross-session key reuse)"
     )
-    report("Cross-session key isolation", passed, detail)
+    assert report("Cross-session key isolation", passed, detail)
 
 
 # ---------------------------------------------------------------------------
@@ -843,60 +815,45 @@ def test_reconnect_ephemeral_replay():
         f"session-1 reconnect message rejected in session-2: {replay_rejected} (should be True)\n"
         f"(signed material binds session_id, preventing cross-session replay)"
     )
-    report("Reconnect: cross-session ephemeral key replay", passed, detail)
+    assert report("Reconnect: cross-session ephemeral key replay", passed, detail)
 
 
 # ---------------------------------------------------------------------------
 # Run all tests
 # ---------------------------------------------------------------------------
 def main():
+    """Thin standalone runner. Pytest is the gate; every test asserts."""
+    # Detail lines contain unicode arrows; a Windows console defaults to cp1252.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     print("=" * 72)
     print("  cogni-transfer Protocol — Extended Attack Vector Suite (Phase 2)")
     print("=" * 72)
     print()
 
-    test_trust_store_poisoning()
-    test_imported_id_exists_table_name()
-    test_account_type_mismatch()
-    test_limiter_persistence()
-    test_limiter_malformed_messages()
-    test_reconnect_without_pinning()
-    test_replay_guard_missing_timestamp()
-    test_replay_guard_capacity()
-    test_replay_guard_rollback()
-    test_held_transaction_validation_bypass()
-    test_http_token_header_and_comparison()
-    test_lockout_persistence()
-    test_cross_session_key_isolation()
-    test_reconnect_ephemeral_replay()
+    tests = (
+        test_trust_store_poisoning,
+        test_imported_id_exists_table_name,
+        test_account_type_mismatch,
+        test_limiter_persistence,
+        test_limiter_malformed_messages,
+        test_reconnect_without_pinning,
+        test_replay_guard_missing_timestamp,
+        test_replay_guard_capacity,
+        test_replay_guard_rollback,
+        test_held_transaction_nan_amount_is_rejected_at_reprocess,
+        test_http_token_header_and_comparison,
+        test_lockout_persistence,
+        test_cross_session_key_isolation,
+        test_reconnect_ephemeral_replay,
+    )
+    for test in tests:
+        test()
 
-    # Summary
     print("=" * 72)
-    total = len(RESULTS)
-    passed = sum(1 for _, p, _, _ in RESULTS if p)
-    known = sum(1 for _, p, _, k in RESULTS if k and not p)
-    failed = total - passed - known
-    print(f"  Results: {passed} passed, {known} known issues, {failed} unexpected failures")
+    print(f"  Results: {len(RESULTS)} checks passed")
     print("=" * 72)
-
-    if known:
-        print("\n  KNOWN ISSUES (bugs found):")
-        for name, p, detail, k in RESULTS:
-            if k and not p:
-                print(f"    ! {name}")
-        print()
-
-    if failed:
-        print("\n  UNEXPECTED FAILURES:")
-        for name, p, detail, k in RESULTS:
-            if not p and not k:
-                print(f"    ✗ {name}")
-                if detail:
-                    for line in detail.strip().split("\n"):
-                        print(f"      {line}")
-        print()
-
-    return 0 if failed == 0 else 1
+    return 0
 
 
 if __name__ == "__main__":

@@ -593,7 +593,69 @@ class ImportManager(QObject):
         self.progress_dialog = None
         self.import_thread = None
 
+    # ------------------------------------------------------------ lifecycle
+    def _active_import_thread(self):
+        """The import QThread that is still running, or None."""
+        thread = self.import_thread
+        if thread is None:
+            return None
+        try:
+            return thread if thread.isRunning() else None
+        except RuntimeError:
+            # The C++ object was already deleted after the thread finished.
+            self.import_thread = None
+            return None
+
+    def is_import_running(self) -> bool:
+        return self._active_import_thread() is not None
+
+    def _refuse_second_import(self) -> bool:
+        """True when an import is already running (and the user was told)."""
+        if not self.is_import_running():
+            return False
+        QMessageBox.information(
+            self.parent, "Import Already Running",
+            "An import is still running. Wait for it to finish before starting "
+            "another one.")
+        return True
+
+    def shutdown(self, timeout_ms: int = 5000) -> bool:
+        """Stop the running import worker, bounded, before the ledger closes.
+
+        The workers poll ``request_cancel()`` between rows, so a clean stop
+        leaves every already-posted transaction durable. Returns True when the
+        thread is no longer running. The caller (``BudgetApp.closeEvent``)
+        closes the ledger only after this returns.
+        """
+        thread = self.import_thread
+        self.import_thread = None
+        if thread is None:
+            return True
+        try:
+            request_cancel = getattr(thread, "request_cancel", None)
+            if callable(request_cancel):
+                request_cancel()
+            finished = thread.wait(int(timeout_ms))
+            if not finished:
+                logger.warning(
+                    "Import thread did not stop within %sms; terminating it "
+                    "before the ledger closes.", timeout_ms)
+                try:
+                    thread.terminate()
+                    thread.wait(2000)
+                except RuntimeError:
+                    pass
+            return not thread.isRunning()
+        except RuntimeError:
+            # Already deleted: nothing is running.
+            return True
+        except Exception as error:
+            logger.warning("Could not stop the import thread cleanly: %s", error)
+            return False
+
     def start_pdf_import(self, bank: Optional[str], statement_type: str):
+        if self._refuse_second_import():
+            return
         files, _ = QFileDialog.getOpenFileNames(self.parent, "Import Bank Statement PDF", "", "PDF Files (*.pdf);;All Files (*)")
         if not files: return
 
@@ -630,6 +692,8 @@ class ImportManager(QObject):
         self.import_thread.start()
 
     def start_ofx_import(self):
+        if self._refuse_second_import():
+            return
         files, _ = QFileDialog.getOpenFileNames(self.parent, "Import OFX/QFX Bank Feed", "", "Bank Feeds (*.ofx *.qfx);;All Files (*)")
         if not files: return
 
@@ -656,6 +720,8 @@ class ImportManager(QObject):
             QMessageBox.critical(self.parent, "Export failed", str(e))
 
     def import_ledger_csv(self):
+        if self._refuse_second_import():
+            return
         files, _ = QFileDialog.getOpenFileNames(self.parent, "Import Ledger CSV", "", "CSV Files (*.csv);;All Files (*)")
         if not files: return
         total = 0
@@ -680,6 +746,7 @@ class ImportManager(QObject):
                 pass
 
     def _on_import_error(self, error_message: str):
+        self.import_thread = None
         if self.progress_dialog:
             self.progress_dialog.close()
             self.progress_dialog = None
@@ -688,6 +755,7 @@ class ImportManager(QObject):
         QMessageBox.critical(self.parent, "Import Error", error_message)
 
     def _on_pdf_finished(self, imported_count: int, review: dict):
+        self.import_thread = None
         if self.progress_dialog:
             self.progress_dialog.close()
             self.progress_dialog = None
@@ -766,6 +834,7 @@ class ImportManager(QObject):
         self.data_imported.emit()
 
     def _on_ofx_finished(self, imported_count: int, review: dict):
+        self.import_thread = None
         if self.progress_dialog:
             self.progress_dialog.close()
             self.progress_dialog = None
@@ -788,6 +857,15 @@ class ImportManager(QObject):
                 imported_count += rejected_count
 
         summary_msg = f"Successfully imported {imported_count} transaction(s).\n"
+        # A partial failure still commits the rows posted before it stopped and
+        # reports the reason on review["error"]; a plain success box would hide
+        # both the committed count and the reason from the user.
+        import_error = review.get("error")
+        if import_error:
+            summary_msg = (
+                f"The import stopped after {imported_count} transaction(s) were "
+                f"committed; those rows are already in the ledger.\n\n"
+                f"Reason: {import_error}\n\n")
         if total_skipped > 0: summary_msg += f"Skipped/Rejected by Ledger: {total_skipped}.\n"
         if duplicate_skips > 0:
             summary_msg += (f"{duplicate_skips} transaction(s) were already imported from this "
@@ -813,7 +891,11 @@ class ImportManager(QObject):
                 "against 'Uncategorized Transfer', an Asset clearing account. That account keeps "
                 "a negative balance until you recategorize each of those transactions against the "
                 "account the money actually came from (or split the transaction across it).\n")
-        QMessageBox.information(self.parent, "Import Complete", summary_msg)
+        if import_error:
+            QMessageBox.warning(
+                self.parent, "Import Stopped - Review Needed", summary_msg)
+        else:
+            QMessageBox.information(self.parent, "Import Complete", summary_msg)
 
         self.data_imported.emit()
 

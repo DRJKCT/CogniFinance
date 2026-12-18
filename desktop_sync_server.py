@@ -491,16 +491,22 @@ class SyncContext:
     def reprocess_held(self) -> dict:
         """Post held transactions whose accounts now all exist (no phone re-sync needed).
 
-        Fail-close: requires atomic transaction support and posts the whole ready
-        set in a single begin/commit/rollback. Raises RuntimeError if the ledger
-        lacks the transaction API, or if the commit fails (after rollback). The
-        caller (desktop UI) should wrap this in try/except.
+        Each ready id is posted in its own atomic begin/commit batch, so one
+        permanently unpostable held transaction is rejected on its own and the
+        rest of the queue keeps moving. Rejected ids stay held (for a retry or
+        an explicit ``discard_held``) and are reported in ``rejected``.
 
-        The batch is opened, posted and committed on one dedicated worker thread,
-        never on the caller's thread: a ledger batch belongs to the thread that
-        began it, and the Qt UI thread must not own one while its button runs (a
-        manual post made in the meantime could otherwise join it). The caller
-        only waits for the result.
+        Fail-close: requires atomic transaction support. Raises RuntimeError if
+        the ledger lacks the transaction API or cannot open its batch (for
+        example another thread owns one); a per-id post/commit failure does not
+        raise, it is reported. The caller (desktop UI) should wrap this in
+        try/except.
+
+        The batches are opened, posted and committed on one dedicated worker
+        thread, never on the caller's thread: a ledger batch belongs to the
+        thread that began it, and the Qt UI thread must not own one while its
+        button runs (a manual post made in the meantime could otherwise join
+        it). The caller only waits for the result.
         """
         _require_txn_api(self.gl)
 
@@ -518,9 +524,38 @@ class SyncContext:
                 ready.append((tx_id, tx))
 
         if not ready:
-            return {"posted": [], "still_missing": sorted(still_missing)}
+            return {
+                "posted": [],
+                "still_missing": sorted(still_missing),
+                "rejected": [],
+            }
 
         return self._post_ready_on_owning_thread(ready, still_missing)
+
+    def discard_held(self, tx_id: str) -> bool:
+        """Discard one held transaction and remove it from the held queue.
+
+        A permanently unpostable held transaction is never auto-posted and has
+        no other UI path out of ``held_transactions``: without this it would sit
+        in the queue forever (and every reprocess would try it again). Returns
+        True when the id was held and is now gone; False for an unknown/empty id.
+
+        The unknown-account prompt is recomputed from what is still held, so
+        discarding the last held transaction that needed an account clears it.
+        """
+        if not tx_id:
+            return False
+        with self._state_lock:
+            tx = self.held_transactions.pop(tx_id, None)
+            if tx is None:
+                return False
+            missing = set()
+            for other in self.held_transactions.values():
+                missing |= _extract_accounts_from_tx(other)
+            known = set(self.gl.accounts.keys())
+            self.unknown_accounts = {name for name in missing if name not in known}
+        logger.info("Discarded held transaction %s", tx_id)
+        return True
 
     def _post_ready_on_owning_thread(self, ready: list, still_missing: set) -> dict:
         """Run the whole reprocess batch on the worker thread that owns it."""
@@ -542,32 +577,47 @@ class SyncContext:
         return outcome
 
     def _post_ready_batch(self, ready: list, still_missing: set) -> dict:
+        """Post each ready held transaction in its own atomic batch.
+
+        Posting per id is deliberate: one permanently unpostable transaction is
+        rejected on its own (it stays held, so it can be retried or discarded)
+        while every other ready id still posts -- the queue never wedges on the
+        first failure. The batch connection belongs to this worker thread, so
+        all of this runs here.
+
+        A failure to even open the ledger batch (for example a foreign active
+        transaction) is not transaction-specific: it raises out and aborts the
+        reprocess fail-close, exactly as before.
+        """
         posted = []
-        began = False
-        try:
+        rejected = []
+        for tx_id, tx in ready:
             self.gl.begin_transaction()
-            began = True
-            for tx_id, tx in ready:
+            try:
                 ok, msg = _post_transaction_to_ledger(self, tx)
                 if not ok:
                     raise RuntimeError(f"Ledger rejected {tx_id}: {msg}")
-            self.gl.commit_transaction()
-            began = False
-            posted = [tx_id for tx_id, _ in ready]
-            with self._state_lock:
-                for tx_id, tx in ready:
-                    self.desktop_ledger.accepted[tx_id] = tx  # idempotent if the phone resends
-                    self.held_transactions.pop(tx_id, None)
-        except Exception as e:
-            logger.exception(f"Reprocess commit failed: {e}")
-            if began:
+                self.gl.commit_transaction()
+            except Exception as e:
+                logger.warning(
+                    "Reprocess rejected held transaction %s alone: %s", tx_id, e)
                 try:
                     self.gl.rollback_transaction()
                 except Exception:
-                    logger.error("Reprocess rollback failed")
-            raise
+                    logger.error("Reprocess rollback failed for %s", tx_id)
+                rejected.append({"transaction_id": tx_id, "reason": str(e)})
+                continue
+            posted.append(tx_id)
+            with self._state_lock:
+                # Idempotent if the phone resends this id later.
+                self.desktop_ledger.accepted[tx_id] = tx
+                self.held_transactions.pop(tx_id, None)
 
-        return {"posted": posted, "still_missing": sorted(still_missing)}
+        return {
+            "posted": posted,
+            "still_missing": sorted(still_missing),
+            "rejected": rejected,
+        }
 
 
 # --- Route handlers (pure functions: (ctx, data) -> (status_code, body)) -----
@@ -598,11 +648,6 @@ def _handle_handshake(ctx: SyncContext, data: dict) -> tuple:
 
             # Process the phone's pA. derive() returns None and sets the session key.
             ctx.handshake.derive(peer_msg)
-
-            # DEBUG ONLY: fingerprint the derived session key without printing
-            # the key itself. The raw SPAKE2 shared secret is derived inside
-            # protocol.py; this fingerprint lets us compare the final KDF output
-            # against Android before touching the confirmation calculation.
 
             ctx.handshake_started = True
 
@@ -679,7 +724,6 @@ def _handle_identity_announce(ctx: SyncContext, data: dict) -> tuple:
         # announcement. process_identity_announcement() validates the identity
         # and only pins it after this expected-fingerprint check passes.
         with ctx._state_lock:
-            old_fingerprint = ctx.peer_fingerprint
             expected_fingerprint = ctx.peer_fingerprint
             fingerprint = process_identity_announcement(
                 session_key, token, ctx.trust_store,
@@ -687,11 +731,9 @@ def _handle_identity_announce(ctx: SyncContext, data: dict) -> tuple:
                 replay_guard=ctx.replay_guard,
                 expected_fingerprint=expected_fingerprint,
             )
-
-            if old_fingerprint and old_fingerprint != fingerprint:
-                ctx.trust_store.remove(old_fingerprint)
-                logger.info(f"Updated pinned phone identity: {old_fingerprint} -> {fingerprint}")
-
+            # process_identity_announcement() refuses any identity that differs
+            # from the already-pinned one, so `fingerprint` always equals the
+            # pinned fingerprint here -- no rotation branch is needed.
             ctx.peer_fingerprint = fingerprint
         _save_paired_phone_fingerprint(fingerprint)
         logger.info("Pinned phone identity fingerprint=%s", fingerprint)
@@ -857,6 +899,27 @@ def _post_transaction_to_ledger(ctx: "SyncContext", tx: dict) -> tuple:
         return (False, str(e))
 
 
+def _restore_failed_sync_state(ctx: "SyncContext", replay_snapshot, replay_recorded: bool,
+                               ledger_snapshot) -> None:
+    """Undo the replay/idempotency state of a sync attempt that returned non-2xx.
+
+    A non-2xx response is not an acknowledgment. The phone may correct the
+    payload and retry the batch under the same envelope ``message_id``, so the
+    replay id recorded during decryption (and any per-session idempotency state
+    recorded before the failure) must be rolled back -- exactly like a failed
+    ledger commit. A 2xx ACK leaves the id consumed, so a committed batch cannot
+    be replayed.
+    """
+    if replay_recorded and replay_snapshot is not None:
+        ctx.replay_guard.restore(replay_snapshot)
+        logger.info(
+            "Sync failed after the replay id was recorded; restored replay state "
+            "so the batch can be retried under the same message id")
+    if ledger_snapshot is not None:
+        with ctx._state_lock:
+            ctx.desktop_ledger.accepted = ledger_snapshot
+
+
 def _handle_sync(ctx: SyncContext, data: dict) -> tuple:
     """Android: {"session_id", "encrypted_batch"} -> {"status","encrypted_ack"}
 
@@ -882,6 +945,11 @@ def _handle_sync(ctx: SyncContext, data: dict) -> tuple:
     if not encrypted_batch_b64:
         return (400, {"status": "error", "message": "Missing encrypted_batch"})
 
+    # State of this attempt, initialized before the try so the non-2xx handlers
+    # below can roll it back. None means "not reached yet".
+    replay_snapshot = None
+    replay_recorded = False
+    ledger_snapshot = None
     try:
         # Fail-close: refuse to sync unless the ledger supports atomic
         # transactions. Checked FIRST so no session state (replay guard,
@@ -898,6 +966,10 @@ def _handle_sync(ctx: SyncContext, data: dict) -> tuple:
             expected_session_id=ctx.session_id,
             replay_guard=ctx.replay_guard,
         )
+        # check_and_record() inside decrypt_and_validate_message() has now
+        # consumed this envelope's message_id. Every non-2xx return from here on
+        # must restore the snapshot (see _restore_failed_sync_state).
+        replay_recorded = True
 
         payload = batch_envelope.get("payload", {})
         transactions = payload.get("transactions", [])
@@ -919,6 +991,7 @@ def _handle_sync(ctx: SyncContext, data: dict) -> tuple:
         postable, conflict_id = _dedupe_batch(
             postable, ctx.desktop_ledger._transactions_equivalent)
         if conflict_id:
+            _restore_failed_sync_state(ctx, replay_snapshot, replay_recorded, ledger_snapshot)
             return (409, {
                 "status": "error",
                 "message": f"Duplicate transaction_id '{conflict_id}' with different content",
@@ -1044,7 +1117,10 @@ def _handle_sync(ctx: SyncContext, data: dict) -> tuple:
                 if not ok:
                     raise RuntimeError(f"Ledger rejected {tx_id}: {msg}")
             ctx.gl.commit_transaction()
-            ctx.request_shutdown()
+            # A committed batch does NOT end the session: the phone is told to
+            # define any held account and sync again, and more batches may
+            # follow. The session stops through the explicit /api/shutdown
+            # route (phone "done") or the desktop's 5-minute inactivity timer.
             if ctx.on_sync_completed:
                 try:
                     ctx.on_sync_completed()
@@ -1103,9 +1179,11 @@ def _handle_sync(ctx: SyncContext, data: dict) -> tuple:
 
     except (PairingError, InvalidTag) as e:
         logger.warning("Sync rejected (auth/replay/envelope/decrypt): %s", e)
+        _restore_failed_sync_state(ctx, replay_snapshot, replay_recorded, ledger_snapshot)
         return (403, {"status": "error", "message": PHONE_ERR_SYNC_REJECTED})
     except Exception:
         logger.exception("Batch processing failed")
+        _restore_failed_sync_state(ctx, replay_snapshot, replay_recorded, ledger_snapshot)
         return (500, {"status": "error", "message": PHONE_ERR_SYNC_FAILED})
 
 
