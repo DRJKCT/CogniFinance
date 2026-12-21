@@ -54,6 +54,8 @@ DB_PATH = BUDGET_DIR / "ledger_storage.db"
 NOTIFICATIONS_PATH = STATE_DIR / "notifications.json"
 BACKUP_STATUS_PATH = STATE_DIR / "backup_status.json"
 UI_CONFIG_PATH = STATE_DIR / "ui_config.json"
+# Pre-write import worksheet run log: one JSON line per terminal outcome.
+IMPORT_RUN_LOG_PATH = STATE_DIR / "import_runs.jsonl"
 
 # ---------------------------------------------------------------------------
 # Security (all live in .SecurityBackup/)

@@ -1,0 +1,5 @@
+Date,Description,Account Name,Account Type,Debit (base),Credit (base),Currency,Native Debit,Native Credit,FX Rate,FX Rate Date,FX Rate Source,Base Currency,Transaction ID,Account Label
+2026-01-02,coffee,Groceries,Expense,5.00,,,,,,,,CAD,1,Groceries
+2026-01-02,coffee,Checking Account,Asset,,5.00,,,,,,,CAD,1,Checking Account
+2026-01-02,coffee,Groceries,Expense,7.00,,,,,,,,CAD,2,Groceries
+2026-01-02,coffee,Checking Account,Asset,,7.00,,,,,,,CAD,2,Checking Account

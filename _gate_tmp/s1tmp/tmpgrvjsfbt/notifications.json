@@ -1,0 +1,22 @@
+[
+  {
+    "id": "057bb7fc-2add-4203-a6c1-516a9ac22251",
+    "severity": "info",
+    "title": "Running Background Integrity Checks",
+    "message": "CogniFinance is verifying your ledger's math and security in the background. Program might experience slow down during tests.",
+    "source": "integrity_check_running",
+    "timestamp": "2026-12-21T14:34:51.042502+00:00",
+    "read": false,
+    "resolved": false
+  },
+  {
+    "id": "b5d9cb27-c553-46c7-9589-1be44d03fd04",
+    "severity": "warning",
+    "title": "Close Backup Failed",
+    "message": "CogniFinance could not create a safety backup. Your data is safe, but not backed up to disk. Error: Failed to unlock database. Invalid passphrase or corrupted file.",
+    "source": "backup_failure",
+    "timestamp": "2026-12-21T14:34:45.470135+00:00",
+    "read": false,
+    "resolved": false
+  }
+]

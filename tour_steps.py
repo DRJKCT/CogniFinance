@@ -409,7 +409,7 @@ FULL_STEPS = (
     E.Step(
         id="money.import",
         title="Bring in a statement",
-        body="Bank files are checked and previewed before anything is posted. "
+        body="PDF bank statements are checked and previewed before anything is posted. "
              "OFX and QFX are the statement downloads most banks offer \u2014 "
              "QFX is Quicken's version of the open OFX format \u2014 and PDF "
              "and CSV work here too. Choose a file when you have one; nothing "

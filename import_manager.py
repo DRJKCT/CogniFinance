@@ -20,7 +20,13 @@ from PySide6.QtGui import QColor
 
 from ledger import GeneralLedger, MERCHANT_MEMORY_PROMOTE_THRESHOLD, MERCHANT_MEMORY_SUGGEST_THRESHOLD
 from currency import format_money
-from pdf_import import PDFImportThread, normalize_statement_date
+import config
+from pdf_import import PdfWorksheetThread, PdfPostThread, normalize_statement_date
+from import_worksheet_dialog import ImportWorksheetDialog
+from worksheet import (
+    POSSIBLE_MATCH, PostSummary, build_review_dict, merge_summaries,
+)
+from import_run_log import build_run_record, append_import_run
 from ofx_import import OFXImportThread, record_merchant_learning_for_last_transaction, lines_with_fx, category_leg_index
 from merchant_normalization import normalize_merchant
 
@@ -593,6 +599,12 @@ class ImportManager(QObject):
         self.parent = parent
         self.progress_dialog = None
         self.import_thread = None
+        # The PDF import session: owned from the start of parsing until the
+        # summary or cancellation completes, including the time the worksheet
+        # dialog is open. Fields: phase ("parse" | "review" | "post"), thread,
+        # data, post, dialog, files, started_at, merged, merge_errors. There is
+        # no outcome field: the outcome is computed at each log write site.
+        self._pdf_session = None
 
     # ------------------------------------------------------------ lifecycle
     def _active_import_thread(self):
@@ -608,7 +620,8 @@ class ImportManager(QObject):
             return None
 
     def is_import_running(self) -> bool:
-        return self._active_import_thread() is not None
+        return (self._pdf_session is not None
+                or self._active_import_thread() is not None)
 
     def _refuse_second_import(self) -> bool:
         """True when an import is already running (and the user was told)."""
@@ -620,16 +633,8 @@ class ImportManager(QObject):
             "another one.")
         return True
 
-    def shutdown(self, timeout_ms: int = 5000) -> bool:
-        """Stop the running import worker, bounded, before the ledger closes.
-
-        The workers poll ``request_cancel()`` between rows, so a clean stop
-        leaves every already-posted transaction durable. Returns True when the
-        thread is no longer running. The caller (``BudgetApp.closeEvent``)
-        closes the ledger only after this returns.
-        """
-        thread = self.import_thread
-        self.import_thread = None
+    def _stop_thread(self, thread, timeout_ms: int) -> bool:
+        """Ask ``thread`` to cancel and wait for it, bounded; True when stopped."""
         if thread is None:
             return True
         try:
@@ -646,13 +651,139 @@ class ImportManager(QObject):
                     thread.wait(2000)
                 except RuntimeError:
                     pass
-            return not thread.isRunning()
+            try:
+                return not thread.isRunning()
+            except RuntimeError:
+                return True
         except RuntimeError:
             # Already deleted: nothing is running.
             return True
         except Exception as error:
             logger.warning("Could not stop the import thread cleanly: %s", error)
             return False
+
+    def shutdown(self, timeout_ms: int = 5000) -> bool:
+        """Stop the running import worker, bounded, before the ledger closes.
+
+        A PDF import session stores its active worker (parse, worksheet post or
+        declined-match post) on ``session["thread"]``; while the worksheet is in
+        review, shutdown rejects the open dialog instead and lets the normal
+        rejected path log ``cancelled_at_dialog`` and finish the session. OFX
+        and CSV keep the ``self.import_thread`` path. The workers poll
+        ``request_cancel()`` between rows, so a clean stop leaves every
+        already-posted transaction durable. Returns True when the thread is no
+        longer running. The caller (``BudgetApp.closeEvent``) closes the ledger
+        only after this returns.
+        """
+        session = self._pdf_session
+        if session is not None:
+            dialog = session.get("dialog")
+            if dialog is not None:
+                try:
+                    dialog.reject()
+                except RuntimeError:
+                    pass
+                # Do not clear the session here: the dialog's exec() returns
+                # and the normal rejected path logs cancelled_at_dialog and
+                # calls _finish_pdf_session().
+                return True
+            thread = session.get("thread")
+            stopped = self._stop_thread(thread, timeout_ms)
+            self._finish_pdf_session()
+            return stopped
+        thread = self.import_thread
+        self.import_thread = None
+        return self._stop_thread(thread, timeout_ms)
+
+    # ------------------------------------------------------- PDF import session
+    def _finish_pdf_session(self):
+        """The one teardown helper for a PDF import session.
+
+        Closes the progress dialog if any, clears the session and
+        ``self.import_thread`` and re-enables ``btn_import_pdf`` when the
+        window has it. Every terminal PDF path calls it explicitly.
+        """
+        self._close_progress()
+        self._pdf_session = None
+        self.import_thread = None
+        if hasattr(self.parent, "btn_import_pdf"):
+            try:
+                self.parent.btn_import_pdf.setEnabled(True)
+            except RuntimeError:
+                pass
+
+    def _log_files(self, session, data=None):
+        """The run-log ``files`` list: from data.files, else the session paths.
+
+        No hashing happens here: a file record carries the hash computed when
+        prepare read the file; a file whose hash/parse failed has ``None``.
+        """
+        if data is not None:
+            return [{"name": record.file_name, "sha256": record.sha256}
+                    for record in data.files]
+        files = (session or {}).get("files") or []
+        return [{"name": os.path.basename(str(path)), "sha256": None}
+                for path in files]
+
+    def _open_progress(self, label: str):
+        """Show the modal progress dialog; Cancel asks the active worker to stop."""
+        self.progress_dialog = QProgressDialog(
+            label, "Cancel", 0, 100, self.parent)
+        self.progress_dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        self.progress_dialog.setAutoClose(True)
+        self.progress_dialog.setMinimumDuration(500)
+        self.progress_dialog.show()
+        self.progress_dialog.canceled.connect(self._cancel_active_pdf_worker)
+
+    def _close_progress(self):
+        dialog = self.progress_dialog
+        self.progress_dialog = None
+        if dialog is not None:
+            try:
+                dialog.close()
+            except RuntimeError:
+                pass
+
+    def _cancel_active_pdf_worker(self):
+        """Progress-dialog Cancel: ask the session's active worker to stop."""
+        session = self._pdf_session
+        if session is None:
+            return
+        thread = session.get("thread")
+        request_cancel = getattr(thread, "request_cancel", None)
+        if callable(request_cancel):
+            try:
+                request_cancel()
+            except RuntimeError:
+                pass
+
+    def _wire_pdf_thread(self, thread, finished_slot):
+        """Connect one PDF worker's signals; progress Cancel asks it to stop."""
+        thread.progress_signal.connect(self._update_progress)
+        thread.finished_signal.connect(finished_slot)
+        thread.error_signal.connect(self._on_pdf_error)
+        # Real QThreads own their C++ object; fakes in tests need not provide
+        # QThread.finished, so the deleteLater hook is optional.
+        finished = getattr(thread, "finished", None)
+        delete_later = getattr(thread, "deleteLater", None)
+        if finished is not None and callable(delete_later):
+            try:
+                finished.connect(delete_later)
+            except Exception:
+                pass
+
+    def _declined_match_keys(self, data, rejections):
+        """Map declined-match rejections to staged Possible match row keys."""
+        rejected_ids = set()
+        for tx in rejections or []:
+            imported_id = tx.get("imported_id") if isinstance(tx, dict) else None
+            if imported_id:
+                rejected_ids.add(imported_id)
+        if not rejected_ids:
+            return []
+        return [row.row_key for row in data.rows
+                if row.state == POSSIBLE_MATCH and not row.dropped
+                and row.imported_id in rejected_ids]
 
     def start_pdf_import(self, bank: Optional[str], statement_type: str):
         if self._refuse_second_import():
@@ -676,21 +807,372 @@ class ImportManager(QObject):
                 QMessageBox.warning(self.parent, "Account Not Created", message)
                 return
 
-        self.progress_dialog = QProgressDialog("Importing PDF Statements...", "Cancel", 0, 100, self.parent)
-        self.progress_dialog.setWindowModality(Qt.WindowModality.WindowModal)
-        self.progress_dialog.setAutoClose(True)
-        self.progress_dialog.setMinimumDuration(500)
-        self.progress_dialog.show()
+        session = {
+            "phase": "parse",
+            "thread": None,
+            "data": None,
+            "post": None,
+            "dialog": None,
+            "files": list(files),
+            "started_at": datetime.now(),
+            "merged": 0,
+            "merge_errors": [],
+        }
+        self._pdf_session = session
 
-        self.import_thread = PDFImportThread(files=files, ledger=self.gl, bank=bank, statement_type=statement_type)
-        self.import_thread.progress_signal.connect(self._update_progress)
-        self.import_thread.finished_signal.connect(self._on_pdf_finished)
-        self.import_thread.error_signal.connect(self._on_import_error)
-        self.import_thread.finished.connect(self.import_thread.deleteLater)
+        thread = PdfWorksheetThread(
+            files, self.gl, bank=bank, statement_type=statement_type)
+        session["thread"] = thread
+        session["phase"] = "parse"
+        self._open_progress("Importing PDF Statements...")
+        self._wire_pdf_thread(thread, self._on_pdf_worksheet_ready)
 
         if hasattr(self.parent, 'btn_import_pdf'):
             self.parent.btn_import_pdf.setEnabled(False)
-        self.import_thread.start()
+        thread.start()
+
+    def _on_pdf_worksheet_ready(self, data):
+        """Parse finished: open the worksheet or log a parse cancel."""
+        session = self._pdf_session
+        self._close_progress()
+        if session is None:
+            return
+        if data.cancelled:
+            record = build_run_record(
+                "cancelled_during_parse", self._log_files(session), data=None)
+            append_import_run(config.IMPORT_RUN_LOG_PATH, record)
+            self._finish_pdf_session()
+            return
+
+        session["data"] = data
+        session["phase"] = "review"
+        dialog = ImportWorksheetDialog(
+            data, self.gl, self.parent,
+            is_dark=getattr(self.parent, "is_dark_mode", False))
+        session["dialog"] = dialog
+        try:
+            result = dialog.exec()
+        finally:
+            session["dialog"] = None
+        if self._pdf_session is None:
+            # An error while the dialog was open already finished the session.
+            return
+        if result != QDialog.DialogCode.Accepted:
+            self._on_pdf_dialog_closed(data)
+            return
+
+        action, action_keys = dialog.action()
+        if action == "post":
+            session["phase"] = "post"
+            thread = PdfPostThread(data, action_keys, self.gl)
+            session["thread"] = thread
+            self._open_progress("Posting PDF transactions...")
+            self._wire_pdf_thread(thread, self._on_pdf_posted)
+            thread.start()
+        elif action in ("review", "done"):
+            # No post worker: the empty summary is stored on the session and
+            # _on_pdf_finished runs the merge dialog (Review) or summary (Done).
+            empty = PostSummary(data.run_id, 0, 0, [], 0, False, 0)
+            session["post"] = empty
+            self._on_pdf_finished(0, build_review_dict(data, empty))
+        else:
+            self._on_pdf_dialog_closed(data)
+
+    def _on_pdf_dialog_closed(self, data):
+        """The worksheet was closed without a primary action: nothing posts."""
+        session = self._pdf_session
+        if session is None:
+            return
+        has_rows = bool(data.rows) if data is not None else False
+        has_error = bool(data is not None and any(
+            record.error for record in data.files))
+        if not has_rows:
+            outcome = "parse_failed" if has_error else "no_rows"
+        else:
+            outcome = "cancelled_at_dialog"
+        record = build_run_record(
+            outcome, self._log_files(session, data), data=data)
+        append_import_run(config.IMPORT_RUN_LOG_PATH, record)
+        self._finish_pdf_session()
+
+    def _on_pdf_posted(self, post):
+        """The worksheet post worker finished: store the summary and continue."""
+        self._close_progress()
+        session = self._pdf_session
+        if session is None:
+            return
+        session["post"] = post
+        data = session.get("data")
+        if data is None:
+            return
+        self._on_pdf_finished(post.imported, build_review_dict(data, post))
+
+    def _on_pdf_declined_finished(self, declined_post):
+        """The declined-match post worker finished: merge summaries and finish."""
+        self._close_progress()
+        session = self._pdf_session
+        if session is None:
+            return
+        data = session.get("data")
+        post = session.get("post")
+        if data is None or post is None:
+            return
+        self._complete_pdf_summary(
+            data, post,
+            declined=declined_post,
+            merged=session.get("merged", 0) or 0,
+            merge_errors=list(session.get("merge_errors", []) or []),
+        )
+
+    def _on_pdf_error(self, message):
+        """A PDF worker raised an unexpected error: log, clean up, show the box."""
+        session = self._pdf_session
+        self._close_progress()
+        if session is None:
+            self.import_thread = None
+            if hasattr(self.parent, "btn_import_pdf"):
+                try:
+                    self.parent.btn_import_pdf.setEnabled(True)
+                except RuntimeError:
+                    pass
+            QMessageBox.critical(self.parent, "Import Error", message)
+            return
+        dialog = session.get("dialog")
+        if dialog is not None:
+            try:
+                dialog.reject()
+            except RuntimeError:
+                pass
+            session["dialog"] = None
+        outcome = "post_failed" if session.get("phase") == "post" else "parse_failed"
+        data = session.get("data")
+        record = build_run_record(
+            outcome, self._log_files(session, data), data=data,
+            post=session.get("post"))
+        append_import_run(config.IMPORT_RUN_LOG_PATH, record)
+        self._finish_pdf_session()
+        QMessageBox.critical(self.parent, "Import Error", message)
+
+    def _complete_pdf_summary(self, data, post, declined, merged, merge_errors):
+        """The single summary/log layer after the merge decision.
+
+        ``declined`` is the second worker's summary (or None); this is the only
+        layer that calls ``merge_summaries``. The outcome follows Decision 22
+        on the merged summary; the log is written before the summary box.
+        """
+        session = self._pdf_session
+        merged_post = merge_summaries(post, declined) if declined is not None else post
+        final_posted = merged_post.imported
+        possible = sum(1 for row in data.rows
+                       if row.state == POSSIBLE_MATCH and not row.dropped)
+        if merged_post.cancelled:
+            outcome = "cancelled_during_post"
+        elif final_posted > 0:
+            outcome = "posted"
+        elif merged_post.accepted > 0:
+            outcome = "post_failed"
+        elif possible > 0:
+            outcome = "duplicates_only"
+        else:
+            outcome = "nothing_to_post"
+
+        merged_count = merged or 0
+        merge_error_list = list(merge_errors or [])
+        record = build_run_record(
+            outcome, self._log_files(session, data), data=data,
+            post=merged_post, merged=merged_count)
+        append_import_run(config.IMPORT_RUN_LOG_PATH, record)
+
+        review = build_review_dict(data, merged_post)
+        title, summary, needs_review, detail_lines, warn = self._compose_pdf_summary(
+            review=review,
+            final_posted=final_posted,
+            cancelled=merged_post.cancelled,
+            accepted=merged_post.accepted,
+            merged=merged_count,
+            merge_errors=merge_error_list,
+        )
+        self._show_pdf_summary(title, summary, needs_review, detail_lines, warn)
+        self._finish_pdf_session()
+        self.data_imported.emit()
+
+    def _compose_pdf_summary(self, review, final_posted, cancelled, accepted,
+                             merged, merge_errors):
+        """Decision 18 copy and the box title for any final posted count.
+
+        Shared by the session path and direct callers of ``_on_pdf_finished``.
+        The leading sentence is never "Imported 0 transactions successfully.";
+        a cancelled or merges-only sentence never mentions already-imported
+        rows; the old "Skipped N line(s) already imported" append only applies
+        when rows were actually posted.
+        """
+        skipped = review.get("skipped_lines", []) or []
+        mismatches = review.get("balance_mismatches", []) or []
+        unverified = review.get("unverified_count", 0) or 0
+        rejected = review.get("rejected_by_ledger", []) or []
+        not_posted = review.get("not_posted", []) or []
+        duplicates = review.get("skipped_duplicates", 0) or 0
+        merge_errors = list(merge_errors or [])
+
+        if final_posted > 0:
+            if cancelled:
+                total_intended = accepted if accepted is not None else final_posted
+                summary = (
+                    f"Posted {final_posted} of {total_intended} rows before "
+                    "cancelling.")
+            else:
+                summary = f"Imported {final_posted} transactions successfully."
+        else:
+            if cancelled:
+                summary = "Nothing was posted; the import was cancelled."
+            elif merged > 0:
+                if merged == 1:
+                    summary = ("Nothing was posted. 1 possible duplicate was "
+                               "merged into existing rows.")
+                else:
+                    summary = (f"Nothing was posted. {merged} possible "
+                               "duplicates were merged into existing rows.")
+            elif duplicates > 0:
+                summary = (
+                    f"Nothing new was posted. Skipped {duplicates} line(s) "
+                    "already imported from this statement (duplicate statement id).")
+            else:
+                summary = "Nothing was posted."
+
+        if duplicates and final_posted > 0:
+            summary += (
+                f"\n\nSkipped {duplicates} line(s) already imported from this "
+                "statement (duplicate statement id).")
+
+        needs_review = bool(
+            skipped or mismatches or unverified or not_posted or rejected
+            or merge_errors)
+        if needs_review:
+            parts = []
+            if skipped:
+                parts.append(f"{len(skipped)} line(s) could not be parsed as transactions")
+            if mismatches:
+                parts.append(f"{len(mismatches)} transaction(s) failed a balance sanity check")
+            if unverified:
+                parts.append(f"{unverified} transaction(s) could not be balance-checked")
+            if not_posted:
+                parts.append(f"{len(not_posted)} row(s) were not posted")
+            if rejected:
+                parts.append(f"{len(rejected)} transaction(s) were rejected by the ledger")
+            if merge_errors:
+                parts.append(f"{len(merge_errors)} suggested merge(s) could not be applied")
+            summary += ("\n\nHowever, " + "; ".join(parts)
+                        + ". Please review before trusting this import.")
+
+        if needs_review:
+            title = "Import Complete - Review Needed"
+        elif final_posted > 0 and not cancelled:
+            title = "Success"
+        else:
+            title = "Import Complete"
+
+        detail_lines = []
+        if not_posted:
+            detail_lines.append("=== Rows not posted ===")
+            for item in not_posted[:50]:
+                detail_lines.append(
+                    f"[{item.get('file', '')}] {item.get('date', '')} - "
+                    f"{item.get('description', '')}: {item.get('reason', '')}")
+            if len(not_posted) > 50:
+                detail_lines.append(f"... and {len(not_posted) - 50} more")
+            detail_lines.append("")
+        if skipped:
+            detail_lines.append("=== Lines that could not be parsed ===")
+            for item in skipped[:50]:
+                detail_lines.append(
+                    f"[{item['file']}] {item['reason']}\n    {item['line']}")
+            if len(skipped) > 50:
+                detail_lines.append(f"... and {len(skipped) - 50} more")
+            detail_lines.append("")
+        if mismatches:
+            detail_lines.append("=== Transactions that failed the balance check ===")
+            for item in mismatches[:50]:
+                detail_lines.append(
+                    f"[{item['file']}] {item['date']} - {item['description']}: "
+                    f"{item['detail']}")
+            if len(mismatches) > 50:
+                detail_lines.append(f"... and {len(mismatches) - 50} more")
+            detail_lines.append("")
+        if rejected:
+            detail_lines.append("=== Transactions rejected by the ledger ===")
+            for item in rejected[:50]:
+                detail_lines.append(
+                    f"[{item['file']}] {item['date']} - {item['description']}: "
+                    f"{item['reason']}")
+            if len(rejected) > 50:
+                detail_lines.append(f"... and {len(rejected) - 50} more")
+            detail_lines.append("")
+        if merge_errors:
+            detail_lines.append("=== Suggested merges that could not be applied ===")
+            detail_lines.extend(f"- {message}" for message in merge_errors)
+            detail_lines.append("")
+
+        warn = bool(skipped or mismatches or merge_errors)
+        return title, summary, needs_review, detail_lines, warn
+
+    def _show_pdf_summary(self, title, summary, needs_review, detail_lines, warn):
+        """The no-review branch is the static information box; only the
+        needs-review branch builds a QMessageBox instance."""
+        if needs_review:
+            box = QMessageBox(self.parent)
+            box.setIcon(
+                QMessageBox.Icon.Warning if warn else QMessageBox.Icon.Information)
+            box.setWindowTitle(title)
+            box.setText(summary)
+            if detail_lines:
+                box.setDetailedText("\n".join(detail_lines))
+            box.setStandardButtons(QMessageBox.StandardButton.Ok)
+            box.exec()
+        else:
+            QMessageBox.information(self.parent, title, summary)
+
+    def _on_pdf_finished_direct(self, imported_count: int, review: dict):
+        """The direct-caller path (no PDF session): old summary flow, no log.
+
+        The merge dialog still runs ``_process_confirmed_matches`` and the
+        ``_process_rejected_matches`` fallback; the leading sentence and box
+        title follow Decision 18 like the session path.
+        """
+        self.import_thread = None
+        self._close_progress()
+        if hasattr(self.parent, "btn_import_pdf"):
+            try:
+                self.parent.btn_import_pdf.setEnabled(True)
+            except RuntimeError:
+                pass
+
+        suggested_matches = review.get("suggested_matches", [])
+        merge_errors: List[str] = []
+        merged = 0
+        if suggested_matches:
+            dialog = SuggestedMatchesDialog(suggested_matches, self.gl, self.parent)
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                confirmations = dialog.get_confirmations()
+                merge_errors = self._process_confirmed_matches(confirmations)
+                merged = len(confirmations) - len(merge_errors)
+                rejected_count = self._process_rejected_matches(
+                    dialog.get_rejections(), source="pdf")
+                imported_count += rejected_count
+
+        cancelled = bool(review.get("cancelled", False))
+        accepted = review.get("accepted")
+        if accepted is None:
+            accepted = imported_count
+        title, summary, needs_review, detail_lines, warn = self._compose_pdf_summary(
+            review=review,
+            final_posted=imported_count,
+            cancelled=cancelled,
+            accepted=accepted,
+            merged=merged,
+            merge_errors=merge_errors,
+        )
+        self._show_pdf_summary(title, summary, needs_review, detail_lines, warn)
+        self.data_imported.emit()
 
     def start_ofx_import(self):
         if self._refuse_second_import():
@@ -756,83 +1238,63 @@ class ImportManager(QObject):
         QMessageBox.critical(self.parent, "Import Error", error_message)
 
     def _on_pdf_finished(self, imported_count: int, review: dict):
-        self.import_thread = None
-        if self.progress_dialog:
-            self.progress_dialog.close()
-            self.progress_dialog = None
-        if hasattr(self.parent, 'btn_import_pdf'):
-            self.parent.btn_import_pdf.setEnabled(True)
+        """Summary / SuggestedMatchesDialog logic for PDF runs.
 
-        skipped = review.get("skipped_lines", [])
-        mismatches = review.get("balance_mismatches", [])
-        unverified = review.get("unverified_count", 0)
+        With an active PDF session it uses the session's ``data`` and ``post``
+        and routes through ``_complete_pdf_summary`` (log, summary, finish,
+        ``data_imported``). Direct callers without a session keep the old
+        summary path and the ``_process_rejected_matches`` fallback.
+        """
+        session = self._pdf_session
+        if session is None:
+            self._on_pdf_finished_direct(imported_count, review)
+            return
+        data = session.get("data")
+        post = session.get("post")
+        if data is None or post is None:
+            self._on_pdf_finished_direct(imported_count, review)
+            return
+
+        # A cancelled worksheet post skips the merge dialog and the declined
+        # worker entirely: nothing more may be posted after a cancel.
+        if post.cancelled:
+            self._complete_pdf_summary(
+                data, post, declined=None, merged=0, merge_errors=[])
+            return
+
         suggested_matches = review.get("suggested_matches", [])
-        rejected = review.get("rejected_by_ledger", [])
-        duplicates = review.get("skipped_duplicates", 0)
-        merge_errors: List[str] = []
-
         if suggested_matches:
             dialog = SuggestedMatchesDialog(suggested_matches, self.gl, self.parent)
-            if dialog.exec() == QDialog.DialogCode.Accepted:
-                merge_errors = self._process_confirmed_matches(dialog.get_confirmations())
-                rejected_count = self._process_rejected_matches(dialog.get_rejections(), source="pdf")
-                imported_count += rejected_count
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                self._complete_pdf_summary(
+                    data, post, declined=None, merged=0, merge_errors=[])
+                return
+            confirmations = dialog.get_confirmations()
+            rejections = dialog.get_rejections()
+            merge_errors = self._process_confirmed_matches(confirmations)
+            merged = len(confirmations) - len(merge_errors)
+            declined_keys = self._declined_match_keys(data, rejections)
+            if declined_keys:
+                # Declined Possible matches post in a second worker through the
+                # same writer; the merge counts ride on the session because the
+                # worker's finished_signal carries only its PostSummary.
+                session["merged"] = merged
+                session["merge_errors"] = merge_errors
+                session["phase"] = "post"
+                thread = PdfPostThread(
+                    data, declined_keys, self.gl, allow_possible_match=True)
+                session["thread"] = thread
+                self._open_progress("Posting declined matches...")
+                self._wire_pdf_thread(thread, self._on_pdf_declined_finished)
+                thread.start()
+                return
+            self._complete_pdf_summary(
+                data, post, declined=None, merged=merged,
+                merge_errors=merge_errors)
+            return
 
-        summary = f"Imported {imported_count} transactions successfully."
-        needs_review = bool(skipped or mismatches or unverified or rejected or merge_errors)
-
-        if duplicates:
-            # Re-importing a statement must be idempotent, but the user still
-            # needs to be told some rows were skipped as already imported.
-            summary += (f"\n\nSkipped {duplicates} line(s) already imported from "
-                        "this statement (duplicate statement id).")
-
-        if needs_review:
-            parts = []
-            if skipped: parts.append(f"{len(skipped)} line(s) could not be parsed as transactions")
-            if mismatches: parts.append(f"{len(mismatches)} transaction(s) failed a balance sanity check")
-            if unverified: parts.append(f"{unverified} transaction(s) could not be balance-checked")
-            if rejected: parts.append(f"{len(rejected)} transaction(s) were rejected by the ledger")
-            if merge_errors: parts.append(f"{len(merge_errors)} suggested merge(s) could not be applied")
-            summary += "\n\nHowever, " + "; ".join(parts) + ". Please review before trusting this import."
-
-            box = QMessageBox(self.parent)
-            box.setIcon(QMessageBox.Icon.Warning if (skipped or mismatches or merge_errors)
-                        else QMessageBox.Icon.Information)
-            box.setWindowTitle("Import Complete - Review Needed")
-            box.setText(summary)
-
-            detail_lines = []
-            if merge_errors:
-                detail_lines.append("=== Suggested merges that could not be applied ===")
-                detail_lines.extend(f"- {message}" for message in merge_errors)
-                detail_lines.append("")
-            if skipped:
-                detail_lines.append("=== Lines that could not be parsed ===")
-                for item in skipped[:50]: detail_lines.append(f"[{item['file']}] {item['reason']}\n    {item['line']}")
-                if len(skipped) > 50: detail_lines.append(f"... and {len(skipped) - 50} more")
-                detail_lines.append("")
-            if mismatches:
-                detail_lines.append("=== Transactions that failed the balance check ===")
-                for item in mismatches[:50]: detail_lines.append(f"[{item['file']}] {item['date']} - {item['description']}: {item['detail']}")
-                if len(mismatches) > 50: detail_lines.append(f"... and {len(mismatches) - 50} more")
-            if rejected:
-                # The summary only carries the rejected count; without the rows
-                # and reasons here the user cannot tell what failed or why.
-                detail_lines.append("=== Transactions rejected by the ledger ===")
-                for item in rejected[:50]:
-                    detail_lines.append(
-                        f"[{item['file']}] {item['date']} - {item['description']}: {item['reason']}")
-                if len(rejected) > 50: detail_lines.append(f"... and {len(rejected) - 50} more")
-                detail_lines.append("")
-            if detail_lines: box.setDetailedText("\n".join(detail_lines))
-
-            box.setStandardButtons(QMessageBox.StandardButton.Ok)
-            box.exec()
-        else:
-            QMessageBox.information(self.parent, "Success", summary)
-
-        self.data_imported.emit()
+        self._complete_pdf_summary(
+            data, post, declined=None, merged=0, merge_errors=[])
 
     def _on_ofx_finished(self, imported_count: int, review: dict):
         self.import_thread = None

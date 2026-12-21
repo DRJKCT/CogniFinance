@@ -1,0 +1,12 @@
+{
+  "b7bda08e688ae5a8": {
+    "public_key": "XO4n3PnVs7kcE4EtiCbFWINQI2c0CJp1Ii5HQTcUGc8=",
+    "label": "desktop",
+    "pinned_at": "2026-12-21T14:51:28.871701+00:00"
+  },
+  "4287706f2072e12a": {
+    "public_key": "BxJx2Vs02C8u6EbAZ37XrHXsxh1EIMfdyTVYgv5uA8s=",
+    "label": "phone",
+    "pinned_at": "2026-12-21T14:51:28.877664+00:00"
+  }
+}

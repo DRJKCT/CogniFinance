@@ -1,0 +1,5 @@
+symbol,date,price
+AAPL,2026-01-02,123.45
+AAPL,2026-01-03,NaN
+AAPL,2026-01-04,Infinity
+AAPL,2026-01-05,-Infinity

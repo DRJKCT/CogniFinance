@@ -1,5 +1,5 @@
 Project Overview
-CogniFinance is a personal-finance desktop application (PyQt6) built on a strict double-entry ledger with full-database encryption. It has two presentations over the same engines: Pro Mode (the full set of tabs) and Simple Mode (a smaller Home / Money / Plans / Reports surface). Feature work is considered complete; the current phase is tightening, and the review record for that work lives in docs/briefs/.
+CogniFinance is a personal-finance desktop application (PySide6) built on a strict double-entry ledger with full-database encryption. It has two presentations over the same engines: Pro Mode (the full set of tabs) and Simple Mode (a smaller Home / Money / Plans / Reports surface). Feature work is considered complete; the current phase is tightening, and the review record for that work lives in docs/briefs/.
 
 Key Architectural Pillars
 Core accounting (ledger.py, period_lock.py, schema_migrations.py):
@@ -13,7 +13,7 @@ Integrity checks (integrity_checker.py, deep_integrity_checker.py, audit_tab.py)
 - Both checkers run a pytest subset in a child process and judge it from the output: a corruption line, "no tests ran", a reported failure or a nonzero exit all count as failure. Neither drops an output line.
 - The audit tab's "Verify chains now" button runs ledger.verify_audit_chain_integrity and records the result under sql_ledger_meta['account_last_verify'].
 Presentation (ui_main.py, shell_config.py, simple_mode.py):
-- PyQt6, sidebar navigation, light and dark themes. The presentations share engines and forms, and a parity test asserts that the same action leaves the same ledger on both.
+- PySide6, sidebar navigation, light and dark themes. The presentations share engines and forms, and a parity test asserts that the same action leaves the same ledger on both.
 
 How to run and test
 - Interpreter: C:\Users\Jeremy\Project\.venv\Scripts\python.exe (Python 3.14). The system Python has no pytest.

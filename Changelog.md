@@ -50,6 +50,70 @@ screen, the Money header count and the locked notice all read it.
     `test/ui/test_simple_review_nav.py`, plus the sidebar, cross-mode refresh
     and app-smoke updates.
 
+**Pre-write import worksheet**
+PDF statements are now parsed into an in-memory worksheet first: a modal
+dialog shows a one-line verdict, the per-file census and validation coverage,
+and every staged row exception-first. Nothing is posted until the user
+confirms; Close/Cancel always leaves the ledger unchanged. The application path
+is `PdfWorksheetThread` → `ImportWorksheetDialog` → `PdfPostThread`; the old
+`PDFImportThread` remains only as a compatibility composition for direct
+callers and tests. No schema change, no new dependency, no model call, and
+OFX/QFX/CSV/investment imports are untouched.
+
+*   **Date rule:** a statement date that does not parse is `Cannot post`
+    ("Date could not be read: '…'") instead of posting with today's date. The
+    worksheet never falls back to today; the edit dialog accepts only
+    `YYYY-MM-DD`, and an edited row keeps the statement id computed at
+    prepare.
+*   **Pre-write preflight:** a row the ledger would refuse (missing account,
+    no FX rate, unsupported foreign-currency shape, locked period) is detected
+    in prepare and shown with the ledger's own reason; the post-time refusal
+    stays as the backstop. `Missing account` uses the ledger's exact account
+    membership test.
+*   **States and selection:** `Ready`, `Unverified`, `Needs a check`,
+    `Cannot post`, `Already imported`, `Possible match`, plus a `Dropped` flag.
+    Ready/Unverified are checked by default; Needs a check is unchecked and
+    cannot post until ticked; Cannot post, Already imported and Possible match
+    are uncheckable, and Edit/Drop are disabled for the last two. `Dropped`
+    rows are excluded from accepted/posted, not-posted details and the verdict
+    state counts.
+*   **Census and coverage:** Tangerine bank statements carry an independent
+    `rows_on_document` count (after the skip-keyword and opening/closing-balance
+    filters, with a non-zero transaction amount) in both parser return dicts;
+    a known shortfall disables "Post N rows" until acknowledged. Other formats
+    say completeness cannot be checked. Coverage is recomputed from the rows'
+    current states; an amount edit clears `balance_check`, so the row becomes
+    `Unverified`.
+*   **Declined-match routing:** suggested duplicates are shown as `Possible
+    match` and still decided by `SuggestedMatchesDialog` after posting;
+    confirmed merges use the existing edit path, while a declined match is
+    posted by a second `PdfPostThread` through the same single writer
+    (`worksheet.post_worksheet_rows`). `merged` counts successful merges only;
+    `accepted` is the total intended (worksheet batch + declined keys) and
+    `posted` includes the declined-match posts.
+*   **`unverified_count` follows the dialog:** the summary counts rows in the
+    `Unverified` state, so CIBC and credit-card imports report how many rows
+    could not be balance-checked instead of 0.
+*   **Run log:** one JSON line per terminal outcome in
+    `STATE_DIR/import_runs.jsonl` (500-line cap, `config.IMPORT_RUN_LOG_PATH`),
+    written by `import_manager` after the merge decision from the four sites:
+    `cancelled_during_parse`, `cancelled_at_dialog`/`no_rows`/`parse_failed`,
+    `_complete_pdf_summary` (`posted`, `cancelled_during_post`, `post_failed`,
+    `duplicates_only`, `nothing_to_post`) and `_on_pdf_error`. It carries file
+    names and hashes only, never amounts, descriptions or account names.
+*   **Summary copy:** the leading sentence is never "Imported 0 transactions
+    successfully."; cancelled, merges-only, already-imported and nothing-posted
+    cases get their own sentence, the "However, …" line lists rows not posted
+    too, and "Success" is used only when rows were posted, the run was not
+    cancelled and nothing needs review.
+*   **Tests:** `test/test_worksheet.py`, `test/test_import_run_log.py`,
+    `test/test_import_worksheet_dialog.py`, `test/test_parser_census.py`,
+    `test/test_import_manager_pdf_worksheet.py`, plus the updated
+    `test/test_p1_7_concurrency_hardening.py` and the unchanged PDF/identity/
+    parser suites through the compatibility wrapper. `AGENTS.md` now names
+    PySide6 in both occurrences, and the Simple tour's import step says PDF
+    bank statements are previewed before posting.
+
 
 [0.9.73] - Auto-lock hardening
 

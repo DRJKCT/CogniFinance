@@ -1,137 +1,188 @@
-import os
-import hashlib
+"""
+pdf_import.py ver 0.3
+For CogniFinance ver 0.9.73
+
+PDF statement import workers for the pre-write import worksheet (Local AI
+Slice 1).
+
+The application path is two workers around the modal worksheet:
+
+  PdfWorksheetThread  -- parses the selected PDFs into an in-memory
+                         WorksheetData; writes nothing;
+  ImportWorksheetDialog -- the user accepts, edits or drops the staged rows;
+  PdfPostThread       -- posts the accepted rows (or the declined Possible
+                         match rows) through worksheet.post_worksheet_rows.
+
+``PDFImportThread`` remains only as a compatibility composition for existing
+direct callers and tests: it prepares, accepts every postable row
+(Ready, Unverified, Needs a check), posts through the same writer and returns
+the legacy review dict. It writes no run log and shows no dialog.
+
+``normalize_statement_date`` and ``lines_for_posting`` are re-exported from
+``import_rules`` for existing imports.
+"""
+
+from __future__ import annotations
+
 import logging
-from datetime import datetime
-from decimal import Decimal
+import os
 
 from PySide6.QtCore import QThread, Signal
 
+from import_rules import lines_for_posting, normalize_statement_date
+from ofx_import import (
+    category_leg_index,
+    record_merchant_learning_for_last_transaction,
+)
 from parser_integration import parse_statement_to_transactions
-from reconciliation_matcher import extract_suggested_matches
-from ofx_import import record_merchant_learning_for_last_transaction, category_leg_index
+from row_source import DeterministicRowSource, RowSource
+from worksheet import (
+    POSSIBLE_MATCH,
+    build_review_dict,
+    post_worksheet_rows,
+    postable_keys,
+    prepare_worksheet,
+)
 
 logger = logging.getLogger(__name__)
 
+__all__ = [
+    "PDFImportThread",
+    "PdfPostThread",
+    "PdfWorksheetThread",
+    "lines_for_posting",
+    "normalize_statement_date",
+]
 
-def normalize_statement_date(
-    value: str | None,
-    reference_date: datetime | None = None,
-) -> str | None:
+
+def _merchant_learning(ledger, tx, row) -> None:
+    """Stage merchant learning for the row that was just posted.
+
+    Looks up ``record_merchant_learning_for_last_transaction`` and
+    ``category_leg_index`` in the module globals at call time, so tests that
+    monkeypatch ``pdf_import`` keep their seam. The declined ``Possible match``
+    path passes ``merchant_key``, ``merchant_display`` and
+    ``category_suggested``; ``category_line_index`` is always passed.
     """
-    Convert common statement date formats to YYYY-MM-DD.
-    Returns None if parsing fails.
-    """
-    if not value:
-        return None
+    kwargs = {"category_line_index": category_leg_index(tx)}
+    if getattr(row, "state", None) == POSSIBLE_MATCH:
+        kwargs["merchant_key"] = tx.get("merchant_key")
+        kwargs["merchant_display"] = tx.get("merchant_display")
+        kwargs["category_suggested"] = tx.get("category_suggested")
+    record_merchant_learning_for_last_transaction(
+        ledger, tx.get("description", ""), **kwargs)
 
-    value = value.strip()
-    ref = reference_date or datetime.now()
 
-    formats = [
-        "%Y-%m-%d",
-        "%d-%b-%Y",
-        "%d %b %Y",
-        "%b %d %Y",
-        "%b %d",
-    ]
+def _default_row_source():
+    """A late-bound deterministic source: the parser name is looked up when the
+    worker runs, preserving the ``pdf_import.parse_statement_to_transactions``
+    monkeypatch seam."""
+    return DeterministicRowSource(
+        parser=lambda path, ledger, bank=None, statement_type="auto":
+            parse_statement_to_transactions(
+                path, ledger, bank=bank, statement_type=statement_type)
+    )
 
-    for fmt in formats:
+
+class PdfWorksheetThread(QThread):
+    """Parse the selected PDFs into a ``WorksheetData``; writes nothing."""
+
+    progress_signal = Signal(int, str)
+    finished_signal = Signal(object)
+    error_signal = Signal(str)
+
+    def __init__(self, files, ledger, bank=None, statement_type="auto",
+                 row_source: RowSource | None = None, parent=None):
+        super().__init__(parent)
+        self.files = files or []
+        self.gl = ledger
+        self.bank = bank
+        self.statement_type = statement_type
+        if row_source is None:
+            row_source = _default_row_source()
+        elif not callable(getattr(row_source, "parse", None)):
+            raise TypeError(
+                "row_source must provide a callable parse(...) method")
+        self.row_source = row_source
+        self._cancelled = False
+
+    def request_cancel(self):
+        """Ask the worker to stop before the next file."""
+        self._cancelled = True
+
+    def _progress(self, fraction, message):
+        self.progress_signal.emit(int(fraction * 100), message)
+
+    def run(self):
         try:
-            dt = datetime.strptime(value, fmt)
-
-            # For formats like "Jan 5" with no year
-            if dt.year == 1900:
-                candidate = dt.replace(year=ref.year)
-                if (candidate - ref).days > 60:
-                    candidate = candidate.replace(year=ref.year - 1)
-                dt = candidate
-
-            return dt.strftime("%Y-%m-%d")
-        except ValueError:
-            continue
-
-    return None
-
-def lines_for_posting(tx: dict, ledger, date_str: str) -> list:
-    """
-    Ledger-ready lines for one parsed statement transaction.
-
-    * tx["fx"] ({account_name: FxInfo}, optional -- a parser that already
-      knows a line's native amount and rate can supply it) is attached as-is.
-    * Otherwise, if exactly one line of a TWO-line entry posts to a
-      foreign-currency account, the statement amounts are in that
-      account's own currency (checked against tx["statement_currency"]
-      when the parser supplies it): the amount is converted at the rate for
-      `date_str` and BOTH lines are restated in base, with the native
-      detail kept on the foreign line.
-    * Base-currency entries are returned untouched.
-
-    Raises ValueError (no rate on file, or a shape we can't convert safely)
-    for the caller to record against that one transaction.
-    """
-    lines = tx["lines"]
-    fx_map = tx.get("fx") or {}
-    if fx_map:
-        return [(acc, dr, cr, fx_map.get(acc)) for acc, dr, cr in lines]
-
-    foreign = [i for i, (acc, _dr, _cr) in enumerate(lines)
-               if acc in ledger.accounts and ledger.accounts[acc].currency != ledger.base_currency]
-    if not foreign:
-        return lines
-    if len(lines) != 2 or len(foreign) != 1:
-        raise ValueError(
-            "Only simple two-line statement entries can post to a foreign-currency account; "
-            "enter this one manually."
-        )
-    idx = foreign[0]
-    acc, dr, cr = lines[idx]
-    stmt_ccy = tx.get("statement_currency")
-    if stmt_ccy and ledger.accounts[acc].currency != stmt_ccy:
-        raise ValueError(
-            f"This statement is in {stmt_ccy}, but '{acc}' is a {ledger.accounts[acc].currency} account. "
-            "Posting would label the amounts with the wrong currency."
-        )
-    dr, cr = Decimal(str(dr)), Decimal(str(cr))
-    base_amount, fx = ledger.convert_to_base(acc, dr if dr > 0 else cr, date_str)
-    zero = Decimal("0.00")
-    out = []
-    for i, (a, d, c) in enumerate(lines):
-        out.append((a,
-                    base_amount if Decimal(str(d)) > 0 else zero,
-                    base_amount if Decimal(str(c)) > 0 else zero,
-                    fx if i == idx else None))
-    return out
+            data = prepare_worksheet(
+                self.files,
+                self.gl,
+                self.row_source,
+                bank=self.bank,
+                statement_type=self.statement_type,
+                progress=self._progress,
+                cancel=lambda: self._cancelled,
+            )
+            self.finished_signal.emit(data)
+        except Exception as error:
+            logger.exception("PDF Import: worksheet preparation failed")
+            self.error_signal.emit(str(error))
 
 
-def _attach_statement_ids(txs: list[dict], file_key: str, occurrence_counts: dict) -> None:
-    """Give every parsed row the stable statement-fingerprint id it posts under.
+class PdfPostThread(QThread):
+    """Post accepted staged rows (or declined Possible matches) through the
+    single writer ``worksheet.post_worksheet_rows``."""
 
-    This has to happen BEFORE the duplicate matcher runs, not only while
-    posting. A confirmed suggestion merges the parsed row into an existing
-    ledger row, and the merge copies ``parsed_tx['imported_id']`` onto that row
-    (ImportManager._process_confirmed_matches -> edit_transaction). Computing
-    the id only inside the posting loop left the merged row carrying the
-    pending row's old id, so re-importing the same PDF saw an unknown id and
-    posted the same money a second time.
-    """
-    for tx in txs:
-        date_str = normalize_statement_date(tx.get("date"))
-        if not date_str:
-            date_str = datetime.now().strftime("%Y-%m-%d")
-        desc = tx["description"]
-        amount = tx["amount"]
-        base_key = (file_key, date_str, desc[:40], f"{amount:.2f}")
-        occurrence = occurrence_counts.get(base_key, 0)
-        occurrence_counts[base_key] = occurrence + 1
-        tx["imported_id"] = f"{file_key}::{date_str}::{desc[:40]}::{amount:.2f}::{occurrence}"
-        # The statement fingerprint rides on the parsed row too: the
-        # rejected-match re-post's fallback id (ImportManager.
-        # _process_rejected_matches) must include the file key so the same row
-        # rejected from two different statements does not share one id.
-        tx["file_key"] = file_key
+    progress_signal = Signal(int, str)
+    finished_signal = Signal(object)
+    error_signal = Signal(str)
+
+    def __init__(self, data, accepted_keys, ledger,
+                 allow_possible_match: bool = False, parent=None):
+        super().__init__(parent)
+        self.data = data
+        self.accepted_keys = list(accepted_keys or [])
+        self.gl = ledger
+        self.allow_possible_match = allow_possible_match
+        self._cancelled = False
+
+    def request_cancel(self):
+        """Ask the worker to stop between rows."""
+        self._cancelled = True
+
+    def _progress(self, fraction, message):
+        self.progress_signal.emit(int(fraction * 100), message)
+
+    def run(self):
+        try:
+            summary = post_worksheet_rows(
+                self.data,
+                self.accepted_keys,
+                self.gl,
+                progress=self._progress,
+                cancel=lambda: self._cancelled,
+                merchant_learning=_merchant_learning,
+                allow_possible_match=self.allow_possible_match,
+            )
+            self.finished_signal.emit(summary)
+        except Exception as error:
+            logger.exception("PDF Import: posting failed")
+            self.error_signal.emit(str(error))
 
 
 class PDFImportThread(QThread):
+    """Compatibility composition for existing direct callers and tests.
+
+    No posting loop of its own and no dialog: it prepares the worksheet,
+    accepts every postable row (Ready, Unverified and Needs a check -- what the
+    old worker posted), posts them through ``post_worksheet_rows`` with the
+    ``pdf_import`` merchant-learning callback and returns the legacy review
+    dict (``not_posted`` folded into ``rejected_by_ledger``, suggestions tagged
+    with ``"file"``). The application path is ``PdfWorksheetThread`` ->
+    ``ImportWorksheetDialog`` -> ``PdfPostThread``. It never writes the run log.
+    """
+
     progress_signal = Signal(int, str)
     finished_signal = Signal(int, dict)
     error_signal = Signal(str)
@@ -145,7 +196,8 @@ class PDFImportThread(QThread):
         parent=None,
         check_duplicates: bool = True,
         auto_skip_green: bool = True,
-        auto_skip_yellow: bool = False
+        auto_skip_yellow: bool = False,
+        row_source: RowSource | None = None,
     ):
         super().__init__(parent)
         self.files = files or []
@@ -155,159 +207,91 @@ class PDFImportThread(QThread):
         self.check_duplicates = check_duplicates
         self.auto_skip_green = auto_skip_green
         self.auto_skip_yellow = auto_skip_yellow
+        if row_source is None:
+            row_source = _default_row_source()
+        elif not callable(getattr(row_source, "parse", None)):
+            raise TypeError(
+                "row_source must provide a callable parse(...) method")
+        self.row_source = row_source
         self._cancelled = False
 
     def request_cancel(self):
-        """Ask the worker to stop between rows (checked in run())."""
+        """Ask the worker to stop before the next file or between rows."""
         self._cancelled = True
 
+    def _progress(self, fraction, message):
+        self.progress_signal.emit(int(fraction * 100), message)
+
     def run(self):
-        review = {
-            "skipped_lines": [],
-            "balance_mismatches": [],
-            "unverified_count": 0,
-            "suggested_matches": [],  # NEW: Track duplicates
-            "rejected_by_ledger": [],  # transactions the ledger refused (e.g. no exchange rate)
-            "skipped_duplicates": 0,
-        }
         imported = 0
-        skipped_duplicates = 0
-        occurrence_counts: dict[tuple[str, str, str, str], int] = {}
-        current_file = ""
+        review = None
+        data = None
         try:
-            total_files = len(self.files)
-
-            if total_files == 0:
-                self.progress_signal.emit(100, "No files selected.")
-                self.finished_signal.emit(0, review)
+            data = prepare_worksheet(
+                self.files,
+                self.gl,
+                self.row_source,
+                bank=self.bank,
+                statement_type=self.statement_type,
+                progress=self._progress,
+                cancel=lambda: self._cancelled,
+            )
+            keys = postable_keys(data)
+            post = post_worksheet_rows(
+                data,
+                keys,
+                self.gl,
+                progress=self._progress,
+                cancel=lambda: self._cancelled,
+                merchant_learning=_merchant_learning,
+            )
+            imported = post.imported
+            review = build_review_dict(data, post, legacy=True)
+            first_error = review.get("error")
+            if imported == 0 and first_error:
+                # A run with no committed rows and at least one file error is a
+                # total failure for a direct caller: report the first error on
+                # the error channel, as the old worker did.
+                self.progress_signal.emit(100, "Import stopped after an error.")
+                self.error_signal.emit(first_error)
                 return
-
-            for i, pdf_path in enumerate(self.files):
-                if self._cancelled:
-                    break
-                file_name = current_file = os.path.basename(pdf_path)
-                with open(pdf_path, "rb") as handle:
-                    file_key = hashlib.sha256(handle.read()).hexdigest()[:16]
-                base_pct = int((i / total_files) * 100)
-
-                self.progress_signal.emit(base_pct, f"Parsing {file_name}...")
-
-                txs, diagnostics = parse_statement_to_transactions(
-                    pdf_path,
-                    self.gl,
-                    bank=self.bank,
-                    statement_type=self.statement_type,
-                )
-
-                for skipped in diagnostics.get("skipped_lines", []):
-                    review["skipped_lines"].append({"file": file_name, **skipped})
-                for mismatch in diagnostics.get("balance_mismatches", []):
-                    review["balance_mismatches"].append({"file": file_name, **mismatch})
-
-                if not txs:
-                    continue
-
-                # Attach the fingerprint id before matching so a confirmed
-                # suggestion's merge can record the statement's own id.
-                _attach_statement_ids(txs, file_key, occurrence_counts)
-
-                unique_txs, suggested_matches = extract_suggested_matches(txs, self.gl)
-                for match in suggested_matches:
-                    review["suggested_matches"].append({
-                        "file": file_name,
-                        **match
-                    })
-                txs = unique_txs
-
-                if not txs:
-                    continue
-
-                total_txs = len(txs)
-
-                for j, tx in enumerate(txs):
-                    if self._cancelled:
-                        break
-                    sub_pct = base_pct + int(((j + 1) / total_txs) * (100 / total_files))
-
-                    self.progress_signal.emit(
-                        min(sub_pct, 99),
-                        f"Recording transaction {j + 1}/{total_txs} - {file_name}",
-                    )
-
-                    raw_date = tx.get("date")
-                    date_str = normalize_statement_date(raw_date)
-                    if not date_str:
-                        date_str = datetime.now().strftime("%Y-%m-%d")
-
-                    desc = tx["description"]
-                    amount = tx["amount"]
-
-                    if tx.get("balance_check") == "unverified":
-                        review["unverified_count"] += 1
-
-                    # Computed (and attached) before matching, so a confirmed
-                    # merge and this posting run agree on the row's identity.
-                    imp_id = tx["imported_id"]
-
-                    if self.gl._imported_id_exists(imp_id):
-                        skipped_duplicates += 1
-                        continue
-
-                    try:
-                        lines = lines_for_posting(tx, self.gl, date_str)
-                        ok, msg = self.gl.record_transaction(
-                            date_str, desc, lines, imported_id=imp_id,
-                            surface="import", persist=True
-                        )
-                    except ValueError as e:
-                        ok, msg = False, str(e)
-                    if not ok:
-                        logger.warning(f"PDF Import: ledger rejected '{desc}' ({date_str}): {msg}")
-                        review["rejected_by_ledger"].append(
-                            {"file": file_name, "date": date_str, "description": desc, "reason": msg}
-                        )
-
-                    if ok:
-                        imported += 1
-                        record_merchant_learning_for_last_transaction(
-                            self.gl, desc, category_line_index=category_leg_index(tx))
-                        statement_balance = tx.get("statement_balance")
-                        contra_account = tx.get("contra_account")
-                        if statement_balance is not None and contra_account:
-                            self.gl.record_statement_balance(
-                                contra_account, date_str, statement_balance, source=file_name
-                            )
-                        elif statement_balance is not None:
-                            logger.warning(
-                                f"PDF Import: '{desc}' ({date_str}) has a statement balance "
-                                "but no contra account; the balance was not recorded.")
-
-            if self._cancelled:
+            if post.cancelled:
                 self.progress_signal.emit(100, "Import cancelled.")
-                review["cancelled"] = True
-                review["skipped_duplicates"] = skipped_duplicates
-                self.finished_signal.emit(imported, review)
-                return
-
-            self.progress_signal.emit(100, "Import complete.")
-            review["skipped_duplicates"] = skipped_duplicates
+            else:
+                self.progress_signal.emit(100, "Import complete.")
             self.finished_signal.emit(imported, review)
-
-        except Exception as e:
+        except Exception as error:
             logger.exception(
-                "PDF Import: aborted after %d transaction(s) were posted", imported)
+                "PDF Import: aborted after %d transaction(s) were posted",
+                imported)
             # Rows already committed stay committed: report them plus the
             # reason the run stopped instead of reporting a total failure.
-            review["error"] = str(e)
-            review["skipped_duplicates"] = skipped_duplicates
+            if review is None:
+                review = {
+                    "skipped_lines": [],
+                    "balance_mismatches": [],
+                    "unverified_count": 0,
+                    "suggested_matches": [],
+                    "skipped_duplicates": 0,
+                    "accepted": 0,
+                    "cancelled": False,
+                    "rejected_by_ledger": [],
+                }
+            review["error"] = str(error)
+            if data is not None and data.files:
+                failed_file = data.files[-1].file_name
+            elif self.files:
+                failed_file = os.path.basename(str(self.files[-1]))
+            else:
+                failed_file = ""
             review["rejected_by_ledger"].append({
-                "file": current_file,
+                "file": failed_file,
                 "date": "",
                 "description": "import stopped",
-                "reason": str(e),
+                "reason": str(error),
             })
             if imported:
                 self.progress_signal.emit(100, "Import stopped after an error.")
                 self.finished_signal.emit(imported, review)
             else:
-                self.error_signal.emit(str(e))
+                self.error_signal.emit(str(error))

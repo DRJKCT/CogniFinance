@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "kdf": "Argon2id",
+  "primary": {
+    "salt": "LZhXZCpbAWRSgfQ9dUcAdA==",
+    "nonce": "nBc3S+MtasJ0oLyJ",
+    "ciphertext": "lGjfdJeSp4uxxUuJ78IxfeZ0fJR0gBJ6qHV1BXBSv7czkOT6l+wCkyu2yjMh6oyS"
+  },
+  "recovery": {
+    "salt": "+MA9zZxtQqeFP+1aeTyQmQ==",
+    "nonce": "flbv5IHltIhSbyaR",
+    "ciphertext": "0tNjbtwYObu+z30P/BmlllqZbLTRuiHh6hQp5GvAIvrWH60VNj6z2edRKL33LPNn"
+  }
+}

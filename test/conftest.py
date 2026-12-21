@@ -82,6 +82,10 @@ def sandbox_security_dir(monkeypatch):
         # ui_config.json is shared by the theme/window-size writer and Settings;
         # leaving it real made every UI gate rewrite the developer's window size.
         monkeypatch.setattr(config, "UI_CONFIG_PATH", d / "ui_config.json")
+        # The import run log lives under STATE_DIR and may hold plaintext file
+        # names; no test may write the real user log. import_manager reads
+        # config.IMPORT_RUN_LOG_PATH at call time, so patching config is enough.
+        monkeypatch.setattr(config, "IMPORT_RUN_LOG_PATH", d / "import_runs.jsonl")
 
         # Modules with their own value-imported copy of a path constant
         monkeypatch.setattr(passphrase_recovery, "RECOVERY_ESCROW_PATH", d / ".recovery_escrow.json")

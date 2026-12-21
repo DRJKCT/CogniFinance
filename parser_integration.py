@@ -343,6 +343,52 @@ TANGERINE_BANK_SKIP_KEYWORDS = [
 BALANCE_TOLERANCE = Decimal("0.01")
 
 
+def count_tangerine_bank_rows(text: str) -> int:
+    """Independent row count for a Tangerine bank statement: the census oracle.
+
+    A candidate row is a non-blank line that is not consumed as an
+    opening/closing-balance line and not caught by the Tangerine bank
+    skip-keyword filter, matches ``TANGERINE_BANK_DATE_RE`` at the start, and
+    has at least two ``TANGERINE_BANK_AMOUNT_RE`` matches after the date whose
+    second-to-last match (``amounts[-2]``, the parser's transaction amount) is
+    non-zero -- the same selection the parser uses.
+
+    Keyword-skipped and opening/closing-balance date-anchored lines are not
+    counted, so they never raise a phantom shortfall. A candidate that passes
+    the filter and fails to parse (for example an empty or header-like
+    description) is still counted, so the shortfall and ``skipped_lines``
+    agree. A candidate whose non-zero transaction amount is later inferred to
+    zero by the balance trail is counted too: the parser's zero-amount drop is
+    the one counted-but-not-parsed case that can leave ``skipped_lines`` empty.
+    """
+    if not text:
+        return 0
+    count = 0
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        low = line.lower()
+        if "opening balance" in low:
+            continue
+        if "closing balance" in low:
+            continue
+        if any(kw.lower() in low for kw in TANGERINE_BANK_SKIP_KEYWORDS):
+            continue
+        date_match = TANGERINE_BANK_DATE_RE.match(line)
+        if not date_match:
+            continue
+        rest = line[date_match.end():].strip()
+        amounts = list(TANGERINE_BANK_AMOUNT_RE.finditer(rest))
+        if len(amounts) < 2:
+            continue
+        transaction_amount = clean_amount(amounts[-2].group("amt"))
+        if transaction_amount is None or transaction_amount == 0:
+            continue
+        count += 1
+    return count
+
+
 def _parse_tangerine_bank_statement_full(text: str) -> Dict[str, Any]:
     """
     Pure text-parsing logic for a Tangerine bank account statement
@@ -375,12 +421,14 @@ def _parse_tangerine_bank_statement_full(text: str) -> Dict[str, Any]:
         "skipped_lines": [...],      # lines that looked like transactions but didn't fully parse
         "opening_balance": Decimal | None,
         "closing_balance": Decimal | None,
+        "rows_on_document": int,     # independent candidate count (census oracle)
       }
     """
     transactions: List[Dict[str, Any]] = []
     skipped: List[Dict[str, str]] = []
     opening_balance: Optional[Decimal] = None
     closing_balance: Optional[Decimal] = None
+    rows_on_document = count_tangerine_bank_rows(text)
 
     if not text:
         return {
@@ -388,6 +436,7 @@ def _parse_tangerine_bank_statement_full(text: str) -> Dict[str, Any]:
             "skipped_lines": skipped,
             "opening_balance": opening_balance,
             "closing_balance": closing_balance,
+            "rows_on_document": 0,
         }
 
     for raw_line in text.splitlines():
@@ -505,6 +554,7 @@ def _parse_tangerine_bank_statement_full(text: str) -> Dict[str, Any]:
         "skipped_lines": skipped,
         "opening_balance": opening_balance,
         "closing_balance": closing_balance,
+        "rows_on_document": rows_on_document,
     }
 
 
@@ -606,6 +656,12 @@ def parse_statement_to_transactions(
         "opening_balance": Decimal | None,
         "closing_balance": Decimal | None,
         "balance_mismatches": [ {date, description, detail}, ... ],
+        # Census oracle (pre-write import worksheet, Slice 1): the independent
+        # candidate count for Tangerine bank statements, None for every other
+        # parser; "balance_chain" only when an opening balance was found (the
+        # chain's precondition -- the closing balance is not compared).
+        "rows_on_document": int | None,
+        "oracle": "balance_chain" | "none",
     }
     """
     with pdfplumber.open(pdf_path) as pdf:
@@ -639,6 +695,7 @@ def parse_statement_to_transactions(
     skipped_lines: List[Dict[str, str]] = []
     opening_balance = None
     closing_balance = None
+    rows_on_document: Optional[int] = None
 
     # Choose parser based on bank + statement type
     if bank == "cibc":
@@ -658,6 +715,7 @@ def parse_statement_to_transactions(
             skipped_lines = result["skipped_lines"]
             opening_balance = result["opening_balance"]
             closing_balance = result["closing_balance"]
+            rows_on_document = result.get("rows_on_document")
         else:
             with pdfplumber.open(pdf_path) as pdf:
                 text = ""
@@ -677,6 +735,12 @@ def parse_statement_to_transactions(
         if ln.get("balance_check") == "mismatch"
     ]
 
+    # The oracle is the balance chain's actual precondition: an opening
+    # balance. Formats without one (CIBC, Tangerine credit card, and a Tangerine
+    # bank file whose opening balance was not found) are "none" and their rows
+    # are Unverified.
+    oracle = "balance_chain" if opening_balance is not None else "none"
+
     diagnostics = {
         "bank": bank,
         "statement_type": statement_type,
@@ -684,6 +748,8 @@ def parse_statement_to_transactions(
         "opening_balance": opening_balance,
         "closing_balance": closing_balance,
         "balance_mismatches": balance_mismatches,
+        "rows_on_document": rows_on_document,
+        "oracle": oracle,
     }
 
     return lines, diagnostics

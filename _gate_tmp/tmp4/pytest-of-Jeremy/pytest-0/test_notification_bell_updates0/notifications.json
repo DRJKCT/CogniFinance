@@ -1,0 +1,22 @@
+[
+  {
+    "id": "7fce004d-bc49-471d-be56-d08fda2f4cf3",
+    "severity": "critical",
+    "title": "Chain broken",
+    "message": "tamper detected",
+    "source": "audit_chain",
+    "timestamp": "2026-12-21T03:44:43.063723+00:00",
+    "read": false,
+    "resolved": true
+  },
+  {
+    "id": "e719b1a3-9679-4bd1-b607-030b0858651c",
+    "severity": "warning",
+    "title": "Weekly check",
+    "message": "needs a look",
+    "source": "weekly_integrity_check",
+    "timestamp": "2026-12-21T03:44:43.061064+00:00",
+    "read": false,
+    "resolved": true
+  }
+]

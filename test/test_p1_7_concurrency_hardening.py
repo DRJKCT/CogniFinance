@@ -498,7 +498,9 @@ def test_a_second_import_is_refused_while_one_is_running(tmp_path, monkeypatch):
     def no_dialog(*args, **kwargs):
         raise AssertionError("a file dialog must not open while an import runs")
 
-    monkeypatch.setattr(import_manager, "PDFImportThread", _NoNewThread)
+    # The application path is the two PDF workers; neither may be created.
+    monkeypatch.setattr(import_manager, "PdfWorksheetThread", _NoNewThread)
+    monkeypatch.setattr(import_manager, "PdfPostThread", _NoNewThread)
     monkeypatch.setattr(import_manager.QFileDialog, "getOpenFileNames",
                         staticmethod(no_dialog))
     monkeypatch.setattr(import_manager.QMessageBox, "information",
@@ -524,6 +526,92 @@ def test_shutdown_cancels_then_waits_for_the_worker(tmp_path):
     assert worker.cancelled, "the worker was never asked to cancel"
     assert worker.waited_ms == 1234, "the shutdown did not wait (bounded)"
     assert manager.import_thread is None
+
+
+# --------------------------------------------------------------------------
+# c2 (PDF worksheet session): dialog-open state and shutdown during review
+# --------------------------------------------------------------------------
+class _FakeReviewDialog:
+    """The worksheet dialog as shutdown() sees it: only reject() is called."""
+
+    def __init__(self):
+        self.rejected = 0
+
+    def reject(self):
+        self.rejected += 1
+
+
+def _review_session(dialog):
+    return {
+        "phase": "review",
+        "thread": None,
+        "data": None,
+        "post": None,
+        "dialog": dialog,
+        "files": [],
+        "started_at": None,
+        "merged": 0,
+        "merge_errors": [],
+    }
+
+
+def test_a_second_import_is_refused_while_the_worksheet_is_open(tmp_path,
+                                                                monkeypatch):
+    """The session covers the time the modal dialog is open: a second import
+    click while review is showing is refused and creates no parse worker."""
+    gl = _ledger(tmp_path)
+    manager = import_manager.ImportManager(gl, None)
+    dialog = _FakeReviewDialog()
+    manager._pdf_session = _review_session(dialog)
+
+    created = []
+
+    class _NoNewThread:
+        def __init__(self, *args, **kwargs):
+            created.append(args)
+            raise AssertionError("a second import thread was created")
+
+    def no_dialog(*args, **kwargs):
+        raise AssertionError("a file dialog must not open while review is open")
+
+    shown = []
+    monkeypatch.setattr(import_manager, "PdfWorksheetThread", _NoNewThread)
+    monkeypatch.setattr(import_manager, "PdfPostThread", _NoNewThread)
+    monkeypatch.setattr(import_manager.QFileDialog, "getOpenFileNames",
+                        staticmethod(no_dialog))
+    monkeypatch.setattr(import_manager.QMessageBox, "information",
+                        staticmethod(lambda *a, **k: shown.append(a)))
+
+    assert manager.is_import_running() is True, \
+        "an open worksheet session must count as a running import"
+
+    manager.start_pdf_import(None, "auto")
+
+    assert created == []
+    assert shown, "the user was not told why the second import was refused"
+    assert manager._pdf_session is not None
+    assert manager._pdf_session["dialog"] is dialog
+
+
+def test_shutdown_while_the_worksheet_is_open_rejects_the_dialog(tmp_path):
+    """shutdown() in review rejects the open dialog; the rejected path is the
+    one that logs cancelled_at_dialog and finishes the session."""
+    gl = _ledger(tmp_path)
+    manager = import_manager.ImportManager(gl, None)
+    dialog = _FakeReviewDialog()
+    manager._pdf_session = _review_session(dialog)
+
+    stopped = manager.shutdown(timeout_ms=1234)
+
+    assert stopped is True
+    assert dialog.rejected == 1, "the open worksheet dialog was not rejected"
+    # The session stays until the dialog's exec() returns Rejected; the normal
+    # rejected path (_on_pdf_dialog_closed) then logs and clears it.
+    assert manager._pdf_session is not None
+    manager._on_pdf_dialog_closed(None)
+    assert manager._pdf_session is None
+    assert manager.is_import_running() is False
+    assert manager.shutdown(timeout_ms=1234) is True
 
 
 class _CloseShell(ui_main.BudgetApp):
