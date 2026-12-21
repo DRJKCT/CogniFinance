@@ -151,6 +151,29 @@ def test_simple_investments_opens_its_own_screen_and_pros_stays_reachable():
     assert shell_config.is_reachable(True, True, "Investments")
 
 
+def test_simple_review_is_a_simple_only_screen():
+    assert "Simple Review" in shell_config.SIMPLE_ONLY_SCREENS
+    # Pro never lists it.
+    assert not shell_config.is_reachable(False, False, "Simple Review")
+    assert not shell_config.is_reachable(False, True, "Simple Review")
+
+
+def test_review_opens_the_simple_review_screen_without_advanced_screens():
+    entry = shell_config.entry_for_target(True, False, "Simple Review")
+    assert entry is not None
+    assert entry.label == "Review"
+    assert entry.group == shell_config.GROUP_MAIN
+    assert not entry.placeholder
+
+
+def test_review_sits_after_mobile_sync_and_before_settings():
+    targets = shell_config.targets(True, False)
+    assert targets.index("Simple Review") == targets.index("Simple Sync") + 1
+    assert targets.index("Simple Review") < targets.index("Simple Settings")
+    # Settings stays the final entry.
+    assert shell_config.sidebar_entries(True, True)[-1].target == "Settings"
+
+
 def test_home_target_exists_in_both_modes():
     for simple in (False, True):
         assert shell_config.is_reachable(

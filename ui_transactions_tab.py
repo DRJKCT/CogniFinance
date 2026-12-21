@@ -1,10 +1,10 @@
 # ui_transactions_tab.py
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QDateEdit, QComboBox, QLineEdit,
     QGroupBox, QFormLayout, QHBoxLayout, QPushButton,
     QTableWidget, QTableWidgetItem
 )
-from PyQt6.QtCore import QDate
+from PySide6.QtCore import QDate
 from decimal import Decimal
 from ledger import GeneralLedger
 from currency import format_money

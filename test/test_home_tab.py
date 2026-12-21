@@ -2,7 +2,7 @@ import os
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 import sys, types
 from decimal import Decimal as D
-from PyQt6.QtWidgets import QApplication, QVBoxLayout, QLabel, QWidget
+from PySide6.QtWidgets import QApplication, QVBoxLayout, QLabel, QWidget
 app = QApplication.instance() or QApplication([])
 import budget_summary as bs; bs.STATE_OVERSPENT = "overspent"
 import ledger, home_data, simple_home_tab as sht

@@ -9,7 +9,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Callable, Dict, List
 
-from PyQt6.QtWidgets import QDialog, QMessageBox, QTableWidget
+from PySide6.QtWidgets import QDialog, QMessageBox, QTableWidget
 
 DEK = "ab" * 32            # any 64 hex characters; test databases only
 CASH = "Chequing"          # the cash account every test posts against

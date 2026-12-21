@@ -10,13 +10,13 @@ import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QFileDialog, QMessageBox, QProgressDialog, QDialog,
     QVBoxLayout, QLabel, QTableWidget, QTableWidgetItem, QHeaderView,
     QComboBox, QHBoxLayout, QDialogButtonBox, QTreeWidget, QTreeWidgetItem, QPushButton, QTreeWidgetItemIterator
 )
-from PyQt6.QtCore import Qt, QObject, pyqtSignal
-from PyQt6.QtGui import QColor
+from PySide6.QtCore import Qt, QObject, Signal
+from PySide6.QtGui import QColor
 
 from ledger import GeneralLedger, MERCHANT_MEMORY_PROMOTE_THRESHOLD, MERCHANT_MEMORY_SUGGEST_THRESHOLD
 from currency import format_money
@@ -585,7 +585,7 @@ class SuggestedMatchesDialog(QDialog):
 
 class ImportManager(QObject):
     """Manages all import/export operations, background threads, and progress dialogs."""
-    data_imported = pyqtSignal()
+    data_imported = Signal()
 
     def __init__(self, ledger: GeneralLedger, parent: QWidget):
         super().__init__()

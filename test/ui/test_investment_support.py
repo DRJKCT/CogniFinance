@@ -25,7 +25,7 @@ DASH = "\u2014"
 
 def test_the_shared_module_does_not_import_qt():
     code = ("import sys, investment_support; "
-            "sys.exit(1 if any(m.startswith(('PyQt6', 'PyQt5', 'PySide')) for m in sys.modules) else 0)")
+            "sys.exit(1 if any(m.startswith(('PySide6', 'PyQt5', 'PySide')) for m in sys.modules) else 0)")
     import os
     import conftest
     root = str(conftest.ROOT)

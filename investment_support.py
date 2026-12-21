@@ -1,6 +1,6 @@
 # investment_support.py
 # For CogniFinance -- logic the Pro and Simple Investments/Crypto screens
-# share. No PyQt6 in here, on purpose: everything is plain Python that can be
+# share. No PySide6 in here, on purpose: everything is plain Python that can be
 # tested without a window, and neither screen owns it.
 #
 # Why it exists: the two screens each carried their own copy of the CSV

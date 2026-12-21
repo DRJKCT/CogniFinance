@@ -4,12 +4,12 @@ For CogniFinance ver 0.9.73
 Qt dialogs for the passphrase-hardening/recovery-key feature. Kept
 separate from passphrase_recovery.py so that module's pure logic
 (strength checking, escrow encode/decode) stays importable and testable
-without a PyQt6 environment.
+without a PySide6 environment.
 """
 from typing import Optional
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,

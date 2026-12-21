@@ -4,13 +4,13 @@ For CogniFinance ver 0.9.73
 Dedicated widget for managing category rules.
 """
 from typing import Optional
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QFormLayout,
     QLabel, QLineEdit, QComboBox, QPushButton,
     QTableWidget, QTableWidgetItem, QHeaderView,
     QGroupBox, QMessageBox
 )
-from PyQt6.QtCore import Qt
+from PySide6.QtCore import Qt
 from ledger import GeneralLedger
 
 

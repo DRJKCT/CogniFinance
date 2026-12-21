@@ -24,8 +24,8 @@
 import logging
 from typing import Callable, List, NamedTuple, Optional, Sequence
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QCheckBox, QPushButton, QTableWidget,
     QTableWidgetItem, QHeaderView, QAbstractItemView, QMessageBox, QFileDialog, QDialog,
 )
@@ -210,8 +210,8 @@ class HoldingsPage(_Page):
     and a one-line portfolio total. Emits holding_selected(symbol) when the
     person picks a row (not when the page re-selects one after a refresh)."""
 
-    holding_selected = pyqtSignal(str)             # the symbol of the row the person picked
-    position_selected = pyqtSignal(str, str)       # its symbol and brokerage account
+    holding_selected = Signal(str)             # the symbol of the row the person picked
+    position_selected = Signal(str, str)       # its symbol and brokerage account
 
     _ACCOUNT_KEY = "account"                       # the column that says where the position lives
 
@@ -460,7 +460,7 @@ class SuperficialPage(_Page):
     a denied loss to the cost base of its replacement units. A NEW loss needing
     attention is announced once (never for ones already there at start-up)."""
 
-    data_changed = pyqtSignal()
+    data_changed = Signal()
 
     def __init__(self, gl, engine, columns: Sequence[Column] = SUPERFICIAL_FULL, compact: bool = False, parent=None):
         super().__init__(gl, engine, parent)
@@ -521,7 +521,7 @@ class AffiliatedPage(_Page):
     """Purchases by a spouse or a corporation you control: the form that
     records one, and the list with a button to remove one."""
 
-    data_changed = pyqtSignal()
+    data_changed = Signal()
 
     def __init__(self, gl, engine, themed: bool = False, compact: bool = False, parent=None):
         super().__init__(gl, engine, parent)
@@ -582,7 +582,7 @@ class TaxPage(QWidget):
     """The tax-relevant views together: superficial losses, then affiliated
     purchases. refresh() refreshes both; data_changed fires when either changes data."""
 
-    data_changed = pyqtSignal()
+    data_changed = Signal()
 
     def __init__(self, gl, engine, themed: bool = False, compact: bool = False, parent=None):
         super().__init__(parent)

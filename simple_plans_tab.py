@@ -21,8 +21,8 @@ import logging
 from datetime import datetime
 from typing import Callable, Optional
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
     QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QScrollArea, QSizePolicy,
 )
@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 
 
 class SimplePlansTab(QWidget):
-    data_modified = pyqtSignal()
+    data_modified = Signal()
 
     def __init__(self, ledger, parent=None, now_fn: Optional[Callable] = None):
         super().__init__(parent)

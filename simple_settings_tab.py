@@ -8,8 +8,8 @@ Delegates to SettingsTab logic for persistence and base currency handling.
 import logging
 from typing import Dict, Optional
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
     QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel,
     QCheckBox, QPushButton, QScrollArea, QSizePolicy,
 )
@@ -30,15 +30,15 @@ logger = logging.getLogger(__name__)
 
 class SimpleSettingsTab(QWidget):
     """Simple Mode Settings tab with card-based responsive grid UI."""
-    theme_changed = pyqtSignal(str)
-    theme_preview = pyqtSignal(str)  # Live preview while the user is still choosing
-    simple_mode_changed = pyqtSignal(bool)
-    base_currency_changed = pyqtSignal(str)
-    data_modified = pyqtSignal()
-    settings_changed = pyqtSignal()  # Emitted when any setting is saved
-    tour_requested = pyqtSignal(str)  # "core" or "full"
-    onboarding_test_requested = pyqtSignal()  # Temporary: replay first-run onboarding
-    show_reconcile_changed = pyqtSignal(bool)
+    theme_changed = Signal(str)
+    theme_preview = Signal(str)  # Live preview while the user is still choosing
+    simple_mode_changed = Signal(bool)
+    base_currency_changed = Signal(str)
+    data_modified = Signal()
+    settings_changed = Signal()  # Emitted when any setting is saved
+    tour_requested = Signal(str)  # "core" or "full"
+    onboarding_test_requested = Signal()  # Temporary: replay first-run onboarding
+    show_reconcile_changed = Signal(bool)
 
     def __init__(self, ledger: GeneralLedger, parent=None, gl=None):
         super().__init__(parent)
@@ -266,7 +266,7 @@ class SimpleSettingsTab(QWidget):
     # Actions
     # ============================================================
     def _change_backup_location(self):
-        from PyQt6.QtWidgets import QFileDialog, QMessageBox
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
         from config import BACKUP_DIR
         path = QFileDialog.getExistingDirectory(self, "Choose Backup Location", str(BACKUP_DIR))
         if path:
@@ -311,7 +311,7 @@ class SimpleSettingsTab(QWidget):
             values = collect_settings_section(self._collect_widgets())
             save_settings_section("settings", values)
         except Exception as e:
-            from PyQt6.QtWidgets import QMessageBox
+            from PySide6.QtWidgets import QMessageBox
             QMessageBox.warning(self, "Settings Not Saved",
                 f"Your settings could not be saved:\n{e}")
             return
@@ -326,7 +326,7 @@ class SimpleSettingsTab(QWidget):
 
         self.settings_changed.emit()
 
-        from PyQt6.QtWidgets import QMessageBox
+        from PySide6.QtWidgets import QMessageBox
         QMessageBox.information(self, "Settings Saved",
             "Settings have been saved successfully.\n\n"
             "Note: Some settings may require restarting the application.")
@@ -335,7 +335,7 @@ class SimpleSettingsTab(QWidget):
     def _apply_base_currency(self) -> bool:
         ok, msg = apply_base_currency(self.gl, self.currency_combo, self.currency_help)
         if not ok:
-            from PyQt6.QtWidgets import QMessageBox
+            from PySide6.QtWidgets import QMessageBox
             QMessageBox.warning(self, "Base Currency Not Changed", msg)
             self.refresh_currency()
             return False

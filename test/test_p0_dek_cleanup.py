@@ -20,7 +20,7 @@ exported.
 
 import os
 
-from PyQt6.QtCore import QProcess
+from PySide6.QtCore import QProcess
 
 from deep_integrity_checker import DeepIntegrityChecker
 from TestRunnerManager import TestRunnerManager

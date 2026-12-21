@@ -7,7 +7,7 @@ does not by itself prove the production default is signed.
 import types
 from decimal import Decimal as D
 
-from PyQt6.QtWidgets import QLabel, QVBoxLayout
+from PySide6.QtWidgets import QLabel, QVBoxLayout
 
 import budget_summary as bs
 import home_data

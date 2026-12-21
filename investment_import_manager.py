@@ -15,8 +15,8 @@
 import logging
 from typing import Optional
 
-from PyQt6.QtCore import Qt, QObject, pyqtSignal
-from PyQt6.QtWidgets import QWidget, QFileDialog, QMessageBox, QProgressDialog
+from PySide6.QtCore import Qt, QObject, Signal
+from PySide6.QtWidgets import QWidget, QFileDialog, QMessageBox, QProgressDialog
 
 from csv_transaction_import import (
     ColumnMapping, PosterFn, TransactionCSVImportThread, CSVColumnMappingDialog,
@@ -32,7 +32,7 @@ class InvestmentImportManager(QObject):
     `poster`, already bound (by the caller) to the right engine, cash
     account, and (for crypto) wallet."""
 
-    data_imported = pyqtSignal()
+    data_imported = Signal()
 
     def __init__(self, parent: QWidget):
         super().__init__()

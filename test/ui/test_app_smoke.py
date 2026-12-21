@@ -8,8 +8,8 @@ visit every screen.
 """
 from pathlib import Path
 
-from PyQt6.QtCore import QEvent
-from PyQt6.QtWidgets import QApplication, QWidget
+from PySide6.QtCore import QEvent
+from PySide6.QtWidgets import QApplication, QWidget
 
 import config
 import ui_config
@@ -28,7 +28,7 @@ EXPECTED_TABS = (
     "tab_sync", "tab_log", "tab_audit", "tab_settings",
     "tab_simple_home", "tab_simple_money", "tab_simple_plans",
     "tab_simple_reports", "tab_simple_sync", "tab_simple_settings",
-    "tab_simple_investments", "tab_simple_taxes",
+    "tab_simple_investments", "tab_simple_taxes", "tab_simple_review",
 )
 
 

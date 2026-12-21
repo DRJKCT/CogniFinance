@@ -14,9 +14,9 @@ import urllib.request
 import time
 import qrcode
 
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QFont, QPixmap, QImage, QCursor
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QFont, QPixmap, QImage, QCursor
+from PySide6.QtWidgets import (
     QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel,
     QPushButton, QTextEdit, QScrollArea, QSizePolicy,
 )
@@ -33,8 +33,8 @@ logger = logging.getLogger(__name__)
 
 class SimpleSyncTab(QWidget):
     """Simple Mode Mobile Sync tab with card-based UI."""
-    data_synced = pyqtSignal()
-    data_modified = pyqtSignal()
+    data_synced = Signal()
+    data_modified = Signal()
 
     def __init__(self, ledger: GeneralLedger, parent=None):
         super().__init__(parent)
@@ -218,7 +218,7 @@ class SimpleSyncTab(QWidget):
     def _copy_pairing_code(self):
         text = self.sync_pairing_label.text()
         if text and text != "—":
-            from PyQt6.QtWidgets import QApplication
+            from PySide6.QtWidgets import QApplication
             QApplication.clipboard().setText(text)
 
     # ============================================================

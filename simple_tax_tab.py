@@ -15,8 +15,8 @@ import re
 from datetime import date
 from typing import Dict, List, Optional
 
-from PyQt6.QtCore import Qt, QLocale, pyqtSignal
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, QLocale, Signal
+from PySide6.QtWidgets import (
     QWidget, QFrame, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel,
     QComboBox, QListWidget, QListWidgetItem, QPushButton, QScrollArea,
     QSizePolicy, QFileDialog, QMessageBox,
@@ -52,7 +52,7 @@ EMPTY = "—"        # em dash for "no value"
 class SimpleTaxTab(QWidget):
     """Simple Mode's Taxes screen: template selection, income, calculation, actions."""
 
-    data_modified = pyqtSignal()
+    data_modified = Signal()
 
     def __init__(self, ledger, parent=None):
         super().__init__(parent)

@@ -33,7 +33,7 @@ PRO_TABS: List[str] = [
 
 # Screens that exist only for Simple Mode. They are appended to the END of
 # the stacked widget (after every Pro screen) so no existing index moves.
-SIMPLE_ONLY_SCREENS: List[str] = ["Simple Home", "Simple Money", "Plans", "Simple Reports", "Simple Sync", "Simple Settings", "Simple Investments", "Simple Taxes"]
+SIMPLE_ONLY_SCREENS: List[str] = ["Simple Home", "Simple Money", "Plans", "Simple Reports", "Simple Sync", "Simple Settings", "Simple Investments", "Simple Taxes", "Simple Review"]
 
 #: Every screen in the stacked widget, in stack order.
 ALL_SCREENS: List[str] = PRO_TABS + SIMPLE_ONLY_SCREENS
@@ -74,6 +74,9 @@ _SIMPLE_MAIN = [
     # Pairing a phone is how the mobile apps connect at all, so it cannot
     # sit behind "Show advanced screens".
     SidebarEntry("Mobile Sync", "Simple Sync"),
+    # Verify what arrived from an import without opening the statement-session
+    # Reconciliation tab: a queue of unreviewed rows and three actions.
+    SidebarEntry("Review", "Simple Review"),
     SidebarEntry("Settings", "Simple Settings"),
 ]
 

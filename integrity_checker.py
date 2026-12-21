@@ -6,7 +6,7 @@ import sys
 import json
 import re
 import time
-from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, pyqtSignal
+from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
 from config import INTEGRITY_COOLDOWN_PATH
 from config import atomic_secure_write_json
 
@@ -59,8 +59,8 @@ class IntegrityChecker(QObject):
     This bypasses Python's GIL entirely, ensuring the UI remains 100%
     responsive even during heavy SQLCipher fuzz testing.
     """
-    log_output = pyqtSignal(str)
-    finished_signal = pyqtSignal(int, str)  # (exit_code: int, summary: str)
+    log_output = Signal(str)
+    finished_signal = Signal(int, str)  # (exit_code: int, summary: str)
 
     def __init__(self, test_dir: str):
         super().__init__()

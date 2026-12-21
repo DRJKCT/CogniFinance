@@ -15,7 +15,7 @@ import os
 from decimal import Decimal as D
 
 import pytest
-from PyQt6.QtWidgets import QMessageBox, QWidget
+from PySide6.QtWidgets import QMessageBox, QWidget
 
 import csv_transaction_import as csvi
 import import_manager

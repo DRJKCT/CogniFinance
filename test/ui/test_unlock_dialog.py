@@ -11,7 +11,7 @@ the dialogs never block. An earlier version replaced both classes with fakes tha
 already supplied recovery_passphrase_used, which meant the flag the caller depends on
 was never proved to come from the real dialog.
 """
-from PyQt6.QtWidgets import QDialog, QDialogButtonBox
+from PySide6.QtWidgets import QDialog, QDialogButtonBox
 
 import crypto_envelope
 import main

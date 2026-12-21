@@ -14,8 +14,8 @@ land on demo data by construction.
 import logging
 from typing import Dict, Optional
 
-from PyQt6.QtCore import QObject, QPoint, QRect, QTimer, Qt, pyqtSignal
-from PyQt6.QtWidgets import QAbstractScrollArea, QApplication, QWidget
+from PySide6.QtCore import QObject, QPoint, QRect, QTimer, Qt, Signal
+from PySide6.QtWidgets import QAbstractScrollArea, QApplication, QWidget
 
 import tour_engine as E
 
@@ -23,9 +23,9 @@ logger = logging.getLogger(__name__)
 
 
 class TourRunner(QObject):
-    finished = pyqtSignal(str)          # tour id, completed
-    exited = pyqtSignal(str)            # tour id, left part-way
-    full_tour_requested = pyqtSignal()
+    finished = Signal(str)          # tour id, completed
+    exited = Signal(str)            # tour id, left part-way
+    full_tour_requested = Signal()
 
     POLL_MS = 200
     HINT_AFTER_MS = 8000

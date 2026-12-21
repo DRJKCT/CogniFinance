@@ -12,8 +12,8 @@ ones, so a toggle that is not wired to the sidebar cannot pass.
 """
 import json
 
-from PyQt6.QtCore import QEvent
-from PyQt6.QtWidgets import QApplication, QToolButton
+from PySide6.QtCore import QEvent
+from PySide6.QtWidgets import QApplication, QToolButton
 
 import ui_config
 import ui_main

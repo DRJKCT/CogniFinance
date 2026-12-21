@@ -5,7 +5,7 @@ account), so that account keeps a negative balance until the user
 recategorizes the transfer against the account the money actually came from.
 The import review has to say so; this test captures the review text.
 """
-from PyQt6.QtWidgets import QWidget
+from PySide6.QtWidgets import QWidget
 
 import import_manager
 import ofx_import

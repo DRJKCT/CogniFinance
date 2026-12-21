@@ -24,7 +24,7 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication
 
 import ledger as ledger_module
 from audit import AuditLogReader
@@ -376,7 +376,7 @@ def test_the_runner_drops_the_checker_reference_after_a_deep_run(tmp_path):
 
 
 def test_the_runner_reports_a_running_audit(tmp_path):
-    from PyQt6.QtCore import QProcess
+    from PySide6.QtCore import QProcess
 
     from TestRunnerManager import TestRunnerManager
 

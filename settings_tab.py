@@ -15,13 +15,13 @@ v1.5: Improved popup fix using showPopup() override with QTimer.singleShot
 to reliably catch popup window creation.
 v1.6: ThemedComboBox moved to themed_combo.py (still importable from here).
 """
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QGroupBox, QFormLayout,
     QComboBox, QCheckBox, QPushButton, QHBoxLayout, QMessageBox,
     QScrollArea, QFrame, QListView
 )
-from PyQt6.QtCore import pyqtSignal, Qt, QTimer
-from PyQt6.QtGui import QFont
+from PySide6.QtCore import Signal, Qt, QTimer
+from PySide6.QtGui import QFont
 
 
 from themed_combo import ThemedComboBox  # moved to its own module; re-exported here
@@ -43,13 +43,13 @@ BASE_CURRENCY_CHOICES = [
 
 class SettingsTab(QWidget):
     """Settings and preferences tab."""
-    theme_changed = pyqtSignal(str)
-    theme_preview = pyqtSignal(str)  # Live preview while the user is still choosing
-    simple_mode_changed = pyqtSignal(bool)
-    base_currency_changed = pyqtSignal(str)  # ISO code, after the ledger accepted it
-    settings_changed = pyqtSignal()  # Emitted when any setting is saved
-    tutorials_requested = pyqtSignal()  # The user asked for the Pro tutorials
-    onboarding_test_requested = pyqtSignal()  # Temporary: replay first-run onboarding
+    theme_changed = Signal(str)
+    theme_preview = Signal(str)  # Live preview while the user is still choosing
+    simple_mode_changed = Signal(bool)
+    base_currency_changed = Signal(str)  # ISO code, after the ledger accepted it
+    settings_changed = Signal()  # Emitted when any setting is saved
+    tutorials_requested = Signal()  # The user asked for the Pro tutorials
+    onboarding_test_requested = Signal()  # Temporary: replay first-run onboarding
 
     def __init__(self, parent=None, gl=None):
         super().__init__(parent)

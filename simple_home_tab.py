@@ -17,10 +17,10 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Callable, Optional
 
-from PyQt6.QtCore import Qt, pyqtSignal, QPointF, QRectF
-from PyQt6.QtGui import (QPainter, QPainterPath, QColor, QPen,
+from PySide6.QtCore import Qt, Signal, QPointF, QRectF
+from PySide6.QtGui import (QPainter, QPainterPath, QColor, QPen,
                          QLinearGradient, QBrush)
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QFrame, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
     QPushButton, QScrollArea, QSizePolicy,
 )
@@ -165,8 +165,8 @@ def _clear(layout):
 
 
 class SimpleHomeTab(QWidget):
-    data_modified = pyqtSignal()
-    navigate_requested = pyqtSignal(str)       # a screen name
+    data_modified = Signal()
+    navigate_requested = Signal(str)       # a screen name
 
     def __init__(self, ledger, parent=None, amount_fn: Optional[Callable] = None,
                  display_name_fn: Optional[Callable] = None,
@@ -180,6 +180,7 @@ class SimpleHomeTab(QWidget):
         self._theme = LIGHT
         self._links = []                       # (button, target screen name)
         self._navigable = None                 # None = every link shown
+        self._refreshing_from_quick_add = False
         self._build()
         self.refresh()
 
@@ -242,7 +243,8 @@ class SimpleHomeTab(QWidget):
 
         # Spending
         self.spending_card, lay = self._card(
-            "This month's spending", link_target="Reports", link_text="Reports \u203a",
+            "This month's spending", link_target="Simple Reports",
+            link_text="Reports \u203a",
             tooltip="Money spent this month: debits to expense accounts. "
                     "Transfers between your accounts and credit card payments "
                     "are not counted.")
@@ -254,13 +256,17 @@ class SimpleHomeTab(QWidget):
         self.spending_top = QLabel()
         self.spending_top.setObjectName("Muted")
         self.spending_top.setWordWrap(True)
-        for widget in (self.spending_period, self.spending_total, self.sparkline, self.spending_top):
+        self.spending_ytd = QLabel()
+        self.spending_ytd.setObjectName("Muted")
+        self.spending_ytd.setWordWrap(True)
+        for widget in (self.spending_period, self.spending_total, self.sparkline,
+                       self.spending_top, self.spending_ytd):
             lay.addWidget(widget)
         grid.addWidget(self.spending_card, 1, 0, 1, 6)
 
         # Accounts
         self.accounts_card, self.accounts_layout = self._card(
-            "Your accounts", link_target="Accounts")
+            "Your accounts", link_target="Simple Money")
         grid.addWidget(self.accounts_card, 1, 6, 1, 6)
 
         # Recent activity
@@ -307,6 +313,11 @@ class SimpleHomeTab(QWidget):
     # ------------------------------------------------------------------ data
 
     def refresh(self):
+        if self._refreshing_from_quick_add:
+            # The quick-add just refreshed this screen directly; this call is
+            # the shell echoing that same data_modified back, so skip it once.
+            self._refreshing_from_quick_add = False
+            return
         self._apply_theme()
         data = home_data.build_home_data(
             self.ledger, self._now_fn(), self._amount_fn,
@@ -325,6 +336,9 @@ class SimpleHomeTab(QWidget):
             self.spending_top.setText("Top categories: " + ", ".join(n for n, _ in s.top_categories))
         else:
             self.spending_top.setText("No spending recorded this month.")
+        self.spending_ytd.setText(
+            f"Year to date: {_base_money(self, s.ytd_total)} \u00b7 "
+            f"same period last year {_base_money(self, s.prior_ytd_total)}")
 
         self._fill_accounts(data)
         self._fill_recent(data)
@@ -471,5 +485,12 @@ class SimpleHomeTab(QWidget):
         self.budget_layout.addWidget(note)
 
     def _after_quick_add(self):
+        # Refresh directly so the screen is current even with no shell
+        # listening to data_modified, then suppress the one duplicate the
+        # shell's own response to that same signal would cause.
         self.refresh()
-        self.data_modified.emit()
+        self._refreshing_from_quick_add = True
+        try:
+            self.data_modified.emit()
+        finally:
+            self._refreshing_from_quick_add = False

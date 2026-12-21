@@ -66,8 +66,8 @@ def test_the_swap_table_covers_the_fourteen_pro_screens():
 
 
 def test_the_checklist_reports_done_visited_and_to_do():
-    pytest.importorskip("PyQt6")
-    from PyQt6.QtWidgets import QApplication
+    pytest.importorskip("PySide6")
+    from PySide6.QtWidgets import QApplication
 
     from tour_checklist import ProTutorialChecklist
 

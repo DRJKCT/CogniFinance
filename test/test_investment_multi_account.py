@@ -2,7 +2,7 @@
 # Tests for Phase 0 (schema_migrations.py) and Step 1 (brokerage accounts /
 # multi-account positions in investment_engine.py).
 #
-# Runs with the standard library only (unittest) -- no PyQt6, no
+# Runs with the standard library only (unittest) -- no PySide6, no
 # sqlcipher. A small FakeGL stands in for the real GeneralLedger and
 # implements only what the engine touches (connection factory, accounts,
 # record_transaction, backup). Plain sqlite3 is used underneath, so the

@@ -4,7 +4,7 @@ import logging
 from datetime import datetime
 from decimal import Decimal
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PySide6.QtCore import QThread, Signal
 
 from parser_integration import parse_statement_to_transactions
 from reconciliation_matcher import extract_suggested_matches
@@ -132,9 +132,9 @@ def _attach_statement_ids(txs: list[dict], file_key: str, occurrence_counts: dic
 
 
 class PDFImportThread(QThread):
-    progress_signal = pyqtSignal(int, str)
-    finished_signal = pyqtSignal(int, dict)
-    error_signal = pyqtSignal(str)
+    progress_signal = Signal(int, str)
+    finished_signal = Signal(int, dict)
+    error_signal = Signal(str)
 
     def __init__(
         self,

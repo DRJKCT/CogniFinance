@@ -8,15 +8,15 @@ import sys
 import os
 import json
 import logging
-from PyQt6.QtCore import QObject, QProcess, pyqtSignal
+from PySide6.QtCore import QObject, QProcess, Signal
 
 logger = logging.getLogger(__name__)
 
 class SupplyChainAuditor(QObject):
     """Runs pip-audit and emits the results."""
-    log_output = pyqtSignal(str)
+    log_output = Signal(str)
     # Emits (vulnerability_count, critical_count, json_results)
-    audit_finished = pyqtSignal(int, int, list)
+    audit_finished = Signal(int, int, list)
 
     def __init__(self, requirements_path: str, parent=None):
         super().__init__(parent)

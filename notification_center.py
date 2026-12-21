@@ -42,7 +42,7 @@ from typing import Optional
 
 from config import atomic_secure_write_json
 
-from PyQt6.QtCore import QObject, pyqtSignal
+from PySide6.QtCore import QObject, Signal
 
 logger = logging.getLogger(__name__)
 
@@ -147,7 +147,7 @@ class NotificationCenter(QObject):
     on any change so widgets can just connect and repaint -- they never
     need to poll."""
 
-    changed = pyqtSignal()
+    changed = Signal()
 
     def __init__(self, store: NotificationStore):
         super().__init__()

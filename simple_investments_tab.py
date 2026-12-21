@@ -24,8 +24,8 @@ from datetime import date as _date, timedelta
 from decimal import Decimal
 from typing import List, Optional
 
-from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (
     QWidget, QFrame, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
     QLineEdit, QPushButton, QTableWidget,
     QHeaderView, QMessageBox,
@@ -103,7 +103,7 @@ class SimpleInvestmentsTab(QWidget):
     """Simple Mode's Investments screen: one sidebar entry, a segmented
     control between the securities and crypto halves."""
 
-    data_modified = pyqtSignal()
+    data_modified = Signal()
 
     def __init__(self, ledger, parent=None):
         super().__init__(parent)

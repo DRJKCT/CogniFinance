@@ -7,9 +7,9 @@
 from datetime import datetime, timedelta
 from typing import Callable, Optional
 
-from PyQt6.QtCore import Qt, QDate, pyqtSignal
-from PyQt6.QtGui import QFont
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, QDate, Signal
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (
     QWidget, QFrame, QVBoxLayout, QHBoxLayout, QLabel,
     QComboBox, QDateEdit, QCheckBox, QPushButton, QFileDialog,
     QMessageBox, QScrollArea, QSizePolicy, QTextEdit, QGridLayout,
@@ -60,9 +60,13 @@ TIMEFRAMES = [
     ("Custom Range", "custom"),
 ]
 
+# The statement defaults to Jan 1..today, so the chart starts on the same
+# period (a year to date) instead of describing a different one.
+DEFAULT_TIMEFRAME = "year"
+
 
 class SimpleReportsTab(QWidget):
-    data_modified = pyqtSignal()
+    data_modified = Signal()
 
     def __init__(self, ledger: GeneralLedger, parent=None,
                  now_fn: Optional[Callable] = None):
@@ -246,6 +250,11 @@ class SimpleReportsTab(QWidget):
         self.timeframe_combo = ThemedComboBox()
         for label, key in TIMEFRAMES:
             self.timeframe_combo.addItem(label, key)
+        # Set the default before wiring the signal: the handlers touch widgets
+        # that are built later in this method.
+        index = self.timeframe_combo.findData(DEFAULT_TIMEFRAME)
+        if index >= 0:
+            self.timeframe_combo.setCurrentIndex(index)
         self.timeframe_combo.currentIndexChanged.connect(self._on_timeframe_changed)
         self.timeframe_combo.currentIndexChanged.connect(self.refresh_chart)
         self._shrinkable(self.timeframe_combo)

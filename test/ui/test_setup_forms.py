@@ -10,7 +10,7 @@ screens and a comparison between screens would never see it.
 from decimal import Decimal as D
 
 import pytest
-from PyQt6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QMessageBox
 
 import investment_forms as F
 import investment_support as IS
@@ -431,7 +431,7 @@ def test_the_pickers_include_an_account_added_after_the_screen_opened(gl, ui_env
 
 
 def test_the_import_settings_form_is_the_shared_one_with_themed_combos_on_simple_only(gl, ui_env, shell):
-    from PyQt6.QtWidgets import QComboBox
+    from PySide6.QtWidgets import QComboBox
     from themed_combo import ThemedComboBox
     S.seed_investment_accounts(gl, "TFSA")
     shell.refresh()

@@ -14,7 +14,7 @@ statement figure (and say so).
 from decimal import Decimal as D
 
 import pytest
-from PyQt6.QtCore import QDate
+from PySide6.QtCore import QDate
 
 import ofx_import
 from ledger import GeneralLedger

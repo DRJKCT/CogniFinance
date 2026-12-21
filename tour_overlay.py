@@ -18,8 +18,8 @@ paint and the four buttons.
 import logging
 from typing import Callable, Optional, Tuple
 
-from PyQt6.QtCore import QObject, QRect, QTimer, Qt, pyqtSignal
-from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton,
+from PySide6.QtCore import QObject, QRect, QTimer, Qt, Signal
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QPushButton,
                              QVBoxLayout, QWidget)
 
 logger = logging.getLogger(__name__)
@@ -134,8 +134,8 @@ class _Pointer(QWidget):
         self.update()
 
     def paintEvent(self, _event):
-        from PyQt6.QtCore import QPoint
-        from PyQt6.QtGui import QColor, QPainter, QPolygon
+        from PySide6.QtCore import QPoint
+        from PySide6.QtGui import QColor, QPainter, QPolygon
 
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -227,11 +227,11 @@ def _make_pane(parent: QWidget) -> QFrame:
 class TourOverlay(QObject):
     """Owns the panes and the bubble for one main window."""
 
-    next_requested = pyqtSignal()
-    back_requested = pyqtSignal()
-    skip_requested = pyqtSignal()
-    exit_requested = pyqtSignal()
-    full_requested = pyqtSignal()
+    next_requested = Signal()
+    back_requested = Signal()
+    skip_requested = Signal()
+    exit_requested = Signal()
+    full_requested = Signal()
 
     TRACK_MS = 120
 
@@ -461,7 +461,7 @@ class TourOverlay(QObject):
 
     # -------------------------------------------------------------- keyboard
     def eventFilter(self, watched, event):
-        from PyQt6.QtCore import QEvent
+        from PySide6.QtCore import QEvent
         if event.type() == QEvent.Type.KeyPress:
             key = event.key()
             if (watched is self._parent and self._visible

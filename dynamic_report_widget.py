@@ -1,9 +1,9 @@
 # dynamic_report_widget.py
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QLabel,
     QComboBox, QPushButton, QTextEdit, QFileDialog, QMessageBox
 )
-from PyQt6.QtGui import QFont
+from PySide6.QtGui import QFont
 from decimal import Decimal
 
 from currency import currency_decimals, format_money

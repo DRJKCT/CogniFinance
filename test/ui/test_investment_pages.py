@@ -10,7 +10,7 @@ import csv
 from decimal import Decimal as D
 
 import pytest
-from PyQt6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 import investment_pages as P
 import ui_support as S
@@ -674,7 +674,7 @@ def test_a_narrow_card_gets_a_compact_superficial_table_and_keeps_the_rest_as_a_
 
 def test_the_affiliated_section_has_a_heading_and_themeable_buttons(qapp, gl):
     p = P.AffiliatedPage(gl, engine(gl))
-    from PyQt6.QtWidgets import QLabel
+    from PySide6.QtWidgets import QLabel
     headings = [l for l in p.findChildren(QLabel) if l.objectName() == "SectionHeading"]
     assert [h.text() for h in headings] == ["Purchases by a spouse or a corporation you control"]
     sup, real = P.SuperficialPage(gl, engine(gl)), P.RealizedPage(gl, engine(gl))

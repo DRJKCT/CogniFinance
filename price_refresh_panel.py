@@ -6,8 +6,8 @@
 # has to import the whole Pro module just to show this panel. investments_tab
 # still re-exports both names, so existing imports keep working.
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QLabel, QPushButton, QCheckBox, QTableWidget,
     QTableWidgetItem, QHeaderView, QMessageBox, QDialog, QDialogButtonBox, QAbstractItemView,
 )
@@ -61,7 +61,7 @@ class PriceRefreshPanel(QWidget):
     the refresh buttons only ever fire from a direct click; nothing in
     this class runs on a timer or on tab-show."""
 
-    prices_updated = pyqtSignal()
+    prices_updated = Signal()
 
     def __init__(self, gl, get_stock_symbols, get_crypto_symbols, parent=None):
         super().__init__(parent)

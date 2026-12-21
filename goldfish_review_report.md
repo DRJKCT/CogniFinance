@@ -1,117 +1,130 @@
-# Resolution Plan — account-management design review
+# Stage 7 — Resolution Report
 
-Target: docs/designs/account-management.md
-Source reports: zoom_out, comprehension, critic, intermediate_zoom_out, implementation_readiness (consolidated)
-Mode: resolve with the agent (propose fixes, apply approved edits, then re-run the affected stage)
+**Target:** `docs/designs/simple_review_queue.md`
+**Findings:** `critic_report.md` (design, structural, style)
+**Decision:** apply the fixes below to the design, then continue the review.
 
-## Author decisions needed
+## Fixes applied
 
-**D1. Transaction-history v2 (actor/surface/hash version).**
-The brief requires it; the review calls it speculative and the riskiest part of the slice.
-Proposed: keep it (it is a stated brief decision and the evidence value is real), but define
-it fully: exact canonical JSON payload, v1 frozen, per-row version, golden hashes with a
-fixed test actor, and the verifier branch shipping with it. Alternative: drop it and keep
-the transaction chain untouched; the account chain stays canonical from row one.
+| Finding | Resolution |
+|---|---|
+| B1 queue includes voided originals/reversals and cannot empty | Add one eligibility predicate `is_reviewable(tx)` and `count_reviewable(ledger)` in `money_data.py`: unreconciled, not voided, not a reversal, not period-locked, and not a pending mobile row. The screen, Money card and tests all read these. CUJ 4 now asserts the queue shrinks after a void. |
+| B2 `reconciled` means cleared, not “confirmed” | Accept the overload in writing: the design states that marking updates the cleared balance, removes the row from Pro reconciliation candidates, and has no period lock. It adds a before/after disclosure on marks and a session Undo that calls `mark_reconciled(tx_id, False)`. The prior `reconcile_tab.py:79-84` decision is cited and the deliberate exception is argued. |
+| B3 marking a phone-scan row breaks the mobile merge | Pending `android_` rows are excluded from the review queue in this slice; they stay on Mobile Sync until merged. The design states that a merged row arrives reconciled, so it never enters the queue. |
+| B4 future import/model claim unsupported | Overview reframed: this is a post-write cleanup queue. A pre-write import worksheet is named as a separate future surface; the queue is not called a prerequisite for it. |
+| B5 registration fails green tests | Drop the `TAB_MODE_REGISTRY` edit. Insert the sidebar entry after Mobile Sync, leaving the first seven labels unchanged. Enumerate `test_shell_config.py`, `test_settings_cross_mode.py` and `test_app_smoke.py` as tests to update rather than claiming the gates are untouched. |
+| B6 first open is the whole ledger | Add a capped list (default 50, “Showing X of Y”, show more), a first-run notice, and a “mark all shown” action that discloses the count. |
+| B7 period-locked rows unhandled | Exclude locked rows from the queue, count them, and show a notice naming the Pro reopen path. Catch `PeriodLockedError` in mark, edit and void paths. |
+| M1 duplicate row model | Delete `review_data.py`; reuse `money_data.build_money_data` with `reviewable_only=True` and `TxRowData` (which already carries `locked` and `edit_kind`). |
+| M2 three counts | Header and Money card both use `count_reviewable`; the Overview “unreconciled” count is documented as a different concept and not reused. |
+| M3 bulk recurring scan cost | Cap bulk mark to the shown page (50) and state the cost honestly; a batched ledger API is a future improvement if measurement shows a stall. |
+| M4 loading/error theatre | Drop the loading state; specify read failure and per-row action outcomes (ok, refused with message, raised) separately. |
+| M5 source string sniffing | Drop `source` from the queue; it has no consumer. Producer identity is out of scope. |
+| M6 missing reasons/provenance | State that provenance and reasons are out of scope for this post-write slice; the pre-write worksheet is where they belong. |
+| M7 no undo / no disclosure | Add the session Undo and the before/after count disclosure. |
+| M8 repeated lists / “audit-friendly” | Reduce the reconciliation control list to one place; replace the slogan with the property (the reversing entry stays in the hash chain). |
+| M9 no Risks & Limits | Add a Risks & Limits section covering cleared-balance overload, count differences, mobile rows, locked rows and bulk cost. |
 
-**D2. Migration mechanism.**
-Proposed: register a ledger module with `schema_migrations.run_migrations`, use a guarded,
-idempotent `ALTER`, probe `sql_transactions` for user data, and accept the encrypted
-pre-migration backup. This reverses the brief's "do not register the runner as it stands";
-the brief's reason (duplicate-column on fresh databases) is handled by the guard. Alternative:
-keep the ad-hoc `_init_db` loop plus a marker and state why the backup is forgone.
+## Deliberately contested
 
-**D3. Label uniqueness.**
-Proposed: keep the strict rule (no label equal to another account's stored name or label,
-case-insensitive) and fix the refusal to name the visible holder ("The name 'Groceries' is
-still in use — it is shown as 'Food'"). Alternative: allow duplicate labels and disambiguate
-in the combos; simpler but weaker.
+- **“Reuse the reconciliation matcher”** from the brief: contested for this slice.
+  The matcher compares bank lines to ledger rows; a review queue lists rows that
+  are already posted. Reusing it would mix matching state into a confirmation
+  surface. The reuse that matters — `money_data`, the edit dialog and the ledger
+  flag — is adopted.
+- **A real `reviewed` state**: contested because it needs a schema change, which
+  the approved scope excludes. The overload is accepted and disclosed instead.
 
-**D4. Audit reader shape.**
-Proposed: a separate "Account events" section in the audit tab. Smaller than a UNION view,
-keeps the transaction filters untouched, and makes the different date semantics explicit.
-Alternative: merged view with a source column.
+## Stage 9 resolution (applied)
 
-**D5. Baseline event.**
-Proposed: one genesis row per upgraded database, with `account_id` NULL, `stored_name` NULL,
-`old_value` NULL, `new_value` = the account count as text, `reason` = "pre-existing
-accounts: N", `surface` = migration, `actor` = system, timestamp = upgrade time. The table's
-`account_id`/`stored_name` become nullable for that one row. Alternative: one baseline row
-per account (more rows, no nullable columns).
+The detailed half was revised to:
 
-**D6. Pro delete confirmation.**
-Proposed: add a confirmation naming the account (the design already edits the Pro dialog).
-Alternative: leave delete unconfirmed and record it as accepted.
+- **Create** the two test files that did not exist
+  (`test/test_review_queue_data.py`, `test/test_simple_review_tab.py`,
+  `test/test_simple_money_tab.py`) and add `test/test_ledger_mark_many.py`; the
+  focused command now names only real files.
+- Pin the `build_money_data` call with `period="all"`, `today` from `now_fn`
+  and `amount_fn`; the header, footer total and Money card read one
+  `count_reviewable`.
+- Replace the per-row mark with `ledger.mark_reconciled_many`, which commits
+  once, sets in-memory flags after the commit, refreshes recurring evidence
+  once and returns per-row outcomes; `mark_reconciled` delegates for one id.
+- Use one signature `is_reviewable(tx, ledger)` backed by a shared
+  `_eligible_unreviewed(tx, ledger, check_lock)`; `count_locked` derives from it.
+- **Drop** the account filter and the separate “mark all shown” action;
+  select-all plus Mark reviewed replaces it.
+- Name the `QTableWidget`, its columns, the selection accessor and every
+  test-facing widget attribute.
+- Make `review_requested` a `pyqtSignal(str)` emitting `"Simple Review"`.
+- Prescribe the concrete guarded refresh-map form and test both branches.
+- Add the missing `now_fn`/`parent` constructor order and the default
+  `amount_fn`.
+- Extract `confirm_void` in `money_edit_dialog.py`, route refusals and the
+  locked notice through `ledger_messages.for_simple_mode` /
+  `LOCK_ADVICE_SIMPLE`, and name the full-editor and missing-id edit path.
+- Add `TAB_ICONS`, state the tour swap is unchanged (sidebar disabled during a
+  tour), and document `hidden_count = 0` on the review path.
+- Cite `reconciliation_matcher._matchable` and the existing mobile prefix as the
+  predicate owners being re-derived for this slice.
 
-**D7. Id-based references alternative.**
-Proposed: add it to Alternatives with its concrete cost (migrating ~8 name-keyed tables and
-three JSON stores, ~14 files of lookups) and the reason the label model was chosen. This is
-documentation only.
+Residual after the resolution: the “reviewed = cleared” overload remains a
+disclosed product decision; a real `reviewed` state would need a schema change.
 
-## Mechanical fixes (apply without further decisions)
+## Final fixes after the Stage 9 re-audit
 
-* Add a Risks & Mitigations table (risk, trigger, mitigation, residual, phase) and the
-  failed-verification rule: the app marks the chain unverified, shows a banner, and refuses
-  new account writes until a verification passes.
-* Add the chain head checkpoint `(head_id, head_hash, row_count)` per chain in
-  `sql_ledger_meta`, updated in the same commit; absence or a short count is a verification
-  failure, not an empty section. Add the threat-model paragraph.
-* Add the one-time case-variant repair step (detect, list, do not auto-merge) and a
-  case-insensitive guard in `_insert_account`.
-* Define the v2 canonical payload exactly (key names, order, `None` encoding, timestamp
-  format, genesis constant) and one worked example per chain.
-* Define the event table's column types, NOT NULLs and the genesis row values.
-* Fix the Pro row identity: label text, stored name in `UserRole`, identity read from
-  `item.data(UserRole)`, sort by label, selection survives refresh.
-* Fix `home_data` sorting: one rule (sort by label), `AccountRow.label` field, `top_categories`
-  returns labels with stored names for keys.
-* Close the display list: add merchant-memory and recurring category sites, name
-  `create_account_combo` and `transaction_dialogs.py`, state the nullable-link fallback.
-* Widen the event vocabulary to `report_line` and `currency`, or narrow the goal sentence;
-  proposed: widen, and record the lost report line in the type event.
-* Add the `_account_in_use` table/column list with one message per table and the refusal
-  composition; note historical tables and the envelope-unlink dead code.
-* Define `QuickAddBody.discard_draft()` and `has_draft()`, the walker move to `ui_helpers`
-  (public names), and the fail-closed abort.
-* Define `change_account_type` type validation and report-line clearing; fold currency into
-  `update_account_details` (one cursor and commit).
-* Define the actor/surface per-call-site table and the `create_account` defaults (tests pass
-  `actor="system"`, `surface="test"` or equivalent).
-* List the engine fakes and `test/ui` conftest in the test plan; move new Qt tests under
-  `test/ui/`.
-* Define the verifier return contract, failure precedence and per-chain message.
-* Define the audit reader's storage key, writer, `AuditTab.rebind`, filter and ordering.
-* Add numbered phases with entry/exit criteria and a proving command per phase.
-* Replace the verification gates with executable steps: the exact pytest invocation with
-  `COGNIFINANCE_DB_PATH`/`COGNIFINANCE_DB_PASSPHRASE`, the pre-change database recipe, and
-  grep/ast checks against a recorded baseline.
-* Add the missing test cases (rename byte-identity, one refusal per in-use table, label
-  collision and no-op, blank label, in-memory state, CUJ 1 and 3, CSV label on import,
-  busy message, missing-table reader).
-* Reuse `create_account_combo` and the property pattern; replace the hand-edit list.
-* Fix the Alternatives: one attribution, one criterion per reason, fix L's Cons, split H's
-  Cons, add a decision summary table.
-* Fix the structure: promote CUJs to H2, resolve or delete Open Questions, link the brief
-  and phase references, promote the orphan H3s, normalise the NFR bullets, fix the metadata.
-* Terminology: stored name, label, label-only rename; reserve `surface` for the column.
-* Nits: byte-identical usage, overlapping display rows, OS-account fallback, duplicate
-  downgrade text, CUJ 3 cause, payload-label scoping, unique-constraint mechanism,
-  "Proposed Changes" label, test_fx/test_ledger_rebind bullets, compileall gate, PDF path
-  citation, `PracticeSession._discard` naming, `_insert_account` signature, refusal strings
-  in `ledger_messages.py`, `csv_posters.py`, in-memory updates.
+The remaining re-audit findings were applied to the design:
 
-## Contested findings
+- **`count_locked`** is now the intersection of eligible-ignoring-lock with
+  `ledger.is_tx_locked`; the count test seeds locked and unlocked eligible rows.
+- **Page size** is `self._limit` (start 50, grows by 50, resets on data change),
+  and `refresh()` passes `limit=self._limit`.
+- **Count ownership** is explicit: header and Money card use
+  `count_reviewable`; footer uses `MoneyData.shown/total`; the design asserts
+  they match on the same snapshot. Both counts read `ledger.get_transactions()`.
+- **`mark_reconciled` delegation** maps the single outcome: True, False, or
+  re-raises `ValueError`/`PeriodLockedError`; the docstring stays true.
+- **Locked remedy** appends `LOCK_ADVICE_SIMPLE` after the lock text and the
+  batch adds the Pro advice first, so `for_simple_mode` produces the Simple
+  sentence.
+- **Settings cross-mode test**: the existing case stays as the guarded branch,
+  with a new second case whose `widget()` returns the review page.
+- **Action scope** is explicit: Edit/Void current row, Mark checked rows,
+  `tx_id` in `UserRole`, no-selection copy.
+- **Status and retry controls** are named (`status_label`, `retry_button`), with
+  copy for the failure summary and read error.
+- **Undo** stores `_last_mark_ids`, preserves them across `refresh()`, and names
+  the reset points.
+- **Complex rows**: `full_editor_fn` is a constructor parameter; when `None`
+  complex rows are read-only from Review.
+- **Batch helper** confirms merchant drafts only when `reconciled` is true,
+  refreshes recurring evidence once, rolls back on write failure, and publishes
+  under the state guard.
+- **Money header** is an HBox in the existing `(0,0,1,12)` slot, with exact
+  singular/plural/zero copy.
+- **Tour safety** is justified by the overlay and `LEDGER_ATTRS`, not the
+  disabled sidebar.
+- **Test inventory** adds `test_ledger_mark_many.py` and
+  `test/ui/test_simple_review_nav.py`; the focused command is one line and names
+  the venv interpreter.
 
-* **"Drop the transaction-history v2 work."** Contested: the brief decides it. Resolved by
-  D1; if kept, the design must fully specify it rather than defer.
-* **"The stored name should not be the primary key."** Accepted: the schema already uses `id`;
-  the prose is corrected, and the event table keeps both id and name.
-* **"Five changes ship as one."** Partly contested: the brief's staging already separates
-  existing defects from schema work; the design will make the slice boundary explicit and
-  keep the transaction-chain change behind D1.
+## Residual risks after the final fixes
 
-## Application and re-audit
+- The “reviewed = cleared” overload remains a disclosed product decision; a real
+  `reviewed` state needs a schema change.
+- The Overview count and the review count use different predicates; both are
+  labelled.
+- The pre-write worksheet remains a separate future design.
+- The batch ledger helper is new write-path code; it needs the mark-many tests
+  (commit order, merchant-draft condition, recurring refresh, rollback) before
+  implementation.
+- The design has not been re-audited after these final fixes; the single
+  re-audit was used on the previous revision.
 
-After approval: rewrite the affected sections of docs/designs/account-management.md, update
-the brief where a decision changes it (D1-D6), then re-run Stage 9 (implementation readiness)
-on the revised implementation range, with a targeted re-check of Stage 7 blockers. Cap: one
-re-audit per stage per the review skill.
+
+- “Reviewed” and “cleared” remain the same flag; a future decision to split them
+  will have to un-clear rows that were never tied to a statement.
+- The Overview count and the review count will differ; both are labelled.
+- The pre-write worksheet with run ids, reasons and a line census remains a
+  separate future design.
+- The batch ledger helper is new code on the write path; it needs the
+  mark-many tests to prove the commit order and the single refresh.

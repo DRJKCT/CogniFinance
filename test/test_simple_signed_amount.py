@@ -6,7 +6,7 @@ These tests construct the tabs with no amount_fn.
 """
 from decimal import Decimal
 
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication
 
 import home_data
 import ledger

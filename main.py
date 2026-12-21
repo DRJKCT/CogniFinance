@@ -9,7 +9,7 @@ import time
 import logging
 import traceback
 from typing import Optional
-from PyQt6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication
 from crypto_envelope import (
     load_envelope, create_new_envelope, unlock_with_primary,
     unlock_with_recovery, passphrase_candidates, ENVELOPE_PATH
@@ -18,9 +18,9 @@ from crypto_envelope import (
 if "kde" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower():
     os.environ.setdefault("QT_QPA_PLATFORMTHEME", "kde")
 
-from PyQt6.QtCore import QTimer, QThread, pyqtSignal
-from PyQt6.QtGui import QIcon
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QTimer, QThread, Signal
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QDialog,

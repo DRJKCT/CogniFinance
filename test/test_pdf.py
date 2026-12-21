@@ -5,7 +5,7 @@ if __name__ != "__main__":
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 from decimal import Decimal as D
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication
 app = QApplication.instance() or QApplication([])
 import ledger, parser_integration, pdf_import
 from currency import FxInfo

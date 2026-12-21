@@ -6,7 +6,7 @@ object. A foreign, older or newer SQLCipher database was therefore copied
 over the live database and reported as a successful restore, and the
 migration runner silently accepted a stored version newer than this build.
 
-These tests are PyQt6-free: they drive BackupManager.execute_restore with
+These tests are PySide6-free: they drive BackupManager.execute_restore with
 real GeneralLedger instances on tmp_path, and the down-version guard through
 schema_migrations.run_migrations.
 """

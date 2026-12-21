@@ -25,9 +25,9 @@ from types import SimpleNamespace
 
 import pytest
 
-pytest.importorskip("PyQt6")
+pytest.importorskip("PySide6")
 
-from PyQt6.QtWidgets import QComboBox, QDialog, QFormLayout
+from PySide6.QtWidgets import QComboBox, QDialog, QFormLayout
 
 import main
 import sync_tab
@@ -213,7 +213,7 @@ def test_create_missing_account_defaults_to_the_inferred_type(monkeypatch):
 # ----------------------------------------------------- 4. status poll guard ---
 
 def test_a_destroyed_poller_cannot_leave_the_in_flight_flag_stuck(monkeypatch):
-    from PyQt6 import sip
+    from shiboken6 import Shiboken
 
     tab = sync_tab.SyncTab(object())
     try:
@@ -223,7 +223,7 @@ def test_a_destroyed_poller_cannot_leave_the_in_flight_flag_stuck(monkeypatch):
             staticmethod(lambda server, path: None))
         # The widget (and its bridge QObject) is destroyed while a poll is in
         # flight: emitting on the bridge now raises RuntimeError.
-        sip.delete(tab._status_bridge)
+        Shiboken.delete(tab._status_bridge)
         tab._status_in_flight = False
 
         tab.poll_mobile_sync_status()

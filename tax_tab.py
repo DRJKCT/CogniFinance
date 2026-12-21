@@ -6,13 +6,13 @@ from datetime import date
 from pathlib import Path
 from decimal import Decimal
 from typing import Dict, List, Optional
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QFormLayout,
     QLabel, QComboBox, QListWidget, QListWidgetItem, QTreeWidget,
     QTreeWidgetItem, QHeaderView, QAbstractItemView, QSizePolicy, QPushButton, QFileDialog, QMessageBox
 )
-from PyQt6.QtCore import Qt, QLocale, QCoreApplication
-from PyQt6.QtGui import QFont
+from PySide6.QtCore import Qt, QLocale, QCoreApplication
+from PySide6.QtGui import QFont
 
 from ledger import GeneralLedger, ZERO
 from tax_parser import (

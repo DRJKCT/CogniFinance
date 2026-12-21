@@ -16,7 +16,7 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from PyQt6.QtWidgets import QComboBox, QDialog, QLineEdit, QTableWidget, QWidget
+from PySide6.QtWidgets import QComboBox, QDialog, QLineEdit, QTableWidget, QWidget
 
 import ui_support as S
 from ui_main import BudgetApp

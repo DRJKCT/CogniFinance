@@ -12,11 +12,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 
-pytest.importorskip("PyQt6")
+pytest.importorskip("PySide6")
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from PyQt6.QtWidgets import QApplication, QLineEdit, QPushButton, QWidget
+from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QWidget
 
 import tour_engine as E
 import tour_overlay as O
@@ -272,8 +272,8 @@ def test_skip_still_abandons_the_whole_step(qapp, runner):
 
 
 def test_escape_works_from_inside_a_field(qapp, runner):
-    from PyQt6.QtCore import Qt
-    from PyQt6.QtTest import QTest
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
 
     host, run, store, overlay = runner
     run._tours["b"] = make_beat_tour()
@@ -289,7 +289,7 @@ def test_escape_works_from_inside_a_field(qapp, runner):
 def test_a_modal_dialog_suspends_and_resumes_the_tour(qapp, runner):
     """Assign money and the transaction editor open modal dialogs. The tour
     must step out of their way and come back when they close."""
-    from PyQt6.QtWidgets import QDialog
+    from PySide6.QtWidgets import QDialog
 
     host, run, store, overlay = runner
     run.start("t")

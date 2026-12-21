@@ -9,7 +9,7 @@ import hashlib
 from decimal import Decimal as D
 
 import pytest
-from PyQt6.QtWidgets import QWidget
+from PySide6.QtWidgets import QWidget
 
 import import_manager
 import pdf_import

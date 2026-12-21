@@ -20,7 +20,7 @@ What these tests do and don't prove
 from decimal import Decimal as D
 
 import pytest
-from PyQt6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QMessageBox
 
 import ui_support as S
 from ui_drivers import FACTORIES

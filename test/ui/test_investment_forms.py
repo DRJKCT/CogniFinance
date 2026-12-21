@@ -9,7 +9,7 @@ dropped, and what a form keeps after a success.
 from decimal import Decimal as D
 
 import pytest
-from PyQt6.QtWidgets import QComboBox, QWidget
+from PySide6.QtWidgets import QComboBox, QWidget
 
 import investment_forms as F
 import ui_support as S
@@ -407,7 +407,7 @@ def test_forms_set_no_colours_or_fonts_of_their_own(qapp, gl, cls):
 @pytest.mark.parametrize("cls", [F.IncomeForm, F.DripForm, F.SplitForm, F.UndoForm, F.CryptoRewardForm, F.CryptoUndoForm])
 def test_explanatory_text_is_named_for_the_host_to_style(qapp, gl, cls):
     form = make_form(cls, gl) if cls in FORMS else make_crypto_form(cls, gl)
-    from PyQt6.QtWidgets import QLabel
+    from PySide6.QtWidgets import QLabel
     assert any(l.objectName() == "Muted" and l.text() for l in form.findChildren(QLabel))
 
 

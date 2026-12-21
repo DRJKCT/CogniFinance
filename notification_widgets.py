@@ -14,9 +14,9 @@ theme changes, or when the panel is first shown.
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, QPoint, QSize, pyqtSignal
-from PyQt6.QtGui import QPainter, QColor, QFont, QPen, QIcon
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, QPoint, QSize, Signal
+from PySide6.QtGui import QPainter, QColor, QFont, QPen, QIcon
+from PySide6.QtWidgets import (
     QToolButton, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QFrame,
     QScrollArea, QSizePolicy, QPushButton,
 )
@@ -255,7 +255,7 @@ class NotificationPanel(QWidget):
 
 
 class NotificationRow(QWidget):
-    dismiss_requested = pyqtSignal(str)
+    dismiss_requested = Signal(str)
     def __init__(self, note: Notification, is_dark: bool = False, parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)

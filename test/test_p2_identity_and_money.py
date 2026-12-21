@@ -16,7 +16,7 @@ from decimal import Decimal as D
 
 import pytest
 from sqlcipher3 import dbapi2 as sqlite3
-from PyQt6.QtWidgets import QLabel, QVBoxLayout
+from PySide6.QtWidgets import QLabel, QVBoxLayout
 
 import currency
 import home_data

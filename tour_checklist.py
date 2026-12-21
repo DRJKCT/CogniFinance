@@ -7,15 +7,15 @@ done, visited or still to do. It is modal, and hidden for the whole of a tour,
 so nothing behind it can be clicked; it owns no tour state -- selecting a row
 emits the tour id and the app decides what happens next.
 """
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QListWidget,
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QListWidget,
                              QListWidgetItem, QPushButton, QVBoxLayout)
 
 import tour_engine as E
 
 
 class ProTutorialChecklist(QDialog):
-    tour_chosen = pyqtSignal(str)
+    tour_chosen = Signal(str)
 
     def __init__(self, parent, order):
         super().__init__(parent)

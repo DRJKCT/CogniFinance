@@ -11,8 +11,8 @@ not count), and BudgetApp defined eventFilter twice, so the activity branch
 was dead code. The monitor is installed on the QApplication instead, so any
 input anywhere in the app counts, and it is the single owner of that rule.
 """
-from PyQt6.QtCore import QEvent, QObject
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtCore import QEvent, QObject
+from PySide6.QtWidgets import QApplication
 
 #: Event types that mean the user is present. Kept out of the widget layer
 #: so both the app and the tests read the same list.

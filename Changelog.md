@@ -1,6 +1,56 @@
 CogniFinance Changelog
 
 
+[Unreleased] - PySide6 migration and Simple Review queue
+
+**Qt binding migration**
+The desktop application now runs on **PySide6 6.12.1 / Qt 6.12.1** instead of
+PyQt6 6.11.0. PySide6 is LGPLv3, so the commercial build can stay closed source
+with dynamically linked Qt libraries and the shipped licence notices. No feature
+or schema behaviour changed.
+
+*   **Code:** 137 of 296 Python files changed by a mechanical codemod: `PyQt6`
+    imports and tokens to `PySide6`, `pyqtSignal` to `Signal`, and the two
+    `sip.delete` / `sip.isdeleted` uses to `shiboken6.Shiboken.delete` /
+    `not Shiboken.isValid`. Zero PyQt6 or `pyqtSignal` references remain in
+    Python code.
+*   **Dependencies:** `PyQt6`, `pyqt6-qt6` and `pyqt6-sip` are removed;
+    `requirements.in` pins `PySide6==6.12.1` and the hash-pinned
+    `requirements.txt` carries the PySide6/shiboken6 family. The lock was
+    regenerated with `uv pip compile --generate-hashes --python-version 3.14
+    --no-upgrade` so unrelated pins stayed put.
+*   **Verification:** focused migration tests 85 passed, 2 skipped; non-UI gate
+    1223 passed, 35 skipped, 4 subtests; UI gate 569 passed. The production venv
+    was rebuilt as PySide6-only and re-ran both gates green. The pre-migration
+    tree is kept at `CogniFinance_working_backup_2026-12-19`.
+
+**Simple Review queue**
+Simple Mode gets a **Review** screen: a capped queue of the rows that arrived
+from an import and still need a decision. It excludes reconciled rows, voided
+originals and their reversals, pending mobile rows, and rows in a locked
+period. One predicate owns that rule (`money_data.is_reviewable`), and the
+screen, the Money header count and the locked notice all read it.
+
+*   **New screen:** `simple_review_tab.SimpleReviewTab` lists up to 50 rows with
+    a select-all checkbox and "Showing X of Y" / show-more. Mark reviewed shows
+    its fan-out (it updates the cleared balance and Pro's unreconciled list)
+    before applying, and Undo restores the rows just marked. Edit reuses the
+    Simple Money dialog; Void reuses the shared confirmation, now extracted as
+    `money_edit_dialog.confirm_void`.
+*   **One batch write path:** `GeneralLedger.mark_reconciled_many` validates
+    each row, writes one UPDATE/COMMIT, publishes the in-memory flags only
+    after the commit, and confirms merchant drafts / refreshes recurring
+    evidence only when marking reviewed. `mark_reconciled` delegates to it and
+    keeps its True/False/ValueError/PeriodLockedError contract.
+*   **Navigation:** the Simple sidebar lists **Review** after Mobile Sync and
+    before Settings, and the Simple Money title row carries the review count
+    plus a Review button.
+*   **Tests:** `test/test_review_queue_data.py`, `test/test_ledger_mark_many.py`,
+    `test/test_simple_review_tab.py`, `test/test_simple_money_tab.py`,
+    `test/ui/test_simple_review_nav.py`, plus the sidebar, cross-mode refresh
+    and app-smoke updates.
+
+
 [0.9.73] - Auto-lock hardening
 
 Auto-lock now actually holds: it covers the window instead of leaving the last

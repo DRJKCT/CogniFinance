@@ -23,14 +23,14 @@ debit/credit slots plus a 4th element -- an FxInfo (Add) or a 5th element
 Editing a transaction without touching a foreign row's rate keeps that
 rate, its date and its source exactly as originally recorded.
 """
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QFormLayout, QDateEdit, QLineEdit,
     QGroupBox, QTableWidget, QTableWidgetItem, QHeaderView,
     QPushButton, QHBoxLayout, QLabel, QMessageBox, QStyledItemDelegate,
     QDialogButtonBox
 )
-from PyQt6.QtCore import Qt, QDate, QTimer
-from PyQt6.QtGui import QDoubleValidator
+from PySide6.QtCore import Qt, QDate, QTimer
+from PySide6.QtGui import QDoubleValidator
 from decimal import Decimal, InvalidOperation
 from datetime import datetime
 from typing import Optional

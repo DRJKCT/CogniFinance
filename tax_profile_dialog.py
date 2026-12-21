@@ -10,13 +10,13 @@ The category_map dict holds the actual persistent state.
 """
 from typing import Dict, List, Any
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QTreeWidget, QTreeWidgetItem, QComboBox, QDialogButtonBox,
     QMessageBox, QGroupBox, QListWidget, QCheckBox
 )
-from PyQt6.QtCore import Qt, QLocale
-from PyQt6.QtGui import QFont
+from PySide6.QtCore import Qt, QLocale
+from PySide6.QtGui import QFont
 
 from ledger import GeneralLedger, entry_account, entry_sign
 from tax_profile import TaxProfileManager

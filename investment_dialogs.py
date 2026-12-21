@@ -25,8 +25,8 @@
 
 from typing import Callable, List, Optional, Tuple
 
-from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QMessageBox, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 from investment_forms import (
     ActionForm, BuyForm, SellForm, IncomeForm, DripForm, SplitForm, UndoForm, AddHoldingForm, ImportSettingsForm,
@@ -100,8 +100,8 @@ class ActionFormCard(_SubmitsForm, QWidget):
     an action takes `confirmed` and returns a FormResult); by default it has the
     form's own single action, captioned `ok_text`."""
 
-    succeeded = pyqtSignal(str)
-    cancelled = pyqtSignal()
+    succeeded = Signal(str)
+    cancelled = Signal()
 
     def __init__(self, form: ActionForm, parent=None, ok_text: Optional[str] = None,
                  message_filter: Optional[Callable[[str], str]] = None,

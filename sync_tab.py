@@ -15,13 +15,13 @@ import logging
 import time
 import qrcode
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QFormLayout,
     QLabel, QPushButton, QTextEdit, QDialog, QLineEdit, QComboBox,
     QDialogButtonBox, QMessageBox, QSizePolicy, QInputDialog
 )
-from PyQt6.QtCore import Qt, QTimer, pyqtSignal, QObject
-from PyQt6.QtGui import QFont, QPixmap, QImage
+from PySide6.QtCore import Qt, QTimer, Signal, QObject
+from PySide6.QtGui import QFont, QPixmap, QImage
 
 from ledger import GeneralLedger
 from desktop_sync_server import (
@@ -32,14 +32,14 @@ from protocol import make_pairing_code
 logger = logging.getLogger(__name__)
 
 class _StatusBridge(QObject):
-    result = pyqtSignal(object)
-    finished = pyqtSignal()
+    result = Signal(object)
+    finished = Signal()
 
 
 class SyncTab(QWidget):
     """Self-contained Mobile Sync tab."""
-    data_synced = pyqtSignal()
-    sync_state_changed = pyqtSignal()
+    data_synced = Signal()
+    sync_state_changed = Signal()
 
     def __init__(self, ledger: GeneralLedger, parent=None):
         super().__init__(parent)

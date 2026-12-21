@@ -6,14 +6,14 @@ if __name__ != "__main__":
 import sys, types, csv, tempfile, os
 from decimal import Decimal as D
 
-# --- PyQt6 stand-ins so the pure parser can be imported headlessly
+# --- PySide6 stand-ins so the pure parser can be imported headlessly
 def _mod(name, **attrs):
     m = types.ModuleType(name); m.__dict__.update(attrs); sys.modules[name] = m; return m
 class _Stub:
     def __init__(self, *a, **k): pass
-_mod("PyQt6")
-_mod("PyQt6.QtCore", QThread=_Stub, pyqtSignal=lambda *a, **k: None)
-_mod("PyQt6.QtWidgets", **{n: _Stub for n in ("QDialog","QVBoxLayout","QFormLayout","QLineEdit","QLabel","QDialogButtonBox","QComboBox")})
+_mod("PySide6")
+_mod("PySide6.QtCore", QThread=_Stub, Signal=lambda *a, **k: None)
+_mod("PySide6.QtWidgets", **{n: _Stub for n in ("QDialog","QVBoxLayout","QFormLayout","QLineEdit","QLabel","QDialogButtonBox","QComboBox")})
 
 import csv_transaction_import as ci
 from csv_transaction_import import ColumnMapping, parse_transaction_csv, parse_split_ratio, order_rows_for_posting

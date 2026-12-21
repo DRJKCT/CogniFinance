@@ -5,7 +5,7 @@ import sys
 import os
 import json
 from datetime import datetime
-from PyQt6.QtCore import QObject, QProcess, pyqtSignal
+from PySide6.QtCore import QObject, QProcess, Signal
 
 from integrity_checker import IntegrityChecker, should_run_integrity_check, save_cooldown_timestamp
 from deep_integrity_checker import DeepIntegrityChecker, should_run_deep_check, save_deep_cooldown_timestamp
@@ -16,9 +16,9 @@ from supply_chain_auditor import SupplyChainAuditor
 DEEP_AUDIT_INTERVAL_DAYS = 90
 
 class TestRunnerManager(QObject):
-    audit_completed = pyqtSignal(bool, str)  # (success: bool, message: str)
-    log_output = pyqtSignal(str)             # Streams test output to the UI
-    supply_chain_warning = pyqtSignal(int, int, list) # (total, critical, details)
+    audit_completed = Signal(bool, str)  # (success: bool, message: str)
+    log_output = Signal(str)             # Streams test output to the UI
+    supply_chain_warning = Signal(int, int, list) # (total, critical, details)
 
 
     def __init__(self, db_dir: str, test_dir: str, requirements_path, dek_hex: str, parent=None):

@@ -15,7 +15,7 @@ try:
         ColumnMapping, parse_transaction_csv, order_rows_for_posting, AMOUNT_ONLY_ACTIONS,
     )
     HAVE_QT = True
-except ImportError:          # csv_transaction_import imports PyQt6 at module level
+except ImportError:          # csv_transaction_import imports PySide6 at module level
     HAVE_QT = False
 
 D = Decimal
@@ -31,7 +31,7 @@ def parse(text, **mapping_kwargs):
         return parse_transaction_csv(path, mapping)
 
 
-@unittest.skipUnless(HAVE_QT, "PyQt6 is not installed")
+@unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
 class DistributionRowTests(unittest.TestCase):
     def test_new_actions_are_recognised_and_carry_the_amount(self):
         result = parse(
@@ -64,7 +64,7 @@ class DistributionRowTests(unittest.TestCase):
                           "'dividend' requires an amount (via price_col or amount_col)"])
 
 
-@unittest.skipUnless(HAVE_QT, "PyQt6 is not installed")
+@unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
 class WithholdingColumnTests(unittest.TestCase):
     CSV = ("Date,Symbol,Type,Amount,Tax\n"
            "2024-03-01,AAPL,Dividend,100,15\n"
@@ -101,7 +101,7 @@ class WithholdingColumnTests(unittest.TestCase):
         self.assertEqual((row.action, row.amount, row.withholding), ("drip", D("60"), D("9")))
 
 
-@unittest.skipUnless(HAVE_QT, "PyQt6 is not installed")
+@unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
 class PostingOrderTests(unittest.TestCase):
     def test_same_day_a_return_of_capital_lands_after_buys_and_before_sells(self):
         rows = parse(

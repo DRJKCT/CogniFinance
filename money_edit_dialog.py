@@ -27,8 +27,8 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Callable, Optional
 
-from PyQt6.QtCore import QDate, Qt
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QDate, Qt
+from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QComboBox,
     QDateEdit, QPushButton, QMessageBox,
 )
@@ -74,6 +74,21 @@ def _line_text(ledger, line) -> str:
             f"{format_money(native, fx.currency, show_code=True)} "
             f"({format_money(base_amount, ledger.base_currency, show_code=True)} "
             f"at {format(fx.rate, 'f')})")
+
+
+def confirm_void(parent, tx) -> bool:
+    """Ask the user before voiding, naming the transaction in the body.
+
+    Module-level so every screen that voids (the Money edit dialog and the
+    Simple Review queue) shows the same title, body and disclosure.
+    """
+    answer = QMessageBox.question(
+        parent, "Void transaction",
+        f"Void this transaction?\n\n{tx.date}  \u00b7  {tx.description}\n\n"
+        "This adds a reversing entry. Nothing is erased, and both entries "
+        "stay in the audit log.",
+        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+    return answer == QMessageBox.StandardButton.Yes
 
 
 class MoneyEditDialog(QDialog):
@@ -263,12 +278,7 @@ class MoneyEditDialog(QDialog):
         self.accept()
 
     def _on_void(self):
-        answer = QMessageBox.question(
-            self, "Void transaction",
-            "Void this transaction?\n\nThis adds a reversing entry. Nothing is "
-            "erased, and both entries stay in the audit log.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
-        if answer != QMessageBox.StandardButton.Yes:
+        if not confirm_void(self, self.tx):
             return
         ok, message = self.ledger.void_transaction(self.tx.id)
         if not ok:

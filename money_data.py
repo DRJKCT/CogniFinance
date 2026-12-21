@@ -1,8 +1,8 @@
 """
-money_data.py ver 0.1
+money_data.py ver 0.2
 For CogniFinance ver 0.9.73
 
-Everything the Simple Mode Money screen lists, as plain data.
+Everything the Simple Mode Money and Review screens list, as plain data.
 
 Same engine as Pro: the rows come from GeneralLedger.get_transactions,
 the amounts from the app's own display-amount function, and the lock
@@ -10,7 +10,10 @@ and reconciled flags from the ledger. Nothing is recomputed here.
 
 Scope rules: the list says how many matched and how many are shown, and
 says how many voided or reversing entries it left out. The full list,
-with those entries, is the Pro Transactions screen.
+with those entries, is the Pro Transactions screen. The Review screen
+uses the same builder with ``reviewable_only=True``: there one predicate
+decides eligibility before the limit, so a voided or reversal row is
+never selected and the hidden count stays 0.
 
 No Qt, no money formatting.
 """
@@ -21,6 +24,7 @@ from decimal import Decimal
 from typing import Callable, List, Optional, Tuple
 
 import home_data
+import reconciliation_matcher
 
 PERIOD_CHOICES: List[Tuple[str, str]] = [
     ("This month", "this_month"),
@@ -137,18 +141,78 @@ def _day_label(iso: str) -> str:
     return f"{d:%A, %b} {d.day}"
 
 
+#: Pending mobile rows carry this prefix on their imported_id. This is the
+#: third copy of the rule: ``desktop_sync_server._SYNC_IMPORTED_ID_PREFIX``
+#: owns the value, and ``reconciliation_matcher.py:235,275`` owns the
+#: "unreconciled and not pending mobile" rule. The prefix is copied rather
+#: than imported so this Qt-free data module does not depend on the server.
+_MOBILE_IMPORTED_PREFIX = "android_"
+
+
+def _eligible_unreviewed(tx, ledger, check_lock: bool) -> bool:
+    """One predicate behind the queue and both counts.
+
+    A row is eligible when it is unreconciled, is not a voided original or
+    its reversal (the exclusion ``reconciliation_matcher._matchable`` owns),
+    is not a pending mobile row, and -- when ``check_lock`` is true -- is not
+    in a locked period.
+    """
+    if getattr(tx, "reconciled", False):
+        return False
+    if not reconciliation_matcher._matchable(tx):
+        return False
+    imported_id = getattr(tx, "imported_id", None) or ""
+    if imported_id.startswith(_MOBILE_IMPORTED_PREFIX):
+        return False
+    if check_lock and ledger.is_tx_locked(tx):
+        return False
+    return True
+
+
+def is_reviewable(tx, ledger) -> bool:
+    """Whether this row belongs in the Simple Review queue."""
+    return _eligible_unreviewed(tx, ledger, check_lock=True)
+
+
+def count_reviewable(ledger) -> int:
+    """How many rows the Review queue holds (a guarded ledger snapshot)."""
+    return sum(1 for tx in ledger.get_transactions() if is_reviewable(tx, ledger))
+
+
+def count_locked(ledger) -> int:
+    """Eligible-looking rows that can only be changed after reopening a period.
+
+    The lock intersection: the same predicate with the lock check off, then
+    the ledger's own lock.
+    """
+    return sum(
+        1 for tx in ledger.get_transactions()
+        if _eligible_unreviewed(tx, ledger, check_lock=False)
+        and ledger.is_tx_locked(tx))
+
+
 def build_money_data(ledger, today: date, amount_fn: Callable,
                      period: str = "this_month", account: Optional[str] = None,
-                     search: Optional[str] = None, limit: int = 50) -> MoneyData:
+                     search: Optional[str] = None,
+                     reviewable_only: bool = False,
+                     limit: int = 50) -> MoneyData:
     start, end = period_range(period, today)
     txs = ledger.get_transactions(start_date=start, end_date=end,
                                   account=account or None, search=search or None)
-    kept, hidden = [], 0
-    for tx in txs:
-        if getattr(tx, "is_voided", False) or getattr(tx, "reverses_tx_id", None):
-            hidden += 1
-        else:
-            kept.append(tx)
+    if reviewable_only:
+        # The Review path applies the one predicate before the limit and skips
+        # the void/reversal hide loop: an excluded row is never selected, so
+        # the queue has nothing to hide or explain.
+        kept = [tx for tx in txs
+                if _eligible_unreviewed(tx, ledger, check_lock=True)]
+        hidden = 0
+    else:
+        kept, hidden = [], 0
+        for tx in txs:
+            if getattr(tx, "is_voided", False) or getattr(tx, "reverses_tx_id", None):
+                hidden += 1
+            else:
+                kept.append(tx)
     kept.sort(key=lambda t: (t.date, t.id or 0), reverse=True)
 
     days: List[DayGroup] = []

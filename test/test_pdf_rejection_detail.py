@@ -5,7 +5,7 @@ The summary already said "N transaction(s) were rejected by the ledger"; the
 detail text omitted the reasons, so the user could not tell which rows failed or
 why. This captures the review box's detailed text.
 """
-from PyQt6.QtWidgets import QMessageBox, QWidget
+from PySide6.QtWidgets import QMessageBox, QWidget
 
 import import_manager
 from ledger import GeneralLedger

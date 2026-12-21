@@ -10,7 +10,7 @@ import json
 import os
 
 import pytest
-from PyQt6.QtWidgets import QDialog, QWidget
+from PySide6.QtWidgets import QDialog, QWidget
 
 import crypto_envelope
 import lock_screen

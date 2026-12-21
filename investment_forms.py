@@ -31,8 +31,8 @@ import logging
 from decimal import Decimal, InvalidOperation
 from typing import List, NamedTuple, Optional, Sequence, Tuple
 
-from PyQt6.QtCore import QDate
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QDate
+from PySide6.QtWidgets import (
     QWidget, QFormLayout, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QComboBox, QDateEdit,
     QPushButton, QCheckBox, QDialog, QDialogButtonBox, QMessageBox, QTableWidget, QTableWidgetItem,
     QHeaderView, QAbstractItemView,

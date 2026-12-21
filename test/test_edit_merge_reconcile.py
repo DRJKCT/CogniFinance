@@ -7,7 +7,7 @@ replacement disappears from Home/Money and the matcher pools.
 """
 from datetime import date, datetime
 
-from PyQt6.QtWidgets import QWidget
+from PySide6.QtWidgets import QWidget
 
 import home_data
 import import_manager

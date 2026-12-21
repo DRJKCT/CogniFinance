@@ -14,11 +14,11 @@ and is never displayed back.
 """
 import html
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QGroupBox, QVBoxLayout, QFormLayout, QHBoxLayout, QLabel, QCheckBox,
     QComboBox, QLineEdit, QPushButton, QWidget, QMessageBox,
 )
-from PyQt6.QtCore import Qt
+from PySide6.QtCore import Qt
 
 import price_fetch
 from settings_tab import ThemedComboBox

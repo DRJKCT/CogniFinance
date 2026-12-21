@@ -11,12 +11,12 @@ m = types.ModuleType("tax_format"); m.ROUNDING_MODES = ("half_up",); m.currency_
 m.round_to_increment = lambda v, inc=D("0.01"), mode="half_up": D(v); sys.modules["tax_format"] = m
 l = types.ModuleType("ledger"); l.ZERO = D("0.00"); l.GeneralLedger = object; sys.modules["ledger"] = l
 
-# ---- PyQt6 stand-ins so the dialog module imports headlessly
+# ---- PySide6 stand-ins so the dialog module imports headlessly
 class _S:
     def __init__(self, *a, **k): pass
 for name, attrs in {
-    "PyQt6": {}, "PyQt6.QtCore": {"Qt": _S, "QLocale": _S}, "PyQt6.QtGui": {"QFont": _S},
-    "PyQt6.QtWidgets": {n: _S for n in ("QDialog","QVBoxLayout","QHBoxLayout","QLabel","QPushButton","QTreeWidget","QTreeWidgetItem",
+    "PySide6": {}, "PySide6.QtCore": {"Qt": _S, "QLocale": _S}, "PySide6.QtGui": {"QFont": _S},
+    "PySide6.QtWidgets": {n: _S for n in ("QDialog","QVBoxLayout","QHBoxLayout","QLabel","QPushButton","QTreeWidget","QTreeWidgetItem",
                                           "QComboBox","QDialogButtonBox","QMessageBox","QGroupBox","QListWidget","QCheckBox")}}.items():
     mod = types.ModuleType(name); mod.__dict__.update(attrs); sys.modules[name] = mod
 

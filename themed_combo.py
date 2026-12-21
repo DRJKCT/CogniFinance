@@ -12,8 +12,8 @@ shown. Use it for EVERY combo on a themed screen, and forward the theme
 with set_dark_theme(); a plain QComboBox gets neither the fix nor the
 theme.
 """
-from PyQt6.QtWidgets import QComboBox, QFrame
-from PyQt6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QComboBox, QFrame
+from PySide6.QtCore import Qt, QTimer
 
 
 class ThemedComboBox(QComboBox):

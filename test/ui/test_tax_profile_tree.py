@@ -5,8 +5,8 @@ store the account name in the row's data as well as its text.
 """
 from types import SimpleNamespace
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QTreeWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QTreeWidget
 
 from tax_profile_dialog import ProfileEditDialog
 

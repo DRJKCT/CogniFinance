@@ -4,19 +4,19 @@
 import os
 import logging
 from datetime import datetime
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPlainTextEdit,
     QComboBox, QPushButton, QLabel, QFileDialog, QMessageBox
 )
-from PyQt6.QtCore import QObject, pyqtSignal, Qt
-from PyQt6.QtGui import QFont, QColor
+from PySide6.QtCore import QObject, Signal, Qt
+from PySide6.QtGui import QFont, QColor
 
 # =============================================================================
 # THREAD-SAFE LOG BRIDGE
 # =============================================================================
 class _LogSignal(QObject):
     """Signal to safely pass log strings from background threads to the main UI thread."""
-    new_log = pyqtSignal(str)
+    new_log = Signal(str)
 
 class QtLogHandler(logging.Handler):
     """

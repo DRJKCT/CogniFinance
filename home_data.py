@@ -64,6 +64,11 @@ class SpendingCard:
     total: Decimal                          # ledger: expense_total for the month
     cumulative: List[Decimal]               # running total by day, ends at total
     top_categories: List[Tuple[str, Decimal]]
+    # Year-to-date spending, netted the same way as `total`: Jan 1..today and
+    # Jan 1..the same day last year. Defaulted so older positional construction
+    # keeps working.
+    ytd_total: Decimal = ZERO
+    prior_ytd_total: Decimal = ZERO
 
 
 @dataclass(frozen=True)
@@ -122,6 +127,30 @@ def bar_fraction(env: "budget_summary.EnvelopeSummary") -> float:
     return float(min(env.spent / funds, Decimal(1)))
 
 
+def _expense_total_between(ledger, start: date, end: date) -> Decimal:
+    """Expense total for a date range: expense debits minus credits.
+
+    The same netting rule as the monthly card, so a refund or a void's
+    reversal lowers the figure and transfers (which never touch an expense
+    account) are excluded.
+    """
+    total = ZERO
+    for tx in ledger.get_transactions(start_date=start.isoformat(),
+                                      end_date=end.isoformat()):
+        for line in tx.lines:
+            acc = ledger.accounts[line.account_name]
+            if acc.account_type == "Expense" and line.dr != line.cr:
+                total += line.dr - line.cr
+    return money(total)
+
+
+def _same_day_last_year(today: date) -> date:
+    """The same month/day one year earlier, clamped for Feb 29."""
+    year = today.year - 1
+    return date(year, today.month,
+                min(today.day, monthrange(year, today.month)[1]))
+
+
 def _spending_card(ledger, today: date, top_n: int) -> SpendingCard:
     month = f"{today.year:04d}-{today.month:02d}"
     report = ledger.monthly_income_expense_report(today.year, today.month)
@@ -150,8 +179,13 @@ def _spending_card(ledger, today: date, top_n: int) -> SpendingCard:
                      for name, amount in report["expense_by_account"].items()
                      if amount > ZERO),
                     key=lambda kv: (-kv[1], kv[0].lower()))
+    prior_end = _same_day_last_year(today)
     return SpendingCard(month=month, total=total, cumulative=cumulative,
-                        top_categories=ranked[:top_n])
+                        top_categories=ranked[:top_n],
+                        ytd_total=_expense_total_between(
+                            ledger, date(today.year, 1, 1), today),
+                        prior_ytd_total=_expense_total_between(
+                            ledger, date(prior_end.year, 1, 1), prior_end))
 
 
 def _accounts(ledger, limit: int) -> Tuple[List[AccountRow], int]:

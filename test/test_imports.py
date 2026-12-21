@@ -1,7 +1,7 @@
 import os, sys, tempfile
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 from decimal import Decimal as D
-from PyQt6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QWidget
 app = QApplication.instance() or QApplication([])
 import ledger
 from ledger import GeneralLedger

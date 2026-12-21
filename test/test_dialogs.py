@@ -1,8 +1,8 @@
 import os
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 from decimal import Decimal as D
-from PyQt6.QtWidgets import QApplication, QMessageBox, QLabel, QDialog
-from PyQt6.QtCore import QDate
+from PySide6.QtWidgets import QApplication, QMessageBox, QLabel, QDialog
+from PySide6.QtCore import QDate
 app = QApplication.instance() or QApplication([])
 import ledger
 from transaction_dialogs import AddTransactionDialog, EditTransactionDialog
@@ -42,7 +42,7 @@ d = AddTransactionDialog(g); d.dlg_date.setDate(QDate(2026, 1, 15))
 assert not d.lines_table.isColumnHidden(d.COL_RATE)
 set_row(d, 0, "USD Savings", dr="1000"); set_row(d, 1, "Checking Account", cr="1300.00")
 assert d.lines_table.item(0, d.COL_CCY).text() == "USD" and d.lines_table.item(0, d.COL_RATE).text() == "1.300000000000"
-from PyQt6.QtCore import Qt
+from PySide6.QtCore import Qt
 EDITABLE = Qt.ItemFlag.ItemIsEditable
 assert d.lines_table.item(1, d.COL_RATE).text() == "" and not (d.lines_table.item(1, d.COL_RATE).flags() & EDITABLE)  # base row: no rate
 assert d.lines_table.item(0, d.COL_RATE).flags() & EDITABLE                                                          # foreign row: editable

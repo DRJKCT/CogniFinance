@@ -270,3 +270,53 @@ def test_bar_fraction_uses_carried_money():
     row = build(gl).budget.shown[0]
     assert row.funds == D("170.00") and row.available == D("85.00")
     assert abs(row.fraction - 0.5) < 1e-9
+
+
+def test_ytd_and_last_year_tie_out_to_the_ledger_reports(tmp_path):
+    """YTD = Jan..current month of the ledger's own monthly reports.
+
+    The fixture has a refund and a void pair, so the expense netting rule
+    (debits minus credits, transfers excluded) is what the comparison
+    actually exercises.
+    """
+    from ledger import GeneralLedger
+
+    gl = GeneralLedger(str(tmp_path / "ytd.db"), "cd" * 32)
+    assert gl.set_base_currency("CAD")[0]
+
+    def post(date, description, lines):
+        ok, message = gl.record_transaction(date, description, lines)
+        assert ok, message
+
+    post("2026-01-15", "Jan shop",
+         [("Groceries", "120.00", "0"), ("Checking Account", "0", "120.00")])
+    post("2026-03-04", "Spring shop",
+         [("Uncategorized Expense", "60.00", "0"), ("Credit Card", "0", "60.00")])
+    # A refund lowers the expense figure.
+    post("2026-04-02", "Groceries refund",
+         [("Checking Account", "20.00", "0"), ("Groceries", "0", "20.00")])
+    # A void and its reversal post must net to nothing.
+    post("2026-05-06", "Void me",
+         [("Groceries", "30.00", "0"), ("Checking Account", "0", "30.00")])
+    voided = next(tx for tx in gl.transactions if tx.description == "Void me")
+    ok, message = gl.void_transaction(voided.id)
+    assert ok, message
+    post("2026-10-05", "October shop",
+         [("Groceries", "200.00", "0"), ("Checking Account", "0", "200.00")])
+    # Prior year, the same months.
+    post("2025-02-10", "Last year shop",
+         [("Groceries", "70.00", "0"), ("Checking Account", "0", "70.00")])
+    post("2025-10-03", "Last year October",
+         [("Uncategorized Expense", "40.00", "0"), ("Checking Account", "0", "40.00")])
+
+    data = build(gl)                    # build() uses NOW, Oct 24 2026
+    ytd = sum((gl.monthly_income_expense_report(2026, month)["expense_total"]
+               for month in range(1, 11)), D("0.00"))
+    prior = sum((gl.monthly_income_expense_report(2025, month)["expense_total"]
+                 for month in range(1, 11)), D("0.00"))
+
+    assert data.spending.ytd_total == ytd
+    assert data.spending.prior_ytd_total == prior
+    assert data.spending.ytd_total == D("360.00")        # 120 + 60 - 20 + 0 + 200
+    assert data.spending.prior_ytd_total == D("110.00")  # 70 + 40
+

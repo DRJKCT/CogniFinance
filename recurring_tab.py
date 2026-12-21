@@ -16,12 +16,12 @@ a human deciding which recurring claims are real.
 from decimal import Decimal, InvalidOperation
 from typing import Optional
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QGroupBox, QFormLayout,
     QComboBox, QDateEdit, QLineEdit, QPushButton, QTableWidget,
     QTableWidgetItem, QMessageBox
 )
-from PyQt6.QtCore import Qt, QDate
+from PySide6.QtCore import Qt, QDate
 
 from ledger import GeneralLedger
 from ui_helpers import add_refresh_row, setup_display_table, money_item

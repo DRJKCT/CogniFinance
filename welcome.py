@@ -13,7 +13,7 @@ automatically again; both tutorials stay in Settings.
 import logging
 from typing import Optional
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
     QHBoxLayout,

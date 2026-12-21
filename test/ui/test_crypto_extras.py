@@ -19,7 +19,7 @@ All numbers are fixed and worked out by hand.
 from decimal import Decimal as D
 
 import pytest
-from PyQt6.QtWidgets import QPushButton
+from PySide6.QtWidgets import QPushButton
 
 import investment_forms as F
 import investment_pages as P

@@ -6,7 +6,7 @@ dialog (the line that used to sit behind the crash).
 """
 from types import SimpleNamespace
 
-from PyQt6.QtWidgets import QDialog
+from PySide6.QtWidgets import QDialog
 
 import simple_mode
 from import_manager import SuggestedMatchesDialog

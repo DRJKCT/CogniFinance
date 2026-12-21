@@ -8,7 +8,7 @@ widgets the user actually sees, so ignoring the signal fails it.
 """
 from types import SimpleNamespace
 
-from PyQt6.QtGui import QPixmap
+from PySide6.QtGui import QPixmap
 
 import desktop_sync_server as dss
 import simple_sync_tab

@@ -11,13 +11,13 @@ import itertools
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Optional
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QLabel, QPushButton,
     QTreeWidget, QTreeWidgetItem, QHeaderView, QMessageBox,
     QComboBox, QDateEdit, QLineEdit, QAbstractItemView
 )
-from PyQt6.QtCore import Qt, QDate, QItemSelectionModel, QTimer
-from PyQt6.QtGui import QColor, QKeyEvent
+from PySide6.QtCore import Qt, QDate, QItemSelectionModel, QTimer
+from PySide6.QtGui import QColor, QKeyEvent
 
 from ledger import GeneralLedger
 from currency import format_money
@@ -880,7 +880,7 @@ class ReconcileTab(QWidget):
         # Keep the search timer alive so the user can keep pressing Tab
         self._typeahead_timer.start()
     def _export_reconciliation_pdf(self):
-        from PyQt6.QtWidgets import QFileDialog
+        from PySide6.QtWidgets import QFileDialog
 
         account = self._current_account()
         if not account:

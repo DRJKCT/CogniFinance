@@ -6,7 +6,7 @@ import sys
 import json
 import time
 import tempfile
-from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, pyqtSignal
+from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
 from config import DEEP_COOLDOWN_PATH
 from config import atomic_secure_write_json
 from integrity_checker import evaluate_run
@@ -16,8 +16,8 @@ class DeepIntegrityChecker(QObject):
     Runs the heavy security, structural, and network test suite
     in a completely separate OS process every 90-180 days.
     """
-    log_output = pyqtSignal(str)
-    finished_signal = pyqtSignal(int, str)  # (exit_code: int, summary: str)
+    log_output = Signal(str)
+    finished_signal = Signal(int, str)  # (exit_code: int, summary: str)
 
     def __init__(self, test_dir: str, db_dir: str, dek_hex: str):
         super().__init__()

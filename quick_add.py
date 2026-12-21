@@ -18,8 +18,8 @@ import logging
 from datetime import datetime
 from typing import Callable, Optional
 
-from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
                              QPushButton, QDialog, QDialogButtonBox, QRadioButton,
                              QMessageBox)
 
@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 
 class QuickAddBody(QWidget):
-    data_modified = pyqtSignal()
+    data_modified = Signal()
 
     def __init__(self, ledger, parent=None, now_fn: Optional[Callable] = None):
         super().__init__(parent)

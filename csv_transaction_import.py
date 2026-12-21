@@ -46,8 +46,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import List, Dict, Optional, Callable, Tuple, Any
 
-from PyQt6.QtCore import QThread, pyqtSignal
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QThread, Signal
+from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QFormLayout, QLineEdit, QLabel, QDialogButtonBox, QComboBox,
 )
 
@@ -498,7 +498,7 @@ class CSVColumnMappingDialog(QDialog):
             with open(self.csv_path, newline="", encoding="utf-8-sig") as f:
                 header = next(csv.reader(f), [])
         except Exception as e:
-            from PyQt6.QtWidgets import QMessageBox
+            from PySide6.QtWidgets import QMessageBox
             QMessageBox.warning(self, "Could not re-read file",
                                 f"Could not re-read the CSV file:\n{e}")
             self.reject()
@@ -506,7 +506,7 @@ class CSVColumnMappingDialog(QDialog):
         required = [mapping.date_col, mapping.symbol_col, mapping.action_col]
         missing = [c for c in required if c not in header]
         if missing:
-            from PyQt6.QtWidgets import QMessageBox
+            from PySide6.QtWidgets import QMessageBox
             QMessageBox.warning(self, "Missing columns", f"Column(s) not found in file: {missing}")
             return
         self._mapping = mapping
@@ -524,9 +524,9 @@ class TransactionCSVImportThread(QThread):
     immediately via error_signal, same as OFX's statement-level
     validation failures."""
 
-    progress_signal = pyqtSignal(int, str)
-    finished_signal = pyqtSignal(int, dict)  # (imported_count, {"skipped": [...], "errors": [...]})
-    error_signal = pyqtSignal(str)
+    progress_signal = Signal(int, str)
+    finished_signal = Signal(int, dict)  # (imported_count, {"skipped": [...], "errors": [...]})
+    error_signal = Signal(str)
 
     def __init__(self, file_path: str, mapping: ColumnMapping, poster: PosterFn, parent=None):
         super().__init__(parent)

@@ -12,8 +12,8 @@ from decimal import Decimal as D
 
 import pdfplumber
 import pytest
-from PyQt6.QtCore import QDate
-from PyQt6.QtWidgets import QMessageBox
+from PySide6.QtCore import QDate
+from PySide6.QtWidgets import QMessageBox
 
 import ofx_import
 import reconcile_tab

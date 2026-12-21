@@ -38,11 +38,11 @@ from types import SimpleNamespace
 
 import pytest
 
-pytest.importorskip("PyQt6")
+pytest.importorskip("PySide6")
 
-from PyQt6.QtCore import QDate, Qt
-from PyQt6.QtGui import QIcon, QKeyEvent
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QDate, Qt
+from PySide6.QtGui import QIcon, QKeyEvent
+from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
     QLineEdit,
@@ -117,7 +117,7 @@ def _add_edit_tab(ledger):
     that callback, a later test's event processing calls into deleted Qt
     objects and the process dies. Draining it here keeps the test isolated.
     """
-    from PyQt6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication
 
     from add_edit_tab import AddEditTab
 

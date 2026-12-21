@@ -3,7 +3,7 @@ conftest.py -- pytest setup for the Investments / Crypto UI safety net.
 
 What this does
   * Forces Qt's "offscreen" platform so no windows flash up (set before any
-    PyQt6 import).
+    PySide6 import).
   * Finds the project folder (the one holding investment_engine.py) and puts
     it on sys.path. Override with the COGNI_ROOT environment variable.
   * Makes every test start with a real GeneralLedger on a real SQLCipher
@@ -43,7 +43,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 import pytest  # noqa: E402
-from PyQt6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 import ui_support  # noqa: E402
 
@@ -74,7 +74,7 @@ def _no_unexpected_modal_boxes(monkeypatch):
     a test did not prepare for fails that test at once, naming what appeared,
     instead of hanging the run. Tests that expect them use the `ui_env` fixture
     (or install their own recorder), which replaces this guard."""
-    from PyQt6.QtWidgets import QDialog, QMessageBox
+    from PySide6.QtWidgets import QDialog, QMessageBox
 
     def make(kind):
         def fn(parent, title, text, *args, **kwargs):

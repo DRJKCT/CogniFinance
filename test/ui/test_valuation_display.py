@@ -7,8 +7,8 @@ the text can move into the shared module without changing what anyone sees.
 """
 from decimal import Decimal as D
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QTableWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QTableWidget
 
 import portfolio_valuation as PV
 

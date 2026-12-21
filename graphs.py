@@ -8,8 +8,8 @@ from decimal import Decimal
 from datetime import datetime, timedelta
 from matplotlib.axes import Axes
 import matplotlib.pyplot as plt
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QComboBox, QDateEdit, QLabel, QHBoxLayout, QPushButton, QSizePolicy
-from PyQt6.QtCore import QDate
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QComboBox, QDateEdit, QLabel, QHBoxLayout, QPushButton, QSizePolicy
+from PySide6.QtCore import QDate
 from ui_helpers import AdvancedDisclosure
 from currency import currency_symbol, format_money
 from ledger import GeneralLedger, ZERO

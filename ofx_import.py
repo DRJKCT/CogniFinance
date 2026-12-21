@@ -5,7 +5,7 @@ from typing import List, Tuple, Dict, Any, Optional
 from ofxparse import OfxParser, AccountType
 from reconciliation_matcher import extract_suggested_matches
 from merchant_normalization import normalize_merchant
-from PyQt6.QtCore import QThread, pyqtSignal
+from PySide6.QtCore import QThread, Signal
 from currency import normalize_currency
 from reconciliation_rules import reconciliation_tolerance, statement_balance_in_ledger_sign
 
@@ -478,9 +478,9 @@ def _balance_warning(ledger, meta) -> Optional[Dict[str, Any]]:
 
 class OFXImportThread(QThread):
     """Runs the heavy OFX parsing and DB insertion in a background thread."""
-    progress_signal = pyqtSignal(int, str)
-    finished_signal = pyqtSignal(int, dict)  # (imported_count, review_dict)
-    error_signal = pyqtSignal(str)
+    progress_signal = Signal(int, str)
+    finished_signal = Signal(int, dict)  # (imported_count, review_dict)
+    error_signal = Signal(str)
 
     def __init__(self, files, ledger, parent=None):
         super().__init__(parent)

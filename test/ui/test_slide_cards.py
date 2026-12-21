@@ -12,10 +12,10 @@ import time
 from decimal import Decimal as D
 
 import pytest
-from PyQt6.QtCore import QEvent, QPointF, Qt
-from PyQt6.QtGui import QMouseEvent
-from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QLabel, QMessageBox, QWidget
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QWidget
 
 import investment_forms as F
 import ui_support as S
@@ -94,8 +94,8 @@ def test_a_disposable_card_is_deleted_and_a_kept_page_is_only_detached(host, qap
     host.push(throwaway, "Gone", disposable=True)
     host.pop()
     QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
-    from PyQt6 import sip
-    assert sip.isdeleted(throwaway)
+    from shiboken6 import Shiboken
+    assert not Shiboken.isValid(throwaway)
     host.pop()
 
 
@@ -262,7 +262,7 @@ def test_each_action_opens_on_a_card_and_cancel_goes_back(simple, ui_env, handle
 
 
 def test_the_actions_card_buttons_open_the_cards(simple):
-    from PyQt6.QtWidgets import QPushButton
+    from PySide6.QtWidgets import QPushButton
     tab = simple.tab
     buttons = {b.text(): b for b in tab.findChildren(QPushButton)}
     for caption, form_class in (("Buy", F.BuyForm), ("Sell", F.SellForm), ("Income", F.IncomeForm),

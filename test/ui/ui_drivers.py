@@ -18,8 +18,8 @@ capability table, so closing (or opening) a gap is always a visible edit.
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Union
 
-from PyQt6.QtCore import QDate
-from PyQt6.QtWidgets import QComboBox, QDialogButtonBox
+from PySide6.QtCore import QDate
+from PySide6.QtWidgets import QComboBox, QDialogButtonBox
 
 import ui_support as S
 from investment_dialogs import ActionFormCard

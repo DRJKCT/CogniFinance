@@ -8,7 +8,7 @@
 #
 # NOTE ON INTEGRATION: this file follows the constructor/signal
 # convention observed in ui_main.py (a tab takes `gl` and exposes a
-# `data_modified` pyqtSignal that the main window connects to
+# `data_modified` Signal that the main window connects to
 # `_refresh_all_data`, the same way BudgetsTab and AddEditTab do). I
 # did not have ui_helpers.py / transaction_dialogs.py available, so
 # this uses plain Qt widgets throughout rather than the app's shared
@@ -21,13 +21,13 @@ import logging
 from decimal import Decimal
 from typing import List, Optional
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QGroupBox, QDialog, QFrame, QScrollArea, QSplitter,
     QLabel, QLineEdit, QComboBox, QPushButton, QDateEdit, QCheckBox,
     QTableWidget, QTableWidgetItem, QHeaderView, QMessageBox,
     QTabWidget, QAbstractItemView,
 )
-from PyQt6.QtCore import Qt, pyqtSignal
+from PySide6.QtCore import Qt, Signal
 
 from currency import ZERO
 from investment_engine import InvestmentEngine
@@ -114,7 +114,7 @@ class InvestmentsSubTab(QWidget):
     distributions), Tax (superficial losses and affiliated purchases) and
     Setup (brokerage accounts and per-holding settings)."""
 
-    data_modified = pyqtSignal()
+    data_modified = Signal()
 
     # Secondary text in a form is a QLabel named "Muted"; this styles it.
     _FORM_BOX_STYLE = "QLabel#Muted { color: #888; font-size: 10px; } QLabel#SectionHeading { font-weight: bold; }"
@@ -442,7 +442,7 @@ class CryptoSubTab(QWidget):
     Activity (realized gains and losses, which include units paid as an in-kind
     network fee). Crypto has no distributions or superficial-loss views."""
 
-    data_modified = pyqtSignal()
+    data_modified = Signal()
 
     # (caption, handler name): the toolbar, in order
     TOOLBAR = (
@@ -622,7 +622,7 @@ class InvestmentsAndCryptoTab(QWidget):
     CollapsibleSidebar, in the same position.
     """
 
-    data_modified = pyqtSignal()
+    data_modified = Signal()
 
     def __init__(self, gl, parent=None):
         super().__init__(parent)

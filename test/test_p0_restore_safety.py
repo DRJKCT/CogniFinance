@@ -3,7 +3,7 @@
 The failure this pins down: a corrupt, 0-byte or wrong-DEK file used to be
 copied over the live encrypted database after a successful-looking message,
 and the pre-restore snapshot was deleted.  These tests are deliberately
-PyQt6-free: they drive BackupManager.execute_restore with real
+PySide6-free: they drive BackupManager.execute_restore with real
 GeneralLedger instances on tmp_path.
 """
 from pathlib import Path

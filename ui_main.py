@@ -21,7 +21,7 @@ except Exception:
 # Keyring service/key names (namespaced by DB directory)
 DB_DIR = os.path.dirname(os.path.abspath(__file__))  # Will be overridden in BudgetApp
 KEYRING_SERVICE_NAME = "CogniFinance"
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QTextEdit, QPushButton, QFileDialog, QMessageBox,
     QGridLayout, QLineEdit, QFormLayout, QScrollArea, QSplitter,
@@ -31,8 +31,8 @@ from PyQt6.QtWidgets import (
     QProgressDialog, QStyleOptionViewItem, QStyle, QStackedWidget, QListWidget,
     QListWidgetItem, QSpacerItem, QFrame, QCheckBox, QToolButton
 )
-from PyQt6.QtCore import Qt, QDate, QEvent, QTimer, pyqtSignal, QSize
-from PyQt6.QtGui import QColor, QFont, QPixmap, QImage, QDoubleValidator, QStandardItemModel, QStandardItem, QPalette, QBrush, QIcon, QPainter, QPen, QGuiApplication
+from PySide6.QtCore import Qt, QDate, QEvent, QTimer, Signal, QSize
+from PySide6.QtGui import QColor, QFont, QPixmap, QImage, QDoubleValidator, QStandardItemModel, QStandardItem, QPalette, QBrush, QIcon, QPainter, QPen, QGuiApplication
 from pathlib import Path
 from datetime import datetime
 
@@ -81,6 +81,7 @@ from simple_home_tab import SimpleHomeTab
 from simple_money_tab import SimpleMoneyTab
 from simple_plans_tab import SimplePlansTab
 from simple_reports_tab import SimpleReportsTab
+from simple_review_tab import SimpleReviewTab
 from simple_sync_tab import SimpleSyncTab
 from simple_settings_tab import SimpleSettingsTab
 import budget_summary
@@ -114,7 +115,8 @@ TAB_ICONS = {
     "Simple Sync": "sync.svg",
     "Simple Settings": "settings.svg",
     "Simple Investments": "investments.svg",
-    "Simple Taxes": "taxes.svg"
+    "Simple Taxes": "taxes.svg",
+    "Simple Review": "reconciliation.svg",
 }
 
 # --- MASTER COLOR PALETTES ---
@@ -335,7 +337,7 @@ class NavigationButton(QToolButton):
 
 class CollapsibleSidebar(QWidget):
     """Collapsible navigation sidebar."""
-    tab_changed = pyqtSignal(int)
+    tab_changed = Signal(int)
 
     def __init__(self, tab_names: List[str], parent=None):
         super().__init__(parent)
@@ -497,7 +499,7 @@ class CollapsibleSidebar(QWidget):
 
     def _create_tab_icons(self) -> dict:
         """Create icons for each tab using Qt's built-in icons."""
-        from PyQt6.QtWidgets import QStyle
+        from PySide6.QtWidgets import QStyle
         icons = {}
 
         # Map tab names to Qt standard pixmaps
@@ -832,6 +834,7 @@ class BudgetApp(QMainWindow):
             "Simple Settings",
             "Simple Investments",
             "Simple Taxes",
+            "Simple Review",   # appended last so every earlier index is unchanged
         ]
         self._tab_names = list(tab_names)
 
@@ -902,6 +905,7 @@ class BudgetApp(QMainWindow):
         self.tab_simple_settings = SimpleSettingsTab(self.gl, gl=self.gl)
         self.tab_simple_investments = SimpleInvestmentsTab(self.gl)
         self.tab_simple_taxes = SimpleTaxTab(self.gl)
+        self.tab_simple_review = SimpleReviewTab(self.gl)
 
         self.tab_settings.theme_changed.connect(self._apply_theme)  # Connect settings signals
         self.tab_simple_settings.theme_changed.connect(self._apply_theme)
@@ -945,6 +949,7 @@ class BudgetApp(QMainWindow):
         self.stacked_widget.addWidget(self.tab_simple_settings)  # index 22
         self.stacked_widget.addWidget(self.tab_simple_investments)  # index 23
         self.stacked_widget.addWidget(self.tab_simple_taxes)  # index 24
+        self.stacked_widget.addWidget(self.tab_simple_review)  # index 25
 
         # Initialize individual tabs
         self._init_overview()
@@ -978,7 +983,9 @@ class BudgetApp(QMainWindow):
         self.tab_simple_plans.data_modified.connect(self._refresh_all_data)
         self.tab_simple_investments.data_modified.connect(self._refresh_all_data)
         self.tab_simple_taxes.data_modified.connect(self._refresh_all_data)
+        self.tab_simple_review.data_modified.connect(self._refresh_all_data)
         self.tab_simple_home.navigate_requested.connect(self._navigate_to_target)
+        self.tab_simple_money.review_requested.connect(self._navigate_to_target)
         self.tab_sync.data_synced.connect(self._refresh_all_data)
         self.tab_budgets.data_modified.connect(self.refresh_overview)
         self.tab_investments.data_modified.connect(self._refresh_all_data)
@@ -1016,6 +1023,7 @@ class BudgetApp(QMainWindow):
             self.tab_simple_reports, self.tab_simple_sync, self.tab_simple_settings,
             self.tab_simple_investments,
             self.tab_simple_taxes,
+            self.tab_simple_review,
         ]
 
     def _audit_simple_mode_registration(self):
@@ -1120,7 +1128,7 @@ class BudgetApp(QMainWindow):
         """
         if getattr(self, "_tour_parts", None) is not None:
             return
-        from PyQt6.QtWidgets import QMessageBox
+        from PySide6.QtWidgets import QMessageBox
 
         try:
             from welcome import offer_onboarding
@@ -1151,7 +1159,7 @@ class BudgetApp(QMainWindow):
         afterwards. If the practice ledger cannot be created, the tour
         refuses to start rather than falling back to real data.
         """
-        from PyQt6.QtWidgets import QMessageBox
+        from PySide6.QtWidgets import QMessageBox
         import tour_engine
         import tour_overlay
         import tour_practice
@@ -1244,7 +1252,7 @@ class BudgetApp(QMainWindow):
         tour starts at its first step, never from a resume point, because the
         practice ledger is freshly seeded each sitting.
         """
-        from PyQt6.QtWidgets import QMessageBox
+        from PySide6.QtWidgets import QMessageBox
         import tour_engine
         import tour_overlay
         import tour_practice
@@ -1378,7 +1386,7 @@ class BudgetApp(QMainWindow):
             style_hints = app.styleHints()
             if hasattr(style_hints, 'colorScheme'):
                 try:
-                    from PyQt6.QtCore import Qt
+                    from PySide6.QtCore import Qt
                     scheme = style_hints.colorScheme()
                     if scheme == Qt.ColorScheme.Dark:
                         return "dark"
@@ -1389,7 +1397,7 @@ class BudgetApp(QMainWindow):
 
         # Fallback: check palette background color
         try:
-            from PyQt6.QtGui import QPalette
+            from PySide6.QtGui import QPalette
             palette = app.palette()
             window_color = palette.color(QPalette.ColorRole.Window)
             if window_color.lightness() < 128:
@@ -1411,7 +1419,7 @@ class BudgetApp(QMainWindow):
 
     def _on_system_theme_changed(self, scheme):
         """Handle system theme change — only applies if user selected System Default."""
-        from PyQt6.QtCore import Qt
+        from PySide6.QtCore import Qt
 
         # Only auto-switch if current setting is "system"
         current_combo_text = self.tab_settings.theme_combo.currentText()
@@ -1483,6 +1491,8 @@ class BudgetApp(QMainWindow):
             self.tab_simple_investments.set_dark_mode(self.is_dark_mode)
         if hasattr(self, 'tab_simple_taxes'):
             self.tab_simple_taxes.set_dark_mode(self.is_dark_mode)
+        if hasattr(self, 'tab_simple_review'):
+            self.tab_simple_review.set_dark_mode(self.is_dark_mode)
 
         # Notify the notification bell so the popup panel matches the theme
         if hasattr(self, 'notification_bell'):
@@ -1761,7 +1771,7 @@ class BudgetApp(QMainWindow):
         """Qt slot: reopen the books after the lock screen accepted a passphrase.
 
         Any failure here is re-covered rather than allowed to unwind: an
-        exception escaping a PyQt6 slot is routed to qFatal and aborts the
+        exception escaping a PySide6 slot is routed to qFatal and aborts the
         process, which would leave the locked marker persisted and no way back.
         """
         try:
@@ -2020,6 +2030,12 @@ class BudgetApp(QMainWindow):
             self.tab_settings: self.tab_settings.refresh,
         }
 
+        # The Review screen is constructed after the dict literal so the
+        # guarded branch above (test fakes without the attribute) still works.
+        review = getattr(self, "tab_simple_review", None)
+        if review is not None:
+            refreshers[review] = review.refresh
+
         widget = self.stacked_widget.widget(index)
         refresher = refreshers.get(widget)
 
@@ -2047,6 +2063,8 @@ class BudgetApp(QMainWindow):
             self.tab_simple_investments.refresh()
         if self.is_simple_mode and hasattr(self, 'tab_simple_taxes'):
             self.tab_simple_taxes.refresh()
+        if self.is_simple_mode and hasattr(self, 'tab_simple_review'):
+            self.tab_simple_review.refresh()
 
     def showEvent(self, event):
         """Clamp window to screen bounds after realization to prevent Windows overflow."""

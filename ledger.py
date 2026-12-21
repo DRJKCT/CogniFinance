@@ -19,6 +19,7 @@ from sqlcipher3 import dbapi2 as sqlite3
 from calendar import monthrange
 
 from config import BACKUP_DIR
+import ledger_messages
 from currency import (
     CENT, ZERO, DEFAULT_BASE_CURRENCY, FxInfo, FxRate, normalize_currency,
     quantize_native, quantize_rate, to_base, derive_rate, fx_tolerance, parse_decimal,
@@ -2880,6 +2881,107 @@ class GeneralLedger(PeriodLockMixin):
                 imported += 1
         return imported
 
+    #: The per-row messages ``mark_reconciled_many`` returns. Identity, not
+    #: wording, is what ``mark_reconciled`` maps back to the single-row contract.
+    _TX_NOT_FOUND_MESSAGE = "Transaction not found."
+    _VOIDED_CANNOT_MARK_MESSAGE = (
+        "A voided or reversal transaction cannot be marked reviewed.")
+
+    def mark_reconciled_many(self, tx_ids, reconciled: bool) -> List[Tuple[int, bool, str]]:
+        """Set or clear the reconciled flag on several transactions at once.
+
+        Simple Review's Mark and Undo both go through this one write path:
+        one batch-owner check, one validation pass, one UPDATE/COMMIT, the
+        in-memory flags published only after that commit, and merchant-draft /
+        recurring-evidence work only when marking rows reviewed (never when
+        undoing). Every id gets its own ``(tx_id, ok, message)`` outcome.
+
+        A missing id, a voided original or its reversal, and a locked period
+        are refused per row rather than aborting the batch. The locked message
+        is the period-lock text plus ``ledger_messages.LOCK_ADVICE_PRO`` so
+        Simple Mode's ``for_simple_mode`` can swap in a way forward.
+        """
+        ids = [int(tx_id) for tx_id in tx_ids]
+        owner_msg = self._batch_owner_violation()
+        if owner_msg:
+            return [(tx_id, False, owner_msg) for tx_id in ids]
+
+        with _state_guard(self):
+            by_id = {tx.id: tx for tx in self.transactions if tx.id is not None}
+        outcomes: List[Tuple[int, bool, str]] = []
+        valid: List[Transaction] = []
+        seen: set = set()
+        for tx_id in ids:
+            tx = by_id.get(tx_id)
+            if tx is None:
+                outcomes.append((tx_id, False, self._TX_NOT_FOUND_MESSAGE))
+                continue
+            if tx.is_voided or tx.reverses_tx_id:
+                outcomes.append((tx_id, False, self._VOIDED_CANNOT_MARK_MESSAGE))
+                continue
+            lock_msg = self.period_lock_violation(
+                tx.date, [line.account_name for line in tx.lines])
+            if lock_msg:
+                outcomes.append(
+                    (tx_id, False,
+                     f"{lock_msg} {ledger_messages.LOCK_ADVICE_PRO}"))
+                continue
+            outcomes.append((tx_id, True, ""))
+            if tx_id not in seen:
+                seen.add(tx_id)
+                valid.append(tx)
+
+        if valid:
+            conn = None
+            try:
+                conn, cur = self._connect()
+                placeholders = ",".join("?" for _ in valid)
+                cur.execute(
+                    f"UPDATE sql_transactions SET reconciled = ? "
+                    f"WHERE id IN ({placeholders})",
+                    [1 if reconciled else 0] + [tx.id for tx in valid])
+                conn.commit()
+            except Exception as error:
+                if conn is not None:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        pass
+                # The update did not land: every row it covered is a refusal.
+                return [(tx_id, False, str(error)) if ok else (tx_id, ok, message)
+                        for tx_id, ok, message in outcomes]
+            finally:
+                if conn is not None:
+                    conn.close()
+
+            # The commit succeeded, so the flags may now be published.
+            with _state_guard(self):
+                for tx in valid:
+                    tx.reconciled = bool(reconciled)
+
+        if reconciled:
+            # Reconciling is one of the two points a staged merchant_draft gets
+            # promoted. Best-effort and logged: most lines here have no draft
+            # at all (the bank/asset leg never gets one) and that is a no-op.
+            for tx in valid:
+                for line in tx.lines:
+                    if line.id is None:
+                        continue
+                    try:
+                        self.confirm_merchant_draft(tx.id, line.id, line.account_name)
+                    except Exception:
+                        logger.exception(
+                            "Merchant learning: failed to confirm draft for "
+                            "tx %s line %s", tx.id, line.id)
+            # Recurring evidence enters here, exactly as the single-row path
+            # did; undoing a mark is not new evidence and must not refresh it.
+            try:
+                self.refresh_recurring_candidates()
+            except Exception:
+                logger.exception("Recurring detection: refresh failed after reconcile")
+
+        return outcomes
+
     def mark_reconciled(self, tx_id: int, reconciled: bool) -> bool:
         """Set or clear a transaction's reconciled flag.
 
@@ -2887,64 +2989,24 @@ class GeneralLedger(PeriodLockMixin):
         reconciled. Ticking one would count it in cleared_balance_as_of() and
         corrupt the cleared balance the reconciliation screen checks against
         the statement. Returns False and changes nothing in that case.
-        Raises ValueError when the transaction does not exist.
+        Raises ValueError when the transaction does not exist and
+        PeriodLockedError when the row is in a locked period.
+
+        Single-row contract over ``mark_reconciled_many``: the batch helper is
+        the one write path (so memory is published after the commit), and this
+        method maps its one outcome back to the historical booleans/exceptions.
         """
-        # The flag lives in SQLite, so a foreign thread would write on its own
-        # connection while the owned batch holds the write lock. Refuse first.
-        owner_msg = self._batch_owner_violation()
-        if owner_msg:
-            return False
-
-        for tx in self.transactions:
-            if tx.id == tx_id:
-                if tx.is_voided or tx.reverses_tx_id:
-                    logger.warning(
-                        "Refused to change reconciled=%s on voided/reversal "
-                        "transaction %s", reconciled, tx_id)
-                    return False
-                self.assert_tx_unlocked(tx)   # raises PeriodLockedError (a ValueError)
-                tx.reconciled = reconciled
-                conn, cur = self._connect()
-                try:
-                    cur.execute("UPDATE sql_transactions SET reconciled = ? WHERE id = ?", (1 if reconciled else 0, tx_id))
-                    conn.commit()
-                except Exception:
-                    conn.rollback()
-                    raise
-                finally:
-                    conn.close()
-
-                if reconciled:
-                    # Reconciling is one of the two points a staged
-                    # merchant_draft gets promoted (Add/Edit confirm is
-                    # the other, not yet wired). Best-effort and silent:
-                    # most lines here won't have a draft at all -- the
-                    # bank/asset leg never gets one -- and that's an
-                    # expected no-op, not an error condition.
-                    for line in tx.lines:
-                        if line.id is None:
-                            continue
-                        try:
-                            self.confirm_merchant_draft(tx_id, line.id, line.account_name)
-                        except Exception:
-                            logger.exception(f"Merchant learning: failed to confirm draft for tx {tx_id} line {line.id}")
-
-                    # Recurring charges: this is the same confirmation
-                    # point, and it is where new recurring evidence
-                    # enters the subsystem. Re-running detection here
-                    # extends staged candidates and advances confirmed
-                    # patterns' occurrence counts and next-expected
-                    # dates. It never promotes a draft into a pattern
-                    # -- that stays a deliberate user action in the
-                    # Recurring tab, because a recurring claim is
-                    # about the future and reconciling one charge does
-                    # not vouch for it.
-                    try:
-                        self.refresh_recurring_candidates()
-                    except Exception:
-                        logger.exception("Recurring detection: refresh failed after reconcile")
-                return True
-        raise ValueError("Transaction not found.")
+        outcomes = self.mark_reconciled_many([tx_id], reconciled)
+        if not outcomes:
+            raise ValueError(self._TX_NOT_FOUND_MESSAGE)
+        _tx_id, ok, message = outcomes[0]
+        if ok:
+            return True
+        if message == self._TX_NOT_FOUND_MESSAGE:
+            raise ValueError(message)
+        if message.startswith("Period is locked"):
+            raise PeriodLockedError(message)
+        return False
 
     def get_unreconciled_transactions(self) -> List[Transaction]:
         with _state_guard(self):

@@ -22,8 +22,8 @@ from typing import Callable, Optional, Tuple
 
 from crypto_envelope import passphrase_candidates
 
-from PyQt6.QtCore import QTimer, pyqtSignal
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import QTimer, Signal
+from PySide6.QtWidgets import (
     QCheckBox,
     QFrame,
     QHBoxLayout,
@@ -82,8 +82,8 @@ def default_verify(passphrase: str) -> Tuple[bool, bool]:
 class LockScreen(QWidget):
     """Opaque lock widget; emits ``unlocked(passphrase, used_recovery)``."""
 
-    unlocked = pyqtSignal(str, bool)
-    quit_requested = pyqtSignal()
+    unlocked = Signal(str, bool)
+    quit_requested = Signal()
 
     def __init__(self, parent=None,
                  verify: Optional[Callable[[str], Tuple[bool, bool]]] = None,
@@ -223,7 +223,7 @@ class LockScreen(QWidget):
     def submit(self) -> None:
         """Qt slot: check the typed passphrase; never let a failure unwind.
 
-        An exception escaping a PyQt6 slot is routed to qFatal and aborts the
+        An exception escaping a PySide6 slot is routed to qFatal and aborts the
         process, which would strand the user on a dead screen while the ledger
         stays locked. Re-cover the screen and say what happened instead.
         """

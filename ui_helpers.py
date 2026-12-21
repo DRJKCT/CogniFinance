@@ -1,11 +1,11 @@
 # ui_helpers.py
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QTableWidget, QHeaderView, QHBoxLayout, QPushButton,
     QLineEdit, QAbstractItemView, QTableWidgetItem, QStyledItemDelegate,
     QComboBox, QStyle, QTreeWidget
 )
-from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QColor, QStandardItemModel, QStandardItem
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QColor, QStandardItemModel, QStandardItem
 from decimal import Decimal
 from typing import Optional
 
@@ -411,7 +411,7 @@ def iter_objects(root):
     if not callable(find):
         return
     try:
-        from PyQt6.QtCore import QObject
+        from PySide6.QtCore import QObject
         children = find(QObject)
     except Exception:
         return

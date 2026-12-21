@@ -8,7 +8,7 @@
 #
 # Design constraints (deliberate, per project style):
 #   - Pure functions / dataclasses only. No side effects, no DB access,
-#     no PyQt6, no knowledge of accounts or ledgers. Same spirit as
+#     no PySide6, no knowledge of accounts or ledgers. Same spirit as
 #     budget_engine.py: this file could be unit-tested with nothing but
 #     plain Python objects.
 #   - No jurisdiction knowledge. This module answers "which units, at

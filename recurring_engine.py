@@ -4,7 +4,7 @@ recurring_engine.py
 Pure, deterministic recurring-charge detection for CogniFinance.
 
 The detection counterpart to merchant_normalization.py: it takes plain
-data and returns plain data. No PyQt6, no ledger import, no database,
+data and returns plain data. No PySide6, no ledger import, no database,
 no side effects -- which is what makes it testable against nothing but
 a list of dicts (see test/test_recurring_engine.py).
 

@@ -4,12 +4,12 @@ For CogniFinance ver 0.9.73
 Encapsulates the Add/Edit tab UI.
 Features side-by-side forms and a vertical splitter for maximum data display.
 """
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QFormLayout,
     QComboBox, QDateEdit, QLineEdit, QPushButton, QTableWidget,
     QTableWidgetItem, QMessageBox, QSplitter, QHeaderView, QAbstractItemView
 )
-from PyQt6.QtCore import Qt, QDate, QTimer, pyqtSignal
+from PySide6.QtCore import Qt, QDate, QTimer, Signal
 from decimal import Decimal
 from ledger import GeneralLedger
 from currency import format_money
@@ -20,8 +20,8 @@ import logging
 logger = logging.getLogger(__name__)
 
 class AddEditTab(QWidget):
-    history_requested = pyqtSignal(int)
-    data_modified = pyqtSignal()
+    history_requested = Signal(int)
+    data_modified = Signal()
 
     def __init__(self, ledger: GeneralLedger, parent=None):
         super().__init__(parent)

@@ -21,12 +21,12 @@
 
 from typing import List, Optional, Tuple
 
-from PyQt6.QtCore import (
+from PySide6.QtCore import (
     QAbstractAnimation, QEasingCurve, QEvent, QObject, QParallelAnimationGroup, QPoint, QPropertyAnimation, Qt,
-    QVariantAnimation, pyqtSignal,
+    QVariantAnimation, Signal,
 )
-from PyQt6.QtGui import QColor, QKeySequence, QPainter, QShortcut
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QShortcut
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
 MIN_PANEL_WIDTH = 380
 MAX_PANEL_WIDTH = 560
@@ -35,8 +35,8 @@ SCRIM_ALPHA = 90          # out of 255
 
 
 class CardHost(QWidget):
-    closed = pyqtSignal()                 # the last card has gone
-    depth_changed = pyqtSignal(int)
+    closed = Signal()                 # the last card has gone
+    depth_changed = Signal(int)
 
     animations_enabled = True             # class-wide switch; set False for tests or reduced motion
     DURATION_MS = 220

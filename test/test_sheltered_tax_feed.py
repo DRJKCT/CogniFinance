@@ -272,9 +272,9 @@ class ModuleNeverUsedTests(Base):
 
 def _import_tax_tab():
     """The real tax_tab (only leaf modules such as ledger/tax_format are stubbed,
-    and only when they can't be imported). None if PyQt6 or the module is missing."""
+    and only when they can't be imported). None if PySide6 or the module is missing."""
     try:
-        import PyQt6  # noqa: F401
+        import PySide6  # noqa: F401
     except ImportError:
         return None
     import tax_test_support
@@ -289,7 +289,7 @@ def _import_tax_tab():
 TAX_TAB = _import_tax_tab()
 
 
-@unittest.skipIf(TAX_TAB is None, "tax_tab.py (and PyQt6) not available")
+@unittest.skipIf(TAX_TAB is None, "tax_tab.py (and PySide6) not available")
 class TaxTabSeamTests(Scenario):
     def stub_tab(self):
         return types.SimpleNamespace(gl=self.gl)

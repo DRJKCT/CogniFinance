@@ -5,13 +5,13 @@ For CogniFinance ver 0.9.73
 Financial statements on the Reports tab: Income Statement (P&L) and
 Balance Sheet, each with optional prior-period comparison.
 """
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGroupBox, QFormLayout,
     QDateEdit, QCheckBox, QPushButton, QTextEdit, QFileDialog,
     QMessageBox, QLabel, QComboBox,
 )
-from PyQt6.QtCore import QDate
-from PyQt6.QtGui import QFont
+from PySide6.QtCore import QDate
+from PySide6.QtGui import QFont
 
 from ledger import GeneralLedger
 from ui_helpers import add_refresh_row

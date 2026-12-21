@@ -4,7 +4,7 @@ import tempfile
 import sys
 from pathlib import Path
 
-# Qt must be told to run headless before any PyQt6 import happens below.
+# Qt must be told to run headless before any PySide6 import happens below.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 # Quarantined by name: these modules assert at import time and hardcode POSIX
@@ -54,7 +54,7 @@ def _one_qapplication():
     instance stops the churn.
     """
     global _SESSION_APP
-    from PyQt6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication
 
     _SESSION_APP = QApplication.instance() or QApplication([])
     yield _SESSION_APP

@@ -15,8 +15,8 @@ view. Those stay on the full Transactions screen.
 from datetime import datetime
 from typing import Callable, Dict, Optional
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import (
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
     QWidget, QFrame, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel,
     QLineEdit, QComboBox, QPushButton, QScrollArea, QMessageBox,
 )
@@ -43,7 +43,7 @@ def _default_amount_fn() -> Callable:
 
 class TxRow(QFrame):
     """One transaction. The whole row is the button."""
-    clicked = pyqtSignal(object)
+    clicked = Signal(object)
 
     def __init__(self, row: "money_data.TxRowData", theme: dict, parent=None,
                  currency: str = None):
@@ -97,7 +97,10 @@ class TxRow(QFrame):
 
 
 class SimpleMoneyTab(QWidget):
-    data_modified = pyqtSignal()
+    data_modified = Signal()
+    #: The shell connects this to _navigate_to_target; the payload is the
+    #: screen name, so Money never needs to know the stack index.
+    review_requested = Signal(str)
 
     def __init__(self, ledger, parent=None, amount_fn: Optional[Callable] = None,
                  now_fn: Optional[Callable] = None,
@@ -147,7 +150,20 @@ class SimpleMoneyTab(QWidget):
 
         title = QLabel("Money")
         title.setObjectName("Greeting")
-        grid.addWidget(title, 0, 0, 1, 12)
+        title_row = QHBoxLayout()
+        title_row.setContentsMargins(0, 0, 0, 0)
+        title_row.setSpacing(10)
+        title_row.addWidget(title)
+        title_row.addStretch()
+        self.review_count_label = QLabel()
+        self.review_count_label.setObjectName("Muted")
+        title_row.addWidget(self.review_count_label)
+        self.review_button = QPushButton("Review")
+        self.review_button.setObjectName("SecondaryButton")
+        self.review_button.clicked.connect(
+            lambda: self.review_requested.emit("Simple Review"))
+        title_row.addWidget(self.review_button)
+        grid.addLayout(title_row, 0, 0, 1, 12)
 
         # --- the list
         list_card, self.list_layout = self._card("Transactions")
@@ -248,6 +264,21 @@ class SimpleMoneyTab(QWidget):
         self.account_combo.blockSignals(False)
         self.quick_add.refresh_choices()
         self._fill_list()
+        self._update_review_count()
+
+    def _update_review_count(self):
+        """How many rows Simple Review would list, in the Money title row.
+
+        The one number Simple Mode uses for "what still needs a decision";
+        it is ``money_data.count_reviewable`` restated, not a second count.
+        """
+        count = money_data.count_reviewable(self.ledger)
+        if count == 0:
+            self.review_count_label.setText("No transactions need review.")
+        elif count == 1:
+            self.review_count_label.setText("1 transaction needs review")
+        else:
+            self.review_count_label.setText(f"{count} transactions need review")
 
     def _fill_list(self):
         while self.rows_layout.count():

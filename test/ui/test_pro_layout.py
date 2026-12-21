@@ -9,7 +9,7 @@ things are and how the dialogs behave.
 from decimal import Decimal as D
 
 import pytest
-from PyQt6.QtWidgets import QComboBox, QGroupBox, QPushButton
+from PySide6.QtWidgets import QComboBox, QGroupBox, QPushButton
 
 import investment_dialogs as DLG
 import investment_forms as F

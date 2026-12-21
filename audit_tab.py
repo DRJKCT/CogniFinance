@@ -16,14 +16,14 @@ hash-chained).
 """
 from typing import Optional
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QTableWidget, QTableWidgetItem, QHeaderView, QGroupBox,
     QFormLayout, QDateEdit, QComboBox, QLineEdit, QDialog,
     QDialogButtonBox, QAbstractItemView, QMessageBox,
 )
-from PyQt6.QtCore import Qt, QDate
-from PyQt6.QtGui import QColor
+from PySide6.QtCore import Qt, QDate
+from PySide6.QtGui import QColor
 
 from audit import AuditLogReader
 from currency import format_money

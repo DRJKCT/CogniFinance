@@ -28,7 +28,7 @@
 #     ledger's own create_encrypted_backup(). If the backup fails, the
 #     migration does not run (never migrate without a way back).
 #
-# No PyQt6, no knowledge of any module's tables: callers pass in the
+# No PySide6, no knowledge of any module's tables: callers pass in the
 # migration functions and a probe describing "does this DB hold data we
 # must protect".
 

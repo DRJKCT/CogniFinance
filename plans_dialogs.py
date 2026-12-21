@@ -15,7 +15,7 @@ The ledger's refusal messages are shown as the ledger wrote them.
 from decimal import Decimal
 from typing import Optional
 
-from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel,
                              QLineEdit, QComboBox, QPushButton)
 
 import ledger_messages

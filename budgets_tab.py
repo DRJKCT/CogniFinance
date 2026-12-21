@@ -14,14 +14,14 @@ Public surface used by ui_main.py (kept stable through this rewrite):
 from decimal import Decimal, InvalidOperation
 from typing import Optional
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QGroupBox, QFormLayout,
     QComboBox, QDateEdit, QLineEdit, QPushButton, QTableWidget,
     QTableWidgetItem, QDialog, QMessageBox, QDialogButtonBox,
     QAbstractItemView, QCheckBox
 )
-from PyQt6.QtCore import Qt, QDate, pyqtSignal
-from PyQt6.QtGui import QColor, QFont
+from PySide6.QtCore import Qt, QDate, Signal
+from PySide6.QtGui import QColor, QFont
 
 from ledger import GeneralLedger, ZERO
 from currency import format_money
@@ -43,7 +43,7 @@ INCOME_SOURCE_LABELS = [
 
 
 class BudgetsTab(QWidget):
-    data_modified = pyqtSignal()
+    data_modified = Signal()
 
     def __init__(self, ledger: GeneralLedger, parent=None):
         super().__init__(parent)
