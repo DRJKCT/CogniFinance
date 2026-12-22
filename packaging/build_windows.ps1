@@ -179,8 +179,6 @@ try {
     Write-Host "==> zipping $BundleDir -> $safeZip"
     Compress-Archive -Path $BundleDir -DestinationPath $safeZip -CompressionLevel Optimal
 
-    Invoke-Native $PythonExe @($VerifyScript, '--dist', $BundleDir, '--version', $Version) 'verify bundle, zip and SHA256'
-
     $hash = (Get-FileHash -LiteralPath $safeZip -Algorithm SHA256).Hash.ToLowerInvariant()
     $sumsPath = Assert-UnderRepo (Join-Path $DistDir 'SHA256SUMS.txt') 'checksum file'
     $lines = @()
@@ -189,6 +187,8 @@ try {
     }
     $lines += "$hash  $zipName"
     Set-Content -LiteralPath $sumsPath -Value $lines -Encoding ascii
+
+    Invoke-Native $PythonExe @($VerifyScript, '--dist', $BundleDir, '--version', $Version) 'verify bundle, zip and SHA256'
 
     $zipSize = (Get-Item -LiteralPath $safeZip).Length
     Write-Host ''
