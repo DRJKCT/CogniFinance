@@ -5,8 +5,8 @@ to `main`, and version tags. It builds the PyInstaller bundle, runs the
 offscreen launch smoke test, compiles the per-user Inno Setup installer, and
 uploads both the installer and portable ZIP as the `CogniFinance-Windows`
 workflow artifact. The artifacts include SHA-256 checksums and are available
-for 30 days. Pushing a tag matching `v<APP_VERSION>` also publishes those
-files as GitHub release assets.
+for 30 days; download them from the run's **Summary** page. Pushing a tag
+matching `v<APP_VERSION>` also publishes those files as GitHub release assets.
 
 To build locally on Windows, install Python 3.14, Rust, and Inno Setup, then
 install the packages in `requirements.txt` and PyInstaller 6.22.3. Build and
