@@ -131,9 +131,8 @@ def verify_bundle(dist_dir: Path, version: str) -> Checker:
     sql_hits = list(internal.glob("sqlcipher3/_*.pyd")) + list(internal.glob("sqlcipher3/_*.so"))
     checker.check("bundled sqlcipher3 compiled extension", bool(sql_hits),
                   "no sqlcipher3/_*.pyd found")
-    checker.check("sqlcipher3 DB-API module present", (internal / "sqlcipher3" / "dbapi2.py").is_file()
-                  or list(internal.glob("sqlcipher3/dbapi2*.pyc")) != [],
-                  "dbapi2.py/dbapi2*.pyc missing")
+    # The DB-API module is stored in PyInstaller's PYZ archive; smoke_launch
+    # verifies it is importable from the frozen application.
 
     # --- PySide6 / Qt plugins ------------------------------------------------
     plugins = internal / "PySide6" / "plugins"
