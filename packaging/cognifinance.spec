@@ -139,7 +139,6 @@ excludes = [
     "PyInstaller",
     "pyinstaller_hooks_contrib",
     "pip",
-    "wheel",
     "tkinter",
     "_tkinter",
     "test.support",
