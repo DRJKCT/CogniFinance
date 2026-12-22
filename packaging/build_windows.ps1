@@ -13,8 +13,8 @@
       5. optionally runs packaging/tools/smoke_launch.ps1;
       6. writes dist/CogniFinance-<version>-win64.zip and dist/SHA256SUMS.txt.
 
-    Inno Setup is NOT installed on this machine, so installer.iss is produced
-    but never compiled here (see packaging/installer.iss and README).
+    This script builds the PyInstaller bundle and portable ZIP. The GitHub
+    Actions workflow compiles packaging/installer.iss into a setup executable.
 
 .PARAMETER PythonExe
     Python to build with. Defaults to the production venv interpreter;
@@ -198,7 +198,7 @@ try {
     Write-Host "  sha256 : $hash"
     Write-Host "  sums   : $sumsPath"
     Write-Host ''
-    Write-Host 'Next: packaging\installer.iss (Inno Setup) when Inno Setup is installed.'
+    Write-Host 'The GitHub Actions Windows installer workflow compiles packaging\installer.iss.'
 }
 finally {
     Pop-Location

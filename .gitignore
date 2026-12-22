@@ -1,3 +1,8 @@
 # Local test fixtures (author decision, 2026-12-12).
 # These are local test keys, kept in the tree on purpose; they must never be staged.
 test/ui/ssh-key-*.key
+
+# Generated packaging outputs and dependency license notices.
+/build/
+/dist/
+/packaging/LICENSES/
