@@ -4,7 +4,7 @@ from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files
 
-REPO_ROOT = Path(SPECPATH).resolve().parent.parent  # noqa: F821
+REPO_ROOT = Path.cwd().resolve()
 runner_script = REPO_ROOT / "packaging" / "tools" / "run_integrity_tests.py"
 
 datas = []
