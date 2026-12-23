@@ -126,14 +126,13 @@ else:
     ]
 
 # ---------------------------------------------------------------------------
-# Exclusions: tests and developer tooling must not ship.
+# The Windows bundle runs scheduled integrity suites through a separate
+# console test-runner executable built alongside the app.
+# Tests and pytest are embedded in that sidecar, not copied into _internal.
 # ---------------------------------------------------------------------------
 excludes = [
     "test",
     "tests",
-    "pytest",
-    "_pytest",
-    "pytest_timeout",
     "ruff",
     "maturin",
     "PyInstaller",

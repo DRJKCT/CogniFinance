@@ -6,7 +6,8 @@ Two things used to make the report lie: the corruption lines were filtered out o
 the output before anyone saw them, and exit code 0 was treated as success even when
 no tests ran. These tests pin the interpretation, not the process handling.
 """
-from integrity_checker import evaluate_run
+import integrity_checker
+from integrity_checker import build_pytest_command, evaluate_run
 
 
 def test_a_corruption_line_is_a_failure_not_noise():
@@ -54,3 +55,27 @@ def test_the_deep_checker_uses_the_same_rule_and_can_be_labelled():
     ok, summary = evaluate_run(lines, 0, label="DEEP ")
     assert ok
     assert summary.startswith("DEEP ")
+
+
+def test_packaged_integrity_runs_use_the_bundled_test_runner(monkeypatch, tmp_path):
+    monkeypatch.setattr(integrity_checker.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(integrity_checker.sys, "platform", "win32")
+    monkeypatch.setattr(
+        integrity_checker.sys, "executable", str(tmp_path / "CogniFinance.exe")
+    )
+    executable, arguments = build_pytest_command(str(tmp_path / "test"), "weekly")
+    assert executable == str(tmp_path / "CogniFinance-test-runner.exe")
+    assert arguments == ["--suite", "weekly"]
+
+
+def test_source_integrity_runs_use_the_active_python(monkeypatch, tmp_path):
+    monkeypatch.setattr(integrity_checker.sys, "frozen", False, raising=False)
+    executable, arguments = build_pytest_command(str(tmp_path / "test"), "deep")
+    assert executable == integrity_checker.sys.executable
+    assert arguments[:8] == [
+        "-m", "pytest", "-v", "-s", "-p", "no:cacheprovider",
+        "-p", "pytest_timeout",
+    ]
+    assert arguments[8] == str(tmp_path / "test")
+    assert all(f"--ignore={tmp_path / 'test' / name}" in arguments
+               for name in integrity_checker.WEEKLY_TESTS)

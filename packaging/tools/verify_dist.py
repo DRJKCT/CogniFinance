@@ -164,9 +164,16 @@ def verify_bundle(dist_dir: Path, version: str) -> Checker:
 
     # --- exclusions ----------------------------------------------------------
     checker.check(not (internal / "test").exists() and not (internal / "tests").exists(),
-                  "tests are not bundled")
-    checker.check(not list(internal.glob("pytest/**")) and not (internal / "pytest").exists(),
-                  "pytest is not bundled")
+                  "test suite is isolated from the application internals")
+    test_runner = dist_dir / (
+        "CogniFinance-test-runner.exe" if sys.platform == "win32" else "CogniFinance-test-runner"
+    )
+    checker.check_path(test_runner, "bundled integrity test runner", 1_000_000)
+    if test_runner.is_file():
+        if sys.platform == "win32":
+            with test_runner.open("rb") as handle:
+                is_pe = handle.read(2) == b"MZ"
+            checker.check(is_pe, "integrity test runner is a real PE binary")
     checker.check(not (internal / "ruff").exists() and not (internal / "maturin").exists(),
                   "dev tools are not bundled")
 

@@ -47,6 +47,7 @@ $DistDir = Join-Path $RepoRoot 'dist'
 $BuildDir = Join-Path $RepoRoot 'build'
 $BundleDir = Join-Path $DistDir 'CogniFinance'
 $SpecPath = Join-Path $RepoRoot 'packaging\cognifinance.spec'
+$TestRunnerSpecPath = Join-Path $RepoRoot 'packaging\cognifinance_test_runner.spec'
 $VerifyScript = Join-Path $RepoRoot 'packaging\tools\verify_dist.py'
 $SmokeScript = Join-Path $RepoRoot 'packaging\tools\smoke_launch.ps1'
 
@@ -139,6 +140,25 @@ try {
         throw "PyInstaller failed with exit code $LASTEXITCODE (log: $logPath)"
     }
     Write-Host "    build log: $logPath"
+
+    # The GUI app is frozen with a windowed bootloader, so it cannot act as
+    # ``python -m pytest``. Build a console sidecar with the tests and pytest
+    # embedded for the scheduled integrity audits.
+    $testRunnerWorkDir = Join-Path $BuildDir 'test-runner'
+    Invoke-Native $PythonExe @(
+        '-m', 'PyInstaller', '--noconfirm', '--clean',
+        '--distpath', $BundleDir, '--workpath', $testRunnerWorkDir,
+        '--log-level', 'INFO', $TestRunnerSpecPath
+    ) 'build bundled integrity test runner'
+    $testRunnerName = if ($env:OS -eq 'Windows_NT') {
+        'CogniFinance-test-runner.exe'
+    } else {
+        'CogniFinance-test-runner'
+    }
+    $testRunnerPath = Join-Path $BundleDir $testRunnerName
+    Assert-File $testRunnerPath 'bundled integrity test runner' 1000000
+    Invoke-Native $testRunnerPath @('--self-check') 'verify bundled pytest and integrity tests'
+    Invoke-Native $testRunnerPath @('--suite', 'weekly') 'run bundled weekly integrity tests'
 
     # ------------------------------------------------------------------
     # 4. Structural assertions (bundle contents).
