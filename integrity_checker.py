@@ -20,6 +20,36 @@ CORRUPTION_MARKERS = (
 )
 
 _FAILURE_RE = re.compile(r"(\d+)\s+(?:failed|error|errors)\b", re.IGNORECASE)
+WEEKLY_TESTS = (
+    "test_core_finance.py",
+    "test_ledger_logic.py",
+    "test_ledger_reconciliation_history.py",
+    "test_balance_invariant_fuzz.py",
+)
+
+
+def build_pytest_command(test_dir: str, suite: str) -> tuple[str, list[str]]:
+    """Build the test command for source runs or the packaged test-runner sidecar."""
+    if suite not in {"weekly", "deep"}:
+        raise ValueError(f"unknown integrity suite: {suite}")
+
+    if getattr(sys, "frozen", False) and sys.platform == "win32":
+        runner_name = "CogniFinance-test-runner.exe"
+        runner_path = os.path.join(os.path.dirname(sys.executable), runner_name)
+        return runner_path, ["--suite", suite]
+
+    arguments = [
+        "-m", "pytest", "-v", "-s", "-p", "no:cacheprovider", "-p", "pytest_timeout",
+    ]
+    if suite == "weekly":
+        arguments.extend(os.path.join(test_dir, name) for name in WEEKLY_TESTS)
+    else:
+        arguments.append(test_dir)
+        arguments.extend(
+            f"--ignore={os.path.join(test_dir, name)}" for name in WEEKLY_TESTS
+        )
+    arguments.extend(["--timeout=120", "--timeout-method=thread"])
+    return sys.executable, arguments
 
 
 def evaluate_run(lines, exit_code: int, label: str = "") -> tuple[bool, str]:
@@ -85,11 +115,7 @@ class IntegrityChecker(QObject):
         self._lines = []
         self.log_output.emit("Starting background ledger integrity checks...")
 
-        executable = sys.executable
-        arguments = [
-            "-m", "pytest", "-v", "-s", "-p", "no:cacheprovider",
-            "--timeout=120", "--timeout-method=thread"
-        ] + self.target_tests
+        executable, arguments = build_pytest_command(self.test_dir, "weekly")
 
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONUNBUFFERED", "1")

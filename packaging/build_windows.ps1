@@ -13,8 +13,8 @@
       5. optionally runs packaging/tools/smoke_launch.ps1;
       6. writes dist/CogniFinance-<version>-win64.zip and dist/SHA256SUMS.txt.
 
-    Inno Setup is NOT installed on this machine, so installer.iss is produced
-    but never compiled here (see packaging/installer.iss and README).
+    This script builds the PyInstaller bundle and portable ZIP. The GitHub
+    Actions workflow compiles packaging/installer.iss into a setup executable.
 
 .PARAMETER PythonExe
     Python to build with. Defaults to the production venv interpreter;
@@ -47,6 +47,7 @@ $DistDir = Join-Path $RepoRoot 'dist'
 $BuildDir = Join-Path $RepoRoot 'build'
 $BundleDir = Join-Path $DistDir 'CogniFinance'
 $SpecPath = Join-Path $RepoRoot 'packaging\cognifinance.spec'
+$TestRunnerSpecPath = Join-Path $RepoRoot 'packaging\cognifinance_test_runner.spec'
 $VerifyScript = Join-Path $RepoRoot 'packaging\tools\verify_dist.py'
 $SmokeScript = Join-Path $RepoRoot 'packaging\tools\smoke_launch.ps1'
 
@@ -140,6 +141,25 @@ try {
     }
     Write-Host "    build log: $logPath"
 
+    # The GUI app is frozen with a windowed bootloader, so it cannot act as
+    # ``python -m pytest``. Build a console sidecar with the tests and pytest
+    # embedded for the scheduled integrity audits.
+    $testRunnerWorkDir = Join-Path $BuildDir 'test-runner'
+    Invoke-Native $PythonExe @(
+        '-m', 'PyInstaller', '--noconfirm', '--clean',
+        '--distpath', $BundleDir, '--workpath', $testRunnerWorkDir,
+        '--log-level', 'INFO', $TestRunnerSpecPath
+    ) 'build bundled integrity test runner'
+    $testRunnerName = if ($env:OS -eq 'Windows_NT') {
+        'CogniFinance-test-runner.exe'
+    } else {
+        'CogniFinance-test-runner'
+    }
+    $testRunnerPath = Join-Path $BundleDir $testRunnerName
+    Assert-File $testRunnerPath 'bundled integrity test runner' 1000000
+    Invoke-Native $testRunnerPath @('--self-check') 'verify bundled pytest and integrity tests'
+    Invoke-Native $testRunnerPath @('--suite', 'weekly') 'run bundled weekly integrity tests'
+
     # ------------------------------------------------------------------
     # 4. Structural assertions (bundle contents).
     # ------------------------------------------------------------------
@@ -179,8 +199,6 @@ try {
     Write-Host "==> zipping $BundleDir -> $safeZip"
     Compress-Archive -Path $BundleDir -DestinationPath $safeZip -CompressionLevel Optimal
 
-    Invoke-Native $PythonExe @($VerifyScript, '--dist', $BundleDir, '--version', $Version) 'verify bundle, zip and SHA256'
-
     $hash = (Get-FileHash -LiteralPath $safeZip -Algorithm SHA256).Hash.ToLowerInvariant()
     $sumsPath = Assert-UnderRepo (Join-Path $DistDir 'SHA256SUMS.txt') 'checksum file'
     $lines = @()
@@ -190,6 +208,8 @@ try {
     $lines += "$hash  $zipName"
     Set-Content -LiteralPath $sumsPath -Value $lines -Encoding ascii
 
+    Invoke-Native $PythonExe @($VerifyScript, '--dist', $BundleDir, '--version', $Version) 'verify bundle, zip and SHA256'
+
     $zipSize = (Get-Item -LiteralPath $safeZip).Length
     Write-Host ''
     Write-Host 'BUILD OK'
@@ -198,7 +218,7 @@ try {
     Write-Host "  sha256 : $hash"
     Write-Host "  sums   : $sumsPath"
     Write-Host ''
-    Write-Host 'Next: packaging\installer.iss (Inno Setup) when Inno Setup is installed.'
+    Write-Host 'The GitHub Actions Windows installer workflow compiles packaging\installer.iss.'
 }
 finally {
     Pop-Location

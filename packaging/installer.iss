@@ -1,12 +1,11 @@
 ; ============================================================================
 ;  CogniFinance - Inno Setup installer (per-user, unsigned)
 ;
-;  NOT COMPILED IN THIS REPOSITORY'S CURRENT ENVIRONMENT: Inno Setup is not
-;  installed on the build machine. This script is the reviewed recipe; see
-;  packaging/README.md for the exact compile command and the signing steps.
+;  Compiled by the Windows installer workflow after build_windows.ps1 produces
+;  dist\CogniFinance\ and collect_licenses.py fills packaging\LICENSES.
 ;
-;  Compile AFTER packaging/build_windows.ps1 has produced dist\CogniFinance\:
-;      iscc /DCOGNI_VERSION=0.9.73 packaging\installer.iss
+;  Compile AFTER packaging/build_windows.ps1 and collect_licenses.py:
+;      iscc /DCOGNI_VERSION=<APP_VERSION> packaging\installer.iss
 ;  Output: dist\CogniFinance-<version>-win64-setup.exe
 ;
 ;  UNSIGNED BUILD NOTE

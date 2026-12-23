@@ -1,0 +1,113 @@
+name: Windows installer
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and verify Windows installer
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        id: python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --require-hashes -r requirements.txt
+          python -m pip install PyInstaller==6.22.3
+
+      - name: Build Rust extension
+        run: |
+          maturin build --release --manifest-path rust_crypto/Cargo.toml --interpreter python --out dist/wheels
+          python -m pip install --no-index --find-links dist/wheels cogni_vault
+
+      - name: Collect dependency license notices
+        run: python packaging/tools/collect_licenses.py --output packaging/LICENSES
+
+      - name: Build and smoke-test application bundle
+        env:
+          PYTHON_EXE: ${{ steps.python.outputs.python-path }}
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File packaging/build_windows.ps1 -PythonExe "$env:PYTHON_EXE"
+
+      - name: Compile installer and checksum artifacts
+        shell: pwsh
+        run: |
+          $versionMatch = [regex]::Match((Get-Content -Raw config.py), '(?m)^APP_VERSION\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"')
+          if (-not $versionMatch.Success) { throw 'APP_VERSION not found in config.py' }
+          $version = $versionMatch.Groups[1].Value
+          if ($env:GITHUB_REF -like 'refs/tags/*' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "release tag '$env:GITHUB_REF_NAME' must match app version v$version"
+          }
+
+          choco install innosetup --yes --no-progress
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if ($null -eq $iscc) {
+            $isccPath = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+            if (-not (Test-Path -LiteralPath $isccPath)) { throw 'Inno Setup compiler (ISCC.exe) was not found' }
+          } else {
+            $isccPath = $iscc.Source
+          }
+          & $isccPath "/DCOGNI_VERSION=$version" packaging/installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+
+          $setup = Join-Path dist "CogniFinance-$version-win64-setup.exe"
+          if (-not (Test-Path -LiteralPath $setup -PathType Leaf)) { throw "Installer was not produced: $setup" }
+          $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          Add-Content -LiteralPath dist/SHA256SUMS.txt -Value "$hash  $(Split-Path -Leaf $setup)" -Encoding ascii
+
+      - name: Upload installer and portable bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: CogniFinance-Windows
+          path: |
+            dist/CogniFinance-*-win64-setup.exe
+            dist/CogniFinance-*-win64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish versioned release assets
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download installer artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: CogniFinance-Windows
+          path: dist
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: pwsh
+        run: |
+          $assets = @(
+            Get-ChildItem -Path 'dist/CogniFinance-*-win64-setup.exe', 'dist/CogniFinance-*-win64.zip', 'dist/SHA256SUMS.txt' -File |
+              ForEach-Object { $_.FullName }
+          )
+          if ($assets.Count -ne 3) { throw "Expected 3 release assets, found $($assets.Count)" }
+          $arguments = @('release', 'create', $env:GITHUB_REF_NAME) + $assets + @('--verify-tag', '--generate-notes')
+          gh @arguments

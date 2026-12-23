@@ -2,14 +2,13 @@
 # For CogniFinance ver 0.9.73
 
 import os
-import sys
 import json
 import time
 import tempfile
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, Signal
 from config import DEEP_COOLDOWN_PATH
 from config import atomic_secure_write_json
-from integrity_checker import evaluate_run
+from integrity_checker import WEEKLY_TESTS, build_pytest_command, evaluate_run
 
 class DeepIntegrityChecker(QObject):
     """
@@ -27,10 +26,7 @@ class DeepIntegrityChecker(QObject):
         self._lines: list = []
 
         self.weekly_files_to_ignore = [
-            os.path.join(test_dir, "test_core_finance.py"),
-            os.path.join(test_dir, "test_ledger_logic.py"),
-            os.path.join(test_dir, "test_ledger_reconciliation_history.py"),
-            os.path.join(test_dir, "test_balance_invariant_fuzz.py"),
+            os.path.join(test_dir, name) for name in WEEKLY_TESTS
         ]
 
         self.process = QProcess(self)
@@ -41,13 +37,7 @@ class DeepIntegrityChecker(QObject):
 
     def start(self):
         self._lines = []
-        executable = sys.executable
-        arguments = ["-m", "pytest", "-v", "-s", "-p", "no:cacheprovider", self.test_dir]
-
-        for f in self.weekly_files_to_ignore:
-            arguments.append(f"--ignore={f}")
-
-        arguments.extend(["--timeout=120", "--timeout-method=thread"])
+        executable, arguments = build_pytest_command(self.test_dir, "deep")
 
         env = QProcessEnvironment.systemEnvironment()
         env.insert("PYTHONUNBUFFERED", "1")
