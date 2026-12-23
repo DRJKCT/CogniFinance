@@ -1,6 +1,5 @@
 # -*- mode: python ; coding: utf-8 -*-
 """Build the console pytest runner used by scheduled packaged-app audits."""
-import subprocess
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files
@@ -8,27 +7,24 @@ from PyInstaller.utils.hooks import collect_data_files
 REPO_ROOT = Path(SPECPATH).resolve().parent.parent  # noqa: F821
 runner_script = REPO_ROOT / "packaging" / "tools" / "run_integrity_tests.py"
 
-tracked = subprocess.run(
-    ["git", "ls-files", "-z"],
-    cwd=REPO_ROOT,
-    check=True,
-    capture_output=True,
-).stdout.decode("utf-8").split("\0")
-tracked_paths = [Path(name) for name in tracked if name]
-test_files = [REPO_ROOT / path for path in tracked_paths if path.parts[0] == "test"]
-root_sources = [
-    REPO_ROOT / path for path in tracked_paths
-    if len(path.parts) == 1 and path.suffix == ".py"
-]
-
 datas = []
-for source in [*test_files, *root_sources]:
-    if source.suffix.lower() == ".key":
+test_dir = REPO_ROOT / "test"
+for source in test_dir.rglob("*"):
+    if (
+        not source.is_file()
+        or source.suffix.lower() == ".key"
+        or "__pycache__" in source.parts
+        or source.suffix.lower() in {".pyc", ".pyo"}
+    ):
         continue
     destination = source.parent.relative_to(REPO_ROOT)
     datas.append((str(source), str(destination)))
+
+for source in REPO_ROOT.glob("*.py"):
+    datas.append((str(source), "."))
+
 changelog = REPO_ROOT / "Changelog.md"
-if Path("Changelog.md") in tracked_paths:
+if changelog.is_file():
     datas.append((str(changelog), "."))
 
 datas.extend([
