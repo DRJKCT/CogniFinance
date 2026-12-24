@@ -1,0 +1,118 @@
+--- 2a/Changelog.md
++++ 2b1/Changelog.md
+@@ -51,2 +51,115 @@
+     engine, templates and automatic chain remain for 2b.
++
++**Positional extraction, statement templates and statement-total validation**
++Local AI Slice 2b-1 adds the generic producers and the worksheet support that
++sit behind the existing `RowSource` seam, and measures them through the 2a
++harness. The app's default producer is unchanged: `PdfWorksheetThread` still
++uses the deterministic parser (the default flip is 2b-2, gated on the 2b-1
++report and the owner's approval).
++
++*   **Templates and data:** new `statement_templates.py` (Qt-free) validates,
++    loads and matches declarative layout templates. Seven read-only files ship
++    under `statement_template_data/shipped/` (`cibc_credit_card`,
++    `tangerine_bank`, `tangerine_credit_card`, `cr_dr_bank`,
++    `european_comma_bank`, `generic_bank_columns`,
++    `generic_credit_card_columns`), resolved through
++    `config.SHIPPED_STATEMENT_TEMPLATES_DIR` (`config.APP_ROOT` is
++    `sys._MEIPASS` when frozen and the repository root in development), bundled
++    through the PyInstaller spec's `datas` and checked by
++    `packaging/tools/verify_dist.py` (exactly the seven file names, each valid
++    JSON). Loading the shipped directory is fail-safe: a missing directory
++    returns `[]` and an invalid file is logged and skipped; only an explicitly
++    passed directory raises `TemplateError`. Matching binds header words
++    longest-token-first against the template's columns union the default
++    vocabulary, requires the title markers and the required header columns,
++    rejects detected forbidden columns and dates that do not parse under the
++    template's `date_formats`; a bank name filters other named banks while
++    generic templates stay eligible, and `bank=None` (Auto Detect) lets named
++    templates compete first.
++*   **Positional engine and row sources:** new `positional_extract.py`
++    (Qt-free) clusters pdfplumber word coordinates into lines anchored on the
++    first word's top (2.0 pt), recognises boilerplate (title area, headers,
++    repeated headers/titles, page footers, card-number lines, opening/closing/
++    total lines), anchors column spans on header ranges with midpoint
++    boundaries, joins wrapped descriptions (including across a page break) and
++    counts candidates from the date-column cell or two money-shaped tokens.
++    `parse_date` handles year-less `Nov 05` (kept raw for
++    `normalize_statement_date`) and `%d-%b-%Y`; `parse_amount` handles comma
++    decimals, dot thousands, parentheses, currency symbols and CR/DR. Three
++    sign rules only: `balance_chain` (sign from the running-balance delta;
++    mismatches keep the printed amount and carry a detail), `cr_dr` (CR
++    positive, DR negative) and `credit_card_charges` (a positive printed
++    amount is an outflow; a credit/payment row is an `UNSUPPORTED_CREDIT_ROW`
++    skipped line, never posted). Account type, sign rule and currency are
++    inferred from the title/header and amount cells (explicit `statement_type`
++    wins; `$` alone is CAD; conflicting markers abstain). `statement_total` is
++    reported only for an unambiguous declared total; zero or several total
++    lines, or an unreadable amount, report `oracle="none"` rather than guessing.
++    `PositionalRowSource`, `TemplateRowSource` and `AutoRowSource` implement the
++    automatic chain: a deterministic result is accepted only when it has at
++    least one row, no skipped lines and no shortfall/over-count; otherwise a
++    matching template is tried, then the positional engine. All-abstain raises
++    `"Unrecognised statement layout. The PDF was not imported."`
++    (`LAYOUT_UNRESOLVED`); a text-less PDF raises
++    `"This PDF has no readable text; it may be a scanned image. Nothing was
++    imported."` (`NO_TEXT_LAYER`).
++*   **Worksheet statement-total check:** `FileRecord` gains `producer`,
++    `declared_total`, `rows_total` and `statement_total_ok` (appended after
++    `failure_code`); `StagedRow` gains `total_rejected` (after `match`).
++    `prepare_worksheet` records the producer, falls back to `oracle="none"`
++    when a `statement_total` oracle has no readable declared total, and puts
++    every postable row of a mismatched total file in `Cannot post` with
++    `"Statement total does not match the rows read: printed X, rows sum to Y."`
++    (or `"Statement total could not be checked: a row could not be read."`);
++    a matching sum keeps rows `Unverified` (never `Ready`). New
++    `recompute_statement_total` re-checks the non-dropped rows on every edit,
++    drop, un-drop and Select all; `post_worksheet_rows` recomputes each
++    `statement_total` file with accepted rows first and refuses one entry per
++    accepted row of a stale mismatched file while the other files proceed.
++    The dialog shows the matched / did-not-match / could-not-be-checked
++    coverage sentences (per-file clauses for multi-file runs), the new
++    `"No independent balance check; rows are postable but unverified."`
++    sentence for `oracle="none"` files and `"{file}: no independent balance
++    check"`, and recomputes every total file on `_on_edit`, `_on_drop`,
++    `_on_item_changed`'s restore branch (before the State cell write) and
++    `_on_select_all_toggled`.
++*   **Currency:** `raw_rows_to_import_lines` honours a raw row's
++    `statement_currency` (default `STATEMENT_CURRENCY` = CAD), so template and
++    positional rows carry the layout currency. `lines_for_posting` refuses a
++    row whose `statement_currency` differs from the ledger's base currency
++    when no foreign-account conversion applies: `"This statement is in EUR,
++    but the ledger's base currency is CAD. Posting would label the amounts with
++    the wrong currency."` (the foreign-account rule and its message are
++    unchanged; no FX conversion is added). The rule-engine description log line
++    (`[RULE ENGINE DEBUG]`, outflow rows only) moves from INFO to DEBUG.
++*   **Harness:** `statement_eval.py` registers `template`, `positional` and
++    `auto`, fills `templates_digest` from the shipped files and evaluates the
++    bar for all three. On the sixteen-document synthetic corpus: `template` and
++    `positional` — 14 attempted, 397 label/extracted/paired/correct rows,
++    recall/precision/row_accuracy/row_accuracy_min_doc 1.0, 0 silent-wrong
++    rows/docs, abstention 2 ok / 0 unexpected / 0 missing, census 14 ok / 0
++    unknown / 0 mismatch, oracle 14 checked / 0 mismatch, failure counts
++    `LAYOUT_UNRESOLVED` 1 + `NO_TEXT_LAYER` 1, states Ready 376 / Unverified 18
++    / Cannot post 3; `auto` — the same rows and 1.0/0/2 values with census 13 ok
++    / 1 unknown (clean CIBC takes the deterministic path and reports no
++    candidate count), deterministic for `cibc_credit_clean` and
++    `tangerine_bank_clean`, template for the other twelve expected-rows
++    documents. The recorded deterministic baseline is unchanged (6 attempted,
++    18 label rows, 15 extracted/paired, 13 correct, 2 silent-wrong,
++    `ORACLE_MISMATCH` 1, census 2 ok / 4 unknown, Ready 6 / Unverified 9).
++    `bar.pass` is true for the three applicable producers and stays null when
++    only non-applicable producers are registered.
++*   **Tests:** new `test/test_positional_extract.py`,
++    `test/test_auto_row_source.py`, `test/test_statement_templates.py`,
++    `test/test_import_rules_base_currency.py`; updated
++    `test/test_statement_eval.py` (2b-1 aggregates, bar pass/null, the
++    compensating-error producer: wrong rows off by +10.00/-10.00 that sum to
++    the printed total stay default-postable `Unverified`, are counted as
++    silent-wrong and fail the bar), `test/test_worksheet.py`,
++    `test/test_import_worksheet_dialog.py` and
++    `test/test_parser_integration.py`. The 2a currency-mismatch harness test
++    now expects the row to be `Cannot post` (flagged, not silent) because the
++    base-currency guard refuses it; the `CURRENCY_MISMATCH` row/document codes
++    are unchanged. No ledger schema change, no run-log change (v1), no model,
++    no OCR, no new dependency, no commit; the design documents are untouched.
+ 

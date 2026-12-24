@@ -161,6 +161,12 @@ class DeterministicRowSource:
     ``(rows, diagnostics)`` return value is passed through unchanged.
     """
 
+    #: Producer identity recorded on ``FileRecord.producer`` when the parser's
+    #: diagnostics carry no ``producer`` key (Local AI Slice 2b-1).  The
+    #: parser's ``(rows, diagnostics)`` return value is passed through
+    #: unchanged.
+    producer_name = "deterministic"
+
     def __init__(self, parser: RowParser | None = None):
         self._parser = parser
 

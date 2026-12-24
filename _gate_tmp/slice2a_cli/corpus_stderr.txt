@@ -1,0 +1,170 @@
+PDF Import: generic_bank_columns.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 297, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 178, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 697, in parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: generic_bank_multipage.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 297, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 178, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 697, in parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: generic_bank_large.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 297, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 178, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 697, in parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: generic_bank_jitter.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 297, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 178, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 697, in parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: european_comma_bank.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 297, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 178, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 697, in parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: cr_dr_bank.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 297, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 178, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 697, in parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: generic_credit_card_columns.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 297, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 178, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 697, in parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: generic_credit_card_mismatch.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 297, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 178, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 697, in parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: headerless_ambiguous.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 297, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 178, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 697, in parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: scanned_empty.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 297, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 178, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 697, in parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.

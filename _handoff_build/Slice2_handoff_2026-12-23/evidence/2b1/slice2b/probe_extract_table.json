@@ -1,0 +1,79 @@
+{
+  "generic_bank_columns": {
+    "extract_table_default": null,
+    "extract_table_text_strategy": [
+      [
+        "Date",
+        "Description",
+        "Amount",
+        "Balance"
+      ],
+      [
+        "",
+        "Opening Balance",
+        "",
+        "1,000.00"
+      ],
+      [
+        "2025-11-05",
+        "COFFEE SHOP",
+        "20.00",
+        "980.00"
+      ],
+      [
+        "2025-11-08",
+        "GROCERY STORE",
+        "45.00",
+        "935.00"
+      ],
+      [
+        "2025-11-12",
+        "PAYROLL DEPOSIT",
+        "30.00",
+        "965.00"
+      ],
+      [
+        "2025-11-20",
+        "TRANSIT PASS",
+        "15.00",
+        "950.00"
+      ],
+      [
+        "",
+        "Closing Balance",
+        "",
+        "950.00"
+      ]
+    ]
+  },
+  "generic_credit_card_columns": {
+    "extract_table_default": null,
+    "extract_table_text_strategy": [
+      [
+        "Date",
+        "Description",
+        "Amount"
+      ],
+      [
+        "2025-11-05",
+        "COFFEE SHOP",
+        "20.00"
+      ],
+      [
+        "2025-11-08",
+        "GROCERY STORE",
+        "30.00"
+      ],
+      [
+        "2025-11-12",
+        "TRANSIT PASS",
+        "70.00"
+      ],
+      [
+        "",
+        "Total purchases",
+        "120.00"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,454 @@
+﻿{
+  "id": "t_jfzd1kec",
+  "board_id": "b_rz8tp8",
+  "board_slug": "cognifinance-bug-remediation",
+  "title": "Local AI Slice 2a: statement measurement substrate",
+  "description": "Implement Local AI Slice 2a, the statement measurement substrate, exactly as specified in docs/designs/measurement_and_positional_extraction.md (finalised after EGM review, 2026-12-21). The design is the contract: Components 1-2, the 2a parts of Components 7 and 9, Detailed Implementation Plan items 1-7, the 2a focused command in the Verification Plan, and the deterministic baseline numbers in Verification.\n\nCard 2a delivers the measurement substrate AND the structured failure fields the baseline needs. Do NOT build the positional engine, templates, AutoRowSource, statement_total behaviour, currency guard, or the PdfWorksheetThread default change (those are 2b-1 and 2b-2).\n\nScope (2a):\n- Create: statement_corpus.py (16-document synthetic corpus; manifest/labels/PDFs generated in temp; validate/load/digest), statement_eval.py (throwaway real GeneralLedger per document; row matching; metrics; structured taxonomy; JSON/Markdown report; bar block with pass null; CLI with PROJECT_ROOT refusals and logger save/restore), docs/statement_corpus.md (labelling guide, privacy, D15 hand-off), test/test_statement_corpus.py, test/test_statement_eval.py.\n- Modify: parser_integration.py (UnsupportedStatementError(ValueError) with .code at the four unsupported sites, messages unchanged; code on all ten skipped.append sites), worksheet.py (import UnsupportedStatementError; FileRecord.failure_code appended after oracle; exception branch failure_code = error.code else PARSE_ERROR), test/test_parser_integration.py, Changelog.md ([Unreleased] subsection).\n- Unchanged and must stay green: test_parser_census.py, test_worksheet.py, test_import_worksheet_dialog.py, test_import_run_log.py, test_row_source.py, test_p1_import_correctness.py, test_pdf_import_ids.py, import_run_log.py (v1), import_manager.py, pdf_import.py defaults.\n- No model, no OCR, no new dependency, no schema change, no commit (the user commits manually).\n\nKey contracts: the exact 16 documents and row texts in Component 1 (one-word CIBC descriptions; pinned parser-attempted rows; descriptions <= 80 characters; parser keyword-exclusion rules); the deterministic baseline numbers asserted in test_statement_eval.py (attempted 6, 18 label rows, 15 extracted, 15 paired, 13 correct, recall 0.833, precision 1.0, row_accuracy 0.722, silent_wrong_rows 2, silent_wrong_docs 2, abstention_ok 2, abstention_unexpected 8, UNSUPPORTED_FORMAT 10, MISSED_ROW 3 cause UNMATCHED_LINES on generic_credit_card_cibc_payee, oracle_checked 5, oracle_mismatch 1, census_ok 2, census_unknown 4, states Ready 6 / Unverified 9 / Cannot post 0); templates_digest empty and bar.pass null in 2a; harness uses GeneralLedger(str(db), 00*32) then set_base_currency(doc.currency) in a temp dir per document; no message-substring classification; descriptions compared at the posted (80-cap) text; the deterministic report excludes latency_ms and peak_python_mb.\n\nTests: run the 2a focused command in the Verification Plan (test_statement_corpus, test_statement_eval, test_parser_integration, test_parser_census, test_worksheet, test_import_worksheet_dialog, test_import_run_log, test_row_source, test_p1_import_correctness, test_pdf_import_ids), then both gates with C:\\Users\\Jeremy\\Project\\.venv\\Scripts\\python.exe, QT_QPA_PLATFORM=offscreen, QT_API=pyside6. If the sandbox Python 3.14 temp-dir ACL issue appears, run pytest with a writable workspace TMP/TEMP or the existing shim, note it, and do not change tests or source to work around it. CLI checks: python statement_eval.py --synthetic; python statement_eval.py --synthetic --validate-corpus; python statement_eval.py --write-fixtures <tmpdir> then python statement_eval.py --corpus <tmpdir> gives the same numbers; --json/--md into <tmpdir>. Record the CLI summary and the gate results on the card.",
+  "status": "done",
+  "priority": 1,
+  "assignee": "impl-slice2a",
+  "reviewer": "rev-slice2",
+  "parent_id": null,
+  "acceptance": [
+    {
+      "id": "c1",
+      "text": "statement_corpus.py implements Component 1 (schema, validation, digest, deterministic generator of the 16 documents with the pinned row texts and rules; no generated files committed); test_statement_corpus.py passes including description <= 80, keyword-exclusion, 400/397 totals and the repository guard"
+    },
+    {
+      "id": "c2",
+      "text": "statement_eval.py implements Component 2 (throwaway real GeneralLedger per document; four-pass matching; paired/field metrics, row_accuracy, silent-wrong, abstention scoring, census/oracle/currency checks, structured taxonomy codes/causes; JSON/Markdown report and bar block with pass null; CLI refusals; exit codes); test_statement_eval.py passes with the exact deterministic baseline numbers"
+    },
+    {
+      "id": "c3",
+      "text": "parser_integration.py raises UnsupportedStatementError(ValueError) with code UNSUPPORTED_FORMAT at the four sites (same messages) and tags code on all ten skipped.append sites per the Component 7 table; test_parser_integration.py updated and green; existing ValueError callers unchanged"
+    },
+    {
+      "id": "c4",
+      "text": "worksheet.py gains FileRecord.failure_code appended after oracle (success None; UnsupportedStatementError -> its code; other exceptions -> PARSE_ERROR) with the UnsupportedStatementError import; existing positional FileRecord constructions still work; test_parser_census/worksheet/import_run_log/row_source/p1_import_correctness/pdf_import_ids unchanged and green"
+    },
+    {
+      "id": "c5",
+      "text": "docs/statement_corpus.md covers the labelling guide, the 80-char and parser-attempted rules, privacy rules, --validate-corpus/--corpus usage, known limits and the D15 hand-off; Changelog.md [Unreleased] subsection added; no APP_VERSION bump; new modules carry For CogniFinance ver 0.9.73"
+    },
+    {
+      "id": "c6",
+      "text": "CLI checks pass: --synthetic summary table with the deterministic baseline; --synthetic --validate-corpus; --write-fixtures <tmpdir> then --corpus <tmpdir> gives the same numbers; --json/--md into <tmpdir>; in-repo refusals for a non-synthetic corpus/report and for in-repo --write-fixtures"
+    },
+    {
+      "id": "c7",
+      "text": "2a focused command and both gates green with evidence recorded on the card; no pinned suite modified beyond test_parser_integration.py"
+    },
+    {
+      "id": "c8",
+      "text": "no model/OCR/new dependency/schema change; the 2b-1/2b-2 features (templates, positional engine, AutoRowSource, statement_total behaviour, currency guard, PdfWorksheetThread default) are not implemented in this card"
+    }
+  ],
+  "requires_tests": true,
+  "review_required": true,
+  "claim": null,
+  "implementer": "impl-slice2a",
+  "attempt": 1,
+  "rework_count": 0,
+  "blocked_reason": null,
+  "last_review_feedback": null,
+  "tags": [
+    "local-ai",
+    "import",
+    "slice-2a"
+  ],
+  "repo_path": null,
+  "workdir": null,
+  "branch": null,
+  "rev": 9,
+  "created_at": "2026-12-21T16:58:26.189Z",
+  "updated_at": "2026-12-21T18:05:24.722Z",
+  "archived_at": null,
+  "open_children": 0,
+  "open_dependencies": 0,
+  "children": [],
+  "dependencies": [],
+  "dependents": [
+    {
+      "id": "t_fm6i0or9",
+      "title": "Local AI Slice 2b-1: positional extraction, templates, worksheet total and currency checks",
+      "status": "ready",
+      "assignee": "impl-slice2b"
+    }
+  ],
+  "handoffs": [
+    {
+      "id": 209,
+      "task_id": "t_jfzd1kec",
+      "attempt": 1,
+      "phase": "implement",
+      "actor": "impl-slice2a",
+      "verdict": null,
+      "summary": "Local AI Slice 2a implemented per docs/designs/measurement_and_positional_extraction.md (Components 1-2, 2a parts of Components 7/9, plan items 1-7). No 2b-1/2b-2 features; no commit.\n\nCREATED\n- statement_corpus.py: schema/validation/digest + deterministic reportlab generator of the 16 synthetic documents (400 truth rows/397 labels, 350-row 10-page doc, jitter, scanned rectangle-only page, wrapped/page-turn, repeated header/footer, 12pt column clearance, byte-identical generations); validate_corpus collects every manifest+label error; SYNTHETIC_SPECS carries truth rows/row texts/totals/oracle/outcome; LAYOUT_COLUMNS.\n- statement_eval.py: throwaway real GeneralLedger(str(db),'00'*32)+set_base_currency per doc in a TemporaryDirectory (cleaned in finally); PRODUCERS={'deterministic'}; prepare_worksheet through the real worksheet; perf_counter+tracemalloc; four-pass greedy matching sort key (-similarity, label_index, extracted_index); MM-DD compare; pair_codes; MISSED_ROW causes from skipped-line codes (uncoded->UNMATCHED_LINES; none->NO_ROWS/OTHER); census/oracle/currency; silent/flagged; per-doc+summary fields; bar block (pass null); JSON+Markdown report (no timestamps, templates_digest '', no row text without --show-examples, deterministic except latency/peak); CLI --synthetic(default)/--corpus/--producer/--json/--md/--show-examples/--validate-corpus/--write-fixtures; PROJECT_ROOT resolved-path refusals (4 exact messages); exit 0/2/3; parser_integration logger WARNING during runs, restored in finally, nothing at import; Qt-free.\n- docs/statement_corpus.md (labelling guide, schema, 80-char + parser-attempted rules, privacy, CLI, limits, D15 hand-off/decision rule).\n- test/test_statement_corpus.py (39 tests), test/test_statement_eval.py (125 tests), test/test_parser_integration.py (+17 tests: ten skipped codes, UnsupportedStatementError .code at four sites, ValueError compatibility).\n\nMODIFIED: parser_integration.py (UnsupportedStatementError(ValueError) .code default UNSUPPORTED_FORMAT at the four sites, same messages; code on all ten skipped.append sites per Component 7; no currency passthrough/DEBUG change); worksheet.py (import UnsupportedStatementError; FileRecord.failure_code appended after oracle; exception branch error.code else PARSE_ERROR; success None); Changelog.md ([Unreleased] 'Statement measurement harness and synthetic corpus'). No other files; docs/designs untouched; no APP_VERSION bump.\n\nBASELINE (deterministic, synthetic; asserted + reproduced by CLI): attempted 6, label rows 18, extracted 15, paired 15, correct 13, recall 0.833, precision 1.0, f1 0.909, row_accuracy 0.722, row_accuracy_min_doc 0.0, silent_wrong_rows 2, silent_wrong_docs 2, silent_wrong_rate 0.111, flagged 0, abstention_ok 2, abstention_unexpected 8, abstention_missing 0, UNSUPPORTED_FORMAT 10, MISSED_ROW 3 cause UNMATCHED_LINES on generic_credit_card_cibc_payee, oracle_checked 5, oracle_mismatch 1, census_ok 2, census_unknown 4, census_mismatch 0, states Ready 6/Unverified 9/Cannot post 0 (others 0), bar.pass null, templates_digest ''.\n\nEVIDENCE: focused 378 passed, 40.25s, exit 0; gate1 1574 passed, 35 skipped, 4 subtests passed, 245.62s, exit 0; gate2 569 passed, 420.57s, exit 0. CLI digest 36c40f7e...cf12; --write-fixtures/--corpus same numbers (normalised reports equal); --validate-corpus exit 0; 5 in-repo path refusals exit 2 with exact messages; outside non-synthetic corpus+report exit 0. Logs/reports under _gate_tmp/ (artifacts).\n\nDEVIATIONS (detail in comments): test_worksheet.py untouched per c7 -> failure_code cases in test_statement_eval.py; row_accuracy_min_doc=0.0 by definition; currency-mismatch five-field-correct rows count correct for row_accuracy but wrong for silent/flagged; Tangerine credit title right-aligned; repo guard excludes transient scratch (auto-temp cleanup asserted in test_statement_eval); tests Qt-free, no PySide6 import; sandbox TMP+compat shim; claim expired mid-work, re-claimed rev 6.",
+      "acceptance": [
+        {
+          "criterion_id": "c1",
+          "met": true,
+          "note": "implementer reports met"
+        },
+        {
+          "criterion_id": "c2",
+          "met": true,
+          "note": "implementer reports met"
+        },
+        {
+          "criterion_id": "c3",
+          "met": true,
+          "note": "implementer reports met"
+        },
+        {
+          "criterion_id": "c4",
+          "met": true,
+          "note": "implementer reports met"
+        },
+        {
+          "criterion_id": "c5",
+          "met": true,
+          "note": "implementer reports met"
+        },
+        {
+          "criterion_id": "c6",
+          "met": true,
+          "note": "implementer reports met"
+        },
+        {
+          "criterion_id": "c7",
+          "met": true,
+          "note": "implementer reports met"
+        },
+        {
+          "criterion_id": "c8",
+          "met": true,
+          "note": "implementer reports met"
+        }
+      ],
+      "tests": [
+        {
+          "command": "pytest 2a focused",
+          "status": "pass",
+          "output": "378 passed, 18 warnings, 40.25s, exit 0"
+        },
+        {
+          "command": "pytest test -q --ignore=test/ui",
+          "status": "pass",
+          "output": "1574 passed, 35 skipped, 330 warnings, 4 subtests passed, 245.62s, exit 0"
+        },
+        {
+          "command": "pytest test/ui -q",
+          "status": "pass",
+          "output": "569 passed, 3 warnings, 420.57s, exit 0"
+        }
+      ],
+      "artifacts": [
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2a_focused.log",
+          "note": "2a focused command output (378 passed, exit 0)"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2a_gate1.log",
+          "note": "gate 1 output (1574 passed, 35 skipped, exit 0)"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2a_gate2.log",
+          "note": "gate 2 output (569 passed, exit 0)"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2a_cli/report.md",
+          "note": "deterministic baseline Markdown report (synthetic corpus)"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2a_cli/report.json",
+          "note": "deterministic baseline JSON report (synthetic corpus)"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2a_cli/baseline_stdout.txt",
+          "note": "--synthetic console summary table (exit 0)"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2a_cli/validate_stdout.txt",
+          "note": "--synthetic --validate-corpus output (exit 0)"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2a_cli/corpus_stdout.txt",
+          "note": "--corpus <fixtures> console summary (same numbers; exit 0)"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2a_cli/compare.txt",
+          "note": "normalised baseline vs written-fixtures reports equal: True"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2a_cli_refusals.log",
+          "note": "real-PROJECT_ROOT CLI path refusal checks (5 refused exit 2; 2 allowed exit 0)"
+        }
+      ],
+      "created_at": "2026-12-21T17:41:13.081Z"
+    },
+    {
+      "id": 210,
+      "task_id": "t_jfzd1kec",
+      "attempt": 1,
+      "phase": "review",
+      "actor": "rev-slice2",
+      "verdict": "approved",
+      "summary": "Reviewed against c1-c8; all 8 met; independently re-ran focused 378 passed, gate1 1574 passed/35 skipped, gate2 569 passed, reproduced baseline/validate/fixtures/refusals and the corpus probe; deviations accepted.",
+      "acceptance": [
+        {
+          "criterion_id": "c1",
+          "verified": true,
+          "evidence": "Independent verification on the current tree: focused 378 passed/18 warnings/51.15s exit 0; gate1 1574 passed/35 skipped/4 subtests/274.45s exit 0; gate2 569 passed/425.74s exit 0. CLI: --synthetic baseline attempted 6, label 18, extracted 15, paired 15, correct 13, recall 0.833, precision 1.0, row_accuracy 0.722, silent_wrong_rows 2, silent_wrong_docs 2, abstention_ok 2, abstention_unexpected 8, UNSUPPORTED_FORMAT 10, MISSED_ROW 3 cause UNMATCHED_LINES on generic_credit_card_cibc_payee, oracle_checked 5, oracle_mismatch 1, census_ok 2, census_unknown 4, Ready 6/Unverified 9/Cannot post 0, bar.pass null, templates_digest empty, digest 36c40f7e...cf12; --validate-corpus exit 0; --write-fixtures then --corpus same numbers (normalised reports equal); --json/--md outside repo exit 0; 14/14 real-PROJECT_ROOT refusal/exit-code probes pass (exit 2/3, nothing created); in-repo platform TMP auto --synthetic exempt exit 0 with temp removed. Corpus probe: 16 docs/400 truth/397 labels, metadata vs Component 1, descriptions <=80 (max 29), CIBC one-word, keyword filters clean, byte-identical generations, 350-row/multipage/jitter/scanned shapes, balance chains, validate collects 9 errors, repo guard clean, no temp dirs left. Code read: 4 raise sites + 10 skipped codes per Component 7 table, messages/reasons unchanged; failure_code after oracle with code vs PARSE_ERROR; four-pass matching/sort key, MM-DD, causes, silent/flagged, bar, logger; no 2b features; no new dep. Accepted deviations: failure_code tests in test_statement_eval via real prepare_worksheet (card c4/c7 pin suites; mtimes: only test_parser_integration.py modified in 2a window); row_accuracy_min_doc 0.0 by definition; currency-mismatch semantics; right-aligned Tangerine title; repo guard excludes transient scratch; tests Qt-free; TMP+compat shim; claim re-claimed, submitted under live claim; no usable git (only .git/hooks); comments 107/108 truncated, full drafts in _gate_tmp."
+        },
+        {
+          "criterion_id": "c2",
+          "verified": true,
+          "evidence": "Independent verification on the current tree: focused 378 passed/18 warnings/51.15s exit 0; gate1 1574 passed/35 skipped/4 subtests/274.45s exit 0; gate2 569 passed/425.74s exit 0. CLI: --synthetic baseline attempted 6, label 18, extracted 15, paired 15, correct 13, recall 0.833, precision 1.0, row_accuracy 0.722, silent_wrong_rows 2, silent_wrong_docs 2, abstention_ok 2, abstention_unexpected 8, UNSUPPORTED_FORMAT 10, MISSED_ROW 3 cause UNMATCHED_LINES on generic_credit_card_cibc_payee, oracle_checked 5, oracle_mismatch 1, census_ok 2, census_unknown 4, Ready 6/Unverified 9/Cannot post 0, bar.pass null, templates_digest empty, digest 36c40f7e...cf12; --validate-corpus exit 0; --write-fixtures then --corpus same numbers (normalised reports equal); --json/--md outside repo exit 0; 14/14 real-PROJECT_ROOT refusal/exit-code probes pass (exit 2/3, nothing created); in-repo platform TMP auto --synthetic exempt exit 0 with temp removed. Corpus probe: 16 docs/400 truth/397 labels, metadata vs Component 1, descriptions <=80 (max 29), CIBC one-word, keyword filters clean, byte-identical generations, 350-row/multipage/jitter/scanned shapes, balance chains, validate collects 9 errors, repo guard clean, no temp dirs left. Code read: 4 raise sites + 10 skipped codes per Component 7 table, messages/reasons unchanged; failure_code after oracle with code vs PARSE_ERROR; four-pass matching/sort key, MM-DD, causes, silent/flagged, bar, logger; no 2b features; no new dep. Accepted deviations: failure_code tests in test_statement_eval via real prepare_worksheet (card c4/c7 pin suites; mtimes: only test_parser_integration.py modified in 2a window); row_accuracy_min_doc 0.0 by definition; currency-mismatch semantics; right-aligned Tangerine title; repo guard excludes transient scratch; tests Qt-free; TMP+compat shim; claim re-claimed, submitted under live claim; no usable git (only .git/hooks); comments 107/108 truncated, full drafts in _gate_tmp."
+        },
+        {
+          "criterion_id": "c3",
+          "verified": true,
+          "evidence": "Independent verification on the current tree: focused 378 passed/18 warnings/51.15s exit 0; gate1 1574 passed/35 skipped/4 subtests/274.45s exit 0; gate2 569 passed/425.74s exit 0. CLI: --synthetic baseline attempted 6, label 18, extracted 15, paired 15, correct 13, recall 0.833, precision 1.0, row_accuracy 0.722, silent_wrong_rows 2, silent_wrong_docs 2, abstention_ok 2, abstention_unexpected 8, UNSUPPORTED_FORMAT 10, MISSED_ROW 3 cause UNMATCHED_LINES on generic_credit_card_cibc_payee, oracle_checked 5, oracle_mismatch 1, census_ok 2, census_unknown 4, Ready 6/Unverified 9/Cannot post 0, bar.pass null, templates_digest empty, digest 36c40f7e...cf12; --validate-corpus exit 0; --write-fixtures then --corpus same numbers (normalised reports equal); --json/--md outside repo exit 0; 14/14 real-PROJECT_ROOT refusal/exit-code probes pass (exit 2/3, nothing created); in-repo platform TMP auto --synthetic exempt exit 0 with temp removed. Corpus probe: 16 docs/400 truth/397 labels, metadata vs Component 1, descriptions <=80 (max 29), CIBC one-word, keyword filters clean, byte-identical generations, 350-row/multipage/jitter/scanned shapes, balance chains, validate collects 9 errors, repo guard clean, no temp dirs left. Code read: 4 raise sites + 10 skipped codes per Component 7 table, messages/reasons unchanged; failure_code after oracle with code vs PARSE_ERROR; four-pass matching/sort key, MM-DD, causes, silent/flagged, bar, logger; no 2b features; no new dep. Accepted deviations: failure_code tests in test_statement_eval via real prepare_worksheet (card c4/c7 pin suites; mtimes: only test_parser_integration.py modified in 2a window); row_accuracy_min_doc 0.0 by definition; currency-mismatch semantics; right-aligned Tangerine title; repo guard excludes transient scratch; tests Qt-free; TMP+compat shim; claim re-claimed, submitted under live claim; no usable git (only .git/hooks); comments 107/108 truncated, full drafts in _gate_tmp."
+        },
+        {
+          "criterion_id": "c4",
+          "verified": true,
+          "evidence": "Independent verification on the current tree: focused 378 passed/18 warnings/51.15s exit 0; gate1 1574 passed/35 skipped/4 subtests/274.45s exit 0; gate2 569 passed/425.74s exit 0. CLI: --synthetic baseline attempted 6, label 18, extracted 15, paired 15, correct 13, recall 0.833, precision 1.0, row_accuracy 0.722, silent_wrong_rows 2, silent_wrong_docs 2, abstention_ok 2, abstention_unexpected 8, UNSUPPORTED_FORMAT 10, MISSED_ROW 3 cause UNMATCHED_LINES on generic_credit_card_cibc_payee, oracle_checked 5, oracle_mismatch 1, census_ok 2, census_unknown 4, Ready 6/Unverified 9/Cannot post 0, bar.pass null, templates_digest empty, digest 36c40f7e...cf12; --validate-corpus exit 0; --write-fixtures then --corpus same numbers (normalised reports equal); --json/--md outside repo exit 0; 14/14 real-PROJECT_ROOT refusal/exit-code probes pass (exit 2/3, nothing created); in-repo platform TMP auto --synthetic exempt exit 0 with temp removed. Corpus probe: 16 docs/400 truth/397 labels, metadata vs Component 1, descriptions <=80 (max 29), CIBC one-word, keyword filters clean, byte-identical generations, 350-row/multipage/jitter/scanned shapes, balance chains, validate collects 9 errors, repo guard clean, no temp dirs left. Code read: 4 raise sites + 10 skipped codes per Component 7 table, messages/reasons unchanged; failure_code after oracle with code vs PARSE_ERROR; four-pass matching/sort key, MM-DD, causes, silent/flagged, bar, logger; no 2b features; no new dep. Accepted deviations: failure_code tests in test_statement_eval via real prepare_worksheet (card c4/c7 pin suites; mtimes: only test_parser_integration.py modified in 2a window); row_accuracy_min_doc 0.0 by definition; currency-mismatch semantics; right-aligned Tangerine title; repo guard excludes transient scratch; tests Qt-free; TMP+compat shim; claim re-claimed, submitted under live claim; no usable git (only .git/hooks); comments 107/108 truncated, full drafts in _gate_tmp."
+        },
+        {
+          "criterion_id": "c5",
+          "verified": true,
+          "evidence": "Independent verification on the current tree: focused 378 passed/18 warnings/51.15s exit 0; gate1 1574 passed/35 skipped/4 subtests/274.45s exit 0; gate2 569 passed/425.74s exit 0. CLI: --synthetic baseline attempted 6, label 18, extracted 15, paired 15, correct 13, recall 0.833, precision 1.0, row_accuracy 0.722, silent_wrong_rows 2, silent_wrong_docs 2, abstention_ok 2, abstention_unexpected 8, UNSUPPORTED_FORMAT 10, MISSED_ROW 3 cause UNMATCHED_LINES on generic_credit_card_cibc_payee, oracle_checked 5, oracle_mismatch 1, census_ok 2, census_unknown 4, Ready 6/Unverified 9/Cannot post 0, bar.pass null, templates_digest empty, digest 36c40f7e...cf12; --validate-corpus exit 0; --write-fixtures then --corpus same numbers (normalised reports equal); --json/--md outside repo exit 0; 14/14 real-PROJECT_ROOT refusal/exit-code probes pass (exit 2/3, nothing created); in-repo platform TMP auto --synthetic exempt exit 0 with temp removed. Corpus probe: 16 docs/400 truth/397 labels, metadata vs Component 1, descriptions <=80 (max 29), CIBC one-word, keyword filters clean, byte-identical generations, 350-row/multipage/jitter/scanned shapes, balance chains, validate collects 9 errors, repo guard clean, no temp dirs left. Code read: 4 raise sites + 10 skipped codes per Component 7 table, messages/reasons unchanged; failure_code after oracle with code vs PARSE_ERROR; four-pass matching/sort key, MM-DD, causes, silent/flagged, bar, logger; no 2b features; no new dep. Accepted deviations: failure_code tests in test_statement_eval via real prepare_worksheet (card c4/c7 pin suites; mtimes: only test_parser_integration.py modified in 2a window); row_accuracy_min_doc 0.0 by definition; currency-mismatch semantics; right-aligned Tangerine title; repo guard excludes transient scratch; tests Qt-free; TMP+compat shim; claim re-claimed, submitted under live claim; no usable git (only .git/hooks); comments 107/108 truncated, full drafts in _gate_tmp."
+        },
+        {
+          "criterion_id": "c6",
+          "verified": true,
+          "evidence": "Independent verification on the current tree: focused 378 passed/18 warnings/51.15s exit 0; gate1 1574 passed/35 skipped/4 subtests/274.45s exit 0; gate2 569 passed/425.74s exit 0. CLI: --synthetic baseline attempted 6, label 18, extracted 15, paired 15, correct 13, recall 0.833, precision 1.0, row_accuracy 0.722, silent_wrong_rows 2, silent_wrong_docs 2, abstention_ok 2, abstention_unexpected 8, UNSUPPORTED_FORMAT 10, MISSED_ROW 3 cause UNMATCHED_LINES on generic_credit_card_cibc_payee, oracle_checked 5, oracle_mismatch 1, census_ok 2, census_unknown 4, Ready 6/Unverified 9/Cannot post 0, bar.pass null, templates_digest empty, digest 36c40f7e...cf12; --validate-corpus exit 0; --write-fixtures then --corpus same numbers (normalised reports equal); --json/--md outside repo exit 0; 14/14 real-PROJECT_ROOT refusal/exit-code probes pass (exit 2/3, nothing created); in-repo platform TMP auto --synthetic exempt exit 0 with temp removed. Corpus probe: 16 docs/400 truth/397 labels, metadata vs Component 1, descriptions <=80 (max 29), CIBC one-word, keyword filters clean, byte-identical generations, 350-row/multipage/jitter/scanned shapes, balance chains, validate collects 9 errors, repo guard clean, no temp dirs left. Code read: 4 raise sites + 10 skipped codes per Component 7 table, messages/reasons unchanged; failure_code after oracle with code vs PARSE_ERROR; four-pass matching/sort key, MM-DD, causes, silent/flagged, bar, logger; no 2b features; no new dep. Accepted deviations: failure_code tests in test_statement_eval via real prepare_worksheet (card c4/c7 pin suites; mtimes: only test_parser_integration.py modified in 2a window); row_accuracy_min_doc 0.0 by definition; currency-mismatch semantics; right-aligned Tangerine title; repo guard excludes transient scratch; tests Qt-free; TMP+compat shim; claim re-claimed, submitted under live claim; no usable git (only .git/hooks); comments 107/108 truncated, full drafts in _gate_tmp."
+        },
+        {
+          "criterion_id": "c7",
+          "verified": true,
+          "evidence": "Independent verification on the current tree: focused 378 passed/18 warnings/51.15s exit 0; gate1 1574 passed/35 skipped/4 subtests/274.45s exit 0; gate2 569 passed/425.74s exit 0. CLI: --synthetic baseline attempted 6, label 18, extracted 15, paired 15, correct 13, recall 0.833, precision 1.0, row_accuracy 0.722, silent_wrong_rows 2, silent_wrong_docs 2, abstention_ok 2, abstention_unexpected 8, UNSUPPORTED_FORMAT 10, MISSED_ROW 3 cause UNMATCHED_LINES on generic_credit_card_cibc_payee, oracle_checked 5, oracle_mismatch 1, census_ok 2, census_unknown 4, Ready 6/Unverified 9/Cannot post 0, bar.pass null, templates_digest empty, digest 36c40f7e...cf12; --validate-corpus exit 0; --write-fixtures then --corpus same numbers (normalised reports equal); --json/--md outside repo exit 0; 14/14 real-PROJECT_ROOT refusal/exit-code probes pass (exit 2/3, nothing created); in-repo platform TMP auto --synthetic exempt exit 0 with temp removed. Corpus probe: 16 docs/400 truth/397 labels, metadata vs Component 1, descriptions <=80 (max 29), CIBC one-word, keyword filters clean, byte-identical generations, 350-row/multipage/jitter/scanned shapes, balance chains, validate collects 9 errors, repo guard clean, no temp dirs left. Code read: 4 raise sites + 10 skipped codes per Component 7 table, messages/reasons unchanged; failure_code after oracle with code vs PARSE_ERROR; four-pass matching/sort key, MM-DD, causes, silent/flagged, bar, logger; no 2b features; no new dep. Accepted deviations: failure_code tests in test_statement_eval via real prepare_worksheet (card c4/c7 pin suites; mtimes: only test_parser_integration.py modified in 2a window); row_accuracy_min_doc 0.0 by definition; currency-mismatch semantics; right-aligned Tangerine title; repo guard excludes transient scratch; tests Qt-free; TMP+compat shim; claim re-claimed, submitted under live claim; no usable git (only .git/hooks); comments 107/108 truncated, full drafts in _gate_tmp."
+        },
+        {
+          "criterion_id": "c8",
+          "verified": true,
+          "evidence": "Independent verification on the current tree: focused 378 passed/18 warnings/51.15s exit 0; gate1 1574 passed/35 skipped/4 subtests/274.45s exit 0; gate2 569 passed/425.74s exit 0. CLI: --synthetic baseline attempted 6, label 18, extracted 15, paired 15, correct 13, recall 0.833, precision 1.0, row_accuracy 0.722, silent_wrong_rows 2, silent_wrong_docs 2, abstention_ok 2, abstention_unexpected 8, UNSUPPORTED_FORMAT 10, MISSED_ROW 3 cause UNMATCHED_LINES on generic_credit_card_cibc_payee, oracle_checked 5, oracle_mismatch 1, census_ok 2, census_unknown 4, Ready 6/Unverified 9/Cannot post 0, bar.pass null, templates_digest empty, digest 36c40f7e...cf12; --validate-corpus exit 0; --write-fixtures then --corpus same numbers (normalised reports equal); --json/--md outside repo exit 0; 14/14 real-PROJECT_ROOT refusal/exit-code probes pass (exit 2/3, nothing created); in-repo platform TMP auto --synthetic exempt exit 0 with temp removed. Corpus probe: 16 docs/400 truth/397 labels, metadata vs Component 1, descriptions <=80 (max 29), CIBC one-word, keyword filters clean, byte-identical generations, 350-row/multipage/jitter/scanned shapes, balance chains, validate collects 9 errors, repo guard clean, no temp dirs left. Code read: 4 raise sites + 10 skipped codes per Component 7 table, messages/reasons unchanged; failure_code after oracle with code vs PARSE_ERROR; four-pass matching/sort key, MM-DD, causes, silent/flagged, bar, logger; no 2b features; no new dep. Accepted deviations: failure_code tests in test_statement_eval via real prepare_worksheet (card c4/c7 pin suites; mtimes: only test_parser_integration.py modified in 2a window); row_accuracy_min_doc 0.0 by definition; currency-mismatch semantics; right-aligned Tangerine title; repo guard excludes transient scratch; tests Qt-free; TMP+compat shim; claim re-claimed, submitted under live claim; no usable git (only .git/hooks); comments 107/108 truncated, full drafts in _gate_tmp."
+        }
+      ],
+      "tests": [
+        {
+          "command": "pytest 2a focused",
+          "status": "pass",
+          "output": "378 passed, 18 warnings in 51.15s, exit 0"
+        },
+        {
+          "command": "pytest test -q --ignore=test/ui",
+          "status": "pass",
+          "output": "1574 passed, 35 skipped, 330 warnings, 4 subtests passed in 274.45s, exit 0"
+        },
+        {
+          "command": "pytest test/ui -q",
+          "status": "pass",
+          "output": "569 passed, 3 warnings in 425.74s, exit 0"
+        }
+      ],
+      "artifacts": [],
+      "created_at": "2026-12-21T18:05:24.722Z"
+    }
+  ],
+  "comments": [
+    {
+      "id": 107,
+      "task_id": "t_jfzd1kec",
+      "actor": "impl-slice2a",
+      "body": "DETAILED DEVIATIONS / NOTES (impl-slice2a; full detail behind the summary's DEVIATIONS line)\n\n1. Pinned suites: test_worksheet.py and test_import_worksheet_dialog.py were NOT modified, per the card scope and c7 (no",
+      "created_at": "2026-12-21T17:41:30.812Z"
+    },
+    {
+      "id": 108,
+      "task_id": "t_jfzd1kec",
+      "actor": "impl-slice2a",
+      "body": "CLI EVIDENCE (captured cleanly under _gate_tmp/slice2a_cli/, stdout/stderr separated UTF-8)\n\nEnvironment: C:\\Users\\Jeremy\\Project\\.venv\\Scripts\\python.exe, cwd=repo, TMP/TEMP unset (OS temp outside the repo), PYTHONPATH=_gate_tmp\\compat, QT_QPA_PLATFORM=offscreen, QT_API=pyside6, PYTHONIOENCODING=utf-8 for the capture. Corpus dir under C:\\Users\\Jeremy\\AppData\\Local\\Temp\\dsh-byI2uc\\cf_slice2a_cli (outside the repository).\n\n1) python statement_eval.py --synthetic  [exit 0]\nStatement measurement report - corpus cognifinance_statements_synthetic_v1 (digest 36c40f7e8409e44e04c6e49f35ff7953e6a8357688167c41e178c2c2fc4fcf12)\n16 documents: 14 expected rows, 2 expected abstain\ntemplates digest: (none); tools: reportlab 5.0.1, pdfplumber 0.11.10\n\nProducer summary\nProducer       Attempted  Label  Extracted  Paired  Correct  Recall  Precision  RowAcc  SilentWrong  SilentDocs  Flagged  AbstainOK  AbstainUnexp  AbstainMissing  CensusOK  CensusUnknown  OracleChecked  OracleMismatch  Ready  Unverified  CannotPost\ndeterministic  6          18     15         15      13       0.833   1.0        0.722   2            2           0        2          8             0               2         4              5              1               6      9           0\n\ndeterministic: failure counts: DESCRIPTION_TRUNCATED=2, MISSED_ROW=3, ORACLE_MISMATCH=1, UNSUPPORTED_FORMAT=10; missed-row causes: UNMATCHED_LINES=3\ndeterministic: latency total ~0.86-1.0 s, max ~0.33-0.34 s, large doc ~0.33-0.34 s; peak Python memory ~6.2-6.3 MB\nBar: pass=null (no producer subject to the bar is registered: template, positional, auto)\n(stderr: 10 worksheet per-file exception tracebacks for the unsupported/abstained files; file names only - existing Slice 1 logging.)\n\n2) python statement_eval.py --synthetic --validate-corpus  [exit 0]\nCorpus valid: cognifinance_statements_synthetic_v1 - 16 documents, digest 36c40f7e...cf12\n\n3) python statement_eval.py --write-fixtures <tmp>\\fixtures  [exit 0]\nWrote 16 documents to <tmp>\\fixtures (digest 36c40f7e...cf12).\n\n4) python statement_eval.py --corpus <tmp>\\fixtures --json <tmp>\\report.json --md <tmp>\\report.md  [exit 0]\nSame summary row as (1) and the same digest; normalised baseline vs written-fixtures reports equal: True (_gate_tmp/slice2a_cli/compare.txt; latency_ms/peak_python_mb normalised). report.json / report.md copied to _gate_tmp/slice2a_cli/.\n  attempted_docs 6, label_rows 18, extracted_rows 15, paired 15, correct_rows 13, recall 0.833, precision 1.0, f1 0.909, row_accuracy 0.722, row_accuracy_min_doc 0.0, silent_wrong_rows 2, silent_wrong_docs 2, silent_wrong_rate 0.111, abstention_ok 2, abstention_unexpected 8, abstention_missing 0, census_ok 2, census_unknown 4, census_mismatch 0, oracle_checked 5, oracle_mismatch 1, state_counts {Ready 6, Unverified 9, Needs a check 0, Cannot post 0, Already imported 0, Possible match 0}, failure_counts {DESCRIPTION_TRUNCATED 2, MISSED_ROW 3, ORACLE_MISMATCH 1, UNSUPPORTED_FORMAT 10}, cause_counts {UNMATCHED_LINES 3}, bar.pass null, templates_digest \".\n\n5) Path refusals with the real PROJECT_ROOT (scratch corpora under _gate_tmp\\slice2a_refuse, removed afterwards; log _gate_tmp/slice2a_cli_refusals.log):\nPASS --write-fixtures <repo>\\_gate_tmp\\slice2a_refuse\\fixtures: exit 2 Refusing",
+      "created_at": "2026-12-21T17:41:31.134Z"
+    },
+    {
+      "id": 109,
+      "task_id": "t_jfzd1kec",
+      "actor": "impl-slice2a",
+      "body": "CONFIRMATION RUN (impl-slice2a, 12:41:49-12:53:27 local): the implementation/test tree was unchanged since the submitted gates (last file mtime 12:28:08; no edits after), but the green gate asked for an explicit passing run after the changes. Re-ran the full suite on the current tree with the same interpreter/env (C:\\Users\\Jeremy\\Project\\.venv\\Scripts\\python.exe, TMP/TEMP=_gate_tmp\\s1tmp, PYTHONPATH=_gate_tmp\\compat, QT_QPA_PLATFORM=offscreen, QT_API=pyside6):\n\n- 2a focused command: 378 passed, 18 warnings in 38.08s -> exit 0 (_gate_tmp/slice2a_focused.log)\n- Gate 1 (pytest test -q --ignore=test/ui): 1574 passed, 35 skipped, 330 warnings, 4 subtests passed in 242.21s -> exit 0 (_gate_tmp/slice2a_gate1.log)\n- Gate 2 (pytest test/ui -q): 569 passed, 3 warnings in 405.58s -> exit 0 (_gate_tmp/slice2a_gate2.log)\n\nThe three attached logs were overwritten by this confirmation run (same counts as the submitted evidence; only elapsed times differ). Baseline numbers unchanged (asserted by test_statement_eval.py and reproduced by the CLI). No source, test or doc file changed after the submitted revision; the card remains in review for rev-slice2.",
+      "created_at": "2026-12-21T17:53:31.978Z"
+    },
+    {
+      "id": 110,
+      "task_id": "t_jfzd1kec",
+      "actor": "rev-slice2",
+      "body": "REVIEWER CONFIRMATION RUN (rev-slice2, 13:06-13:13 local) on the unchanged approved tree: no implementation/test/doc file has changed since 12:28:08 (sha256 fingerprint before/after identical; modified-file scope scan empty) and the card is done at rev 9. Re-ran the full suite to satisfy the green gate: 2a focused 378 passed, 18 warnings in 52.68s -> exit 0 (_gate_tmp/rev_slice2a_confirm_focused.log); Gate 1 1574 passed, 35 skipped, 330 warnings, 4 subtests passed in 263.91s -> exit 0 (_gate_tmp/rev_slice2a_confirm_gate1.log); Gate 2 569 passed, 3 warnings in 433.36s -> exit 0 (_gate_tmp/rev_slice2a_confirm_gate2.log). Counts are identical to the approved run; approval handoff #210 stands unchanged.",
+      "created_at": "2026-12-21T18:13:29.707Z"
+    }
+  ],
+  "events": [
+    {
+      "id": 812,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_jfzd1kec",
+      "actor": "lead",
+      "type": "task_created",
+      "data": {
+        "title": "Local AI Slice 2a: statement measurement substrate",
+        "status": "todo",
+        "parent_id": null
+      },
+      "created_at": "2026-12-21T16:58:26.189Z"
+    },
+    {
+      "id": 813,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_jfzd1kec",
+      "actor": "lead",
+      "type": "task_ready",
+      "data": {
+        "from": "todo",
+        "to": "ready"
+      },
+      "created_at": "2026-12-21T16:58:26.189Z"
+    },
+    {
+      "id": 814,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_jfzd1kec",
+      "actor": "impl-slice2a",
+      "type": "claimed",
+      "data": {
+        "claim_id": "cl_ilpq7kqb",
+        "expires_at": "2026-12-21T17:19:53.960Z"
+      },
+      "created_at": "2026-12-21T16:59:53.960Z"
+    },
+    {
+      "id": 815,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_jfzd1kec",
+      "actor": "system:sweeper",
+      "type": "claim_expired",
+      "data": {
+        "previous_actor": "impl-slice2a",
+        "previous_status": "in_progress"
+      },
+      "created_at": "2026-12-21T17:20:03.354Z"
+    },
+    {
+      "id": 816,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_jfzd1kec",
+      "actor": "system:sweeper",
+      "type": "task_ready",
+      "data": {
+        "from": "todo",
+        "to": "ready"
+      },
+      "created_at": "2026-12-21T17:20:03.354Z"
+    },
+    {
+      "id": 817,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_jfzd1kec",
+      "actor": "impl-slice2a",
+      "type": "claimed",
+      "data": {
+        "claim_id": "cl_mp0gtrs9",
+        "expires_at": "2026-12-21T17:59:41.675Z"
+      },
+      "created_at": "2026-12-21T17:39:41.675Z"
+    },
+    {
+      "id": 818,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_jfzd1kec",
+      "actor": "impl-slice2a",
+      "type": "submitted_for_review",
+      "data": {
+        "attempt": 1
+      },
+      "created_at": "2026-12-21T17:41:13.081Z"
+    },
+    {
+      "id": 819,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_jfzd1kec",
+      "actor": "impl-slice2a",
+      "type": "commented",
+      "data": {
+        "comment_id": 107
+      },
+      "created_at": "2026-12-21T17:41:30.812Z"
+    },
+    {
+      "id": 820,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_jfzd1kec",
+      "actor": "impl-slice2a",
+      "type": "commented",
+      "data": {
+        "comment_id": 108
+      },
+      "created_at": "2026-12-21T17:41:31.134Z"
+    },
+    {
+      "id": 821,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_jfzd1kec",
+      "actor": "impl-slice2a",
+      "type": "commented",
+      "data": {
+        "comment_id": 109
+      },
+      "created_at": "2026-12-21T17:53:31.978Z"
+    },
+    {
+      "id": 822,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_jfzd1kec",
+      "actor": "rev-slice2",
+      "type": "review_claimed",
+      "data": {
+        "claim_id": "cl_g0sjnh4u",
+        "expires_at": "2026-12-21T18:17:14.463Z"
+      },
+      "created_at": "2026-12-21T17:57:14.463Z"
+    },
+    {
+      "id": 823,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_jfzd1kec",
+      "actor": "rev-slice2",
+      "type": "approved",
+      "data": {
+        "attempt": 1
+      },
+      "created_at": "2026-12-21T18:05:24.722Z"
+    },
+    {
+      "id": 824,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_jfzd1kec",
+      "actor": "rev-slice2",
+      "type": "commented",
+      "data": {
+        "comment_id": 110
+      },
+      "created_at": "2026-12-21T18:13:29.707Z"
+    }
+  ]
+}

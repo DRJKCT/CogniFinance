@@ -1,0 +1,3160 @@
+{
+  "closing_balance": "1175.00",
+  "document_id": "generic_bank_large",
+  "expected_candidates": 350,
+  "opening_balance": "1000.00",
+  "oracle": "balance_chain",
+  "rows": [
+    {
+      "amount": "-1.00",
+      "balance": "999.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-01",
+      "description": "ITEM 001",
+      "direction": "outflow",
+      "index": 0
+    },
+    {
+      "amount": "2.00",
+      "balance": "1001.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-02",
+      "description": "ITEM 002",
+      "direction": "inflow",
+      "index": 1
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1000.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-03",
+      "description": "ITEM 003",
+      "direction": "outflow",
+      "index": 2
+    },
+    {
+      "amount": "2.00",
+      "balance": "1002.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-04",
+      "description": "ITEM 004",
+      "direction": "inflow",
+      "index": 3
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1001.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-05",
+      "description": "ITEM 005",
+      "direction": "outflow",
+      "index": 4
+    },
+    {
+      "amount": "2.00",
+      "balance": "1003.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-06",
+      "description": "ITEM 006",
+      "direction": "inflow",
+      "index": 5
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1002.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-07",
+      "description": "ITEM 007",
+      "direction": "outflow",
+      "index": 6
+    },
+    {
+      "amount": "2.00",
+      "balance": "1004.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-08",
+      "description": "ITEM 008",
+      "direction": "inflow",
+      "index": 7
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1003.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-09",
+      "description": "ITEM 009",
+      "direction": "outflow",
+      "index": 8
+    },
+    {
+      "amount": "2.00",
+      "balance": "1005.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-10",
+      "description": "ITEM 010",
+      "direction": "inflow",
+      "index": 9
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1004.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-11",
+      "description": "ITEM 011",
+      "direction": "outflow",
+      "index": 10
+    },
+    {
+      "amount": "2.00",
+      "balance": "1006.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-12",
+      "description": "ITEM 012",
+      "direction": "inflow",
+      "index": 11
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1005.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-13",
+      "description": "ITEM 013",
+      "direction": "outflow",
+      "index": 12
+    },
+    {
+      "amount": "2.00",
+      "balance": "1007.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-14",
+      "description": "ITEM 014",
+      "direction": "inflow",
+      "index": 13
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1006.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-15",
+      "description": "ITEM 015",
+      "direction": "outflow",
+      "index": 14
+    },
+    {
+      "amount": "2.00",
+      "balance": "1008.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-16",
+      "description": "ITEM 016",
+      "direction": "inflow",
+      "index": 15
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1007.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-17",
+      "description": "ITEM 017",
+      "direction": "outflow",
+      "index": 16
+    },
+    {
+      "amount": "2.00",
+      "balance": "1009.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-18",
+      "description": "ITEM 018",
+      "direction": "inflow",
+      "index": 17
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1008.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-19",
+      "description": "ITEM 019",
+      "direction": "outflow",
+      "index": 18
+    },
+    {
+      "amount": "2.00",
+      "balance": "1010.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-20",
+      "description": "ITEM 020",
+      "direction": "inflow",
+      "index": 19
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1009.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-21",
+      "description": "ITEM 021",
+      "direction": "outflow",
+      "index": 20
+    },
+    {
+      "amount": "2.00",
+      "balance": "1011.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-22",
+      "description": "ITEM 022",
+      "direction": "inflow",
+      "index": 21
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1010.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-23",
+      "description": "ITEM 023",
+      "direction": "outflow",
+      "index": 22
+    },
+    {
+      "amount": "2.00",
+      "balance": "1012.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-24",
+      "description": "ITEM 024",
+      "direction": "inflow",
+      "index": 23
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1011.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-25",
+      "description": "ITEM 025",
+      "direction": "outflow",
+      "index": 24
+    },
+    {
+      "amount": "2.00",
+      "balance": "1013.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-26",
+      "description": "ITEM 026",
+      "direction": "inflow",
+      "index": 25
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1012.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-27",
+      "description": "ITEM 027",
+      "direction": "outflow",
+      "index": 26
+    },
+    {
+      "amount": "2.00",
+      "balance": "1014.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-28",
+      "description": "ITEM 028",
+      "direction": "inflow",
+      "index": 27
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1013.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-29",
+      "description": "ITEM 029",
+      "direction": "outflow",
+      "index": 28
+    },
+    {
+      "amount": "2.00",
+      "balance": "1015.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-30",
+      "description": "ITEM 030",
+      "direction": "inflow",
+      "index": 29
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1014.00",
+      "contra_account": "Checking Account",
+      "date": "2025-01-31",
+      "description": "ITEM 031",
+      "direction": "outflow",
+      "index": 30
+    },
+    {
+      "amount": "2.00",
+      "balance": "1016.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-01",
+      "description": "ITEM 032",
+      "direction": "inflow",
+      "index": 31
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1015.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-02",
+      "description": "ITEM 033",
+      "direction": "outflow",
+      "index": 32
+    },
+    {
+      "amount": "2.00",
+      "balance": "1017.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-03",
+      "description": "ITEM 034",
+      "direction": "inflow",
+      "index": 33
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1016.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-04",
+      "description": "ITEM 035",
+      "direction": "outflow",
+      "index": 34
+    },
+    {
+      "amount": "2.00",
+      "balance": "1018.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-05",
+      "description": "ITEM 036",
+      "direction": "inflow",
+      "index": 35
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1017.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-06",
+      "description": "ITEM 037",
+      "direction": "outflow",
+      "index": 36
+    },
+    {
+      "amount": "2.00",
+      "balance": "1019.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-07",
+      "description": "ITEM 038",
+      "direction": "inflow",
+      "index": 37
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1018.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-08",
+      "description": "ITEM 039",
+      "direction": "outflow",
+      "index": 38
+    },
+    {
+      "amount": "2.00",
+      "balance": "1020.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-09",
+      "description": "ITEM 040",
+      "direction": "inflow",
+      "index": 39
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1019.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-10",
+      "description": "ITEM 041",
+      "direction": "outflow",
+      "index": 40
+    },
+    {
+      "amount": "2.00",
+      "balance": "1021.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-11",
+      "description": "ITEM 042",
+      "direction": "inflow",
+      "index": 41
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1020.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-12",
+      "description": "ITEM 043",
+      "direction": "outflow",
+      "index": 42
+    },
+    {
+      "amount": "2.00",
+      "balance": "1022.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-13",
+      "description": "ITEM 044",
+      "direction": "inflow",
+      "index": 43
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1021.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-14",
+      "description": "ITEM 045",
+      "direction": "outflow",
+      "index": 44
+    },
+    {
+      "amount": "2.00",
+      "balance": "1023.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-15",
+      "description": "ITEM 046",
+      "direction": "inflow",
+      "index": 45
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1022.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-16",
+      "description": "ITEM 047",
+      "direction": "outflow",
+      "index": 46
+    },
+    {
+      "amount": "2.00",
+      "balance": "1024.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-17",
+      "description": "ITEM 048",
+      "direction": "inflow",
+      "index": 47
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1023.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-18",
+      "description": "ITEM 049",
+      "direction": "outflow",
+      "index": 48
+    },
+    {
+      "amount": "2.00",
+      "balance": "1025.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-19",
+      "description": "ITEM 050",
+      "direction": "inflow",
+      "index": 49
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1024.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-20",
+      "description": "ITEM 051",
+      "direction": "outflow",
+      "index": 50
+    },
+    {
+      "amount": "2.00",
+      "balance": "1026.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-21",
+      "description": "ITEM 052",
+      "direction": "inflow",
+      "index": 51
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1025.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-22",
+      "description": "ITEM 053",
+      "direction": "outflow",
+      "index": 52
+    },
+    {
+      "amount": "2.00",
+      "balance": "1027.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-23",
+      "description": "ITEM 054",
+      "direction": "inflow",
+      "index": 53
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1026.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-24",
+      "description": "ITEM 055",
+      "direction": "outflow",
+      "index": 54
+    },
+    {
+      "amount": "2.00",
+      "balance": "1028.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-25",
+      "description": "ITEM 056",
+      "direction": "inflow",
+      "index": 55
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1027.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-26",
+      "description": "ITEM 057",
+      "direction": "outflow",
+      "index": 56
+    },
+    {
+      "amount": "2.00",
+      "balance": "1029.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-27",
+      "description": "ITEM 058",
+      "direction": "inflow",
+      "index": 57
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1028.00",
+      "contra_account": "Checking Account",
+      "date": "2025-02-28",
+      "description": "ITEM 059",
+      "direction": "outflow",
+      "index": 58
+    },
+    {
+      "amount": "2.00",
+      "balance": "1030.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-01",
+      "description": "ITEM 060",
+      "direction": "inflow",
+      "index": 59
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1029.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-02",
+      "description": "ITEM 061",
+      "direction": "outflow",
+      "index": 60
+    },
+    {
+      "amount": "2.00",
+      "balance": "1031.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-03",
+      "description": "ITEM 062",
+      "direction": "inflow",
+      "index": 61
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1030.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-04",
+      "description": "ITEM 063",
+      "direction": "outflow",
+      "index": 62
+    },
+    {
+      "amount": "2.00",
+      "balance": "1032.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-05",
+      "description": "ITEM 064",
+      "direction": "inflow",
+      "index": 63
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1031.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-06",
+      "description": "ITEM 065",
+      "direction": "outflow",
+      "index": 64
+    },
+    {
+      "amount": "2.00",
+      "balance": "1033.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-07",
+      "description": "ITEM 066",
+      "direction": "inflow",
+      "index": 65
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1032.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-08",
+      "description": "ITEM 067",
+      "direction": "outflow",
+      "index": 66
+    },
+    {
+      "amount": "2.00",
+      "balance": "1034.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-09",
+      "description": "ITEM 068",
+      "direction": "inflow",
+      "index": 67
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1033.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-10",
+      "description": "ITEM 069",
+      "direction": "outflow",
+      "index": 68
+    },
+    {
+      "amount": "2.00",
+      "balance": "1035.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-11",
+      "description": "ITEM 070",
+      "direction": "inflow",
+      "index": 69
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1034.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-12",
+      "description": "ITEM 071",
+      "direction": "outflow",
+      "index": 70
+    },
+    {
+      "amount": "2.00",
+      "balance": "1036.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-13",
+      "description": "ITEM 072",
+      "direction": "inflow",
+      "index": 71
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1035.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-14",
+      "description": "ITEM 073",
+      "direction": "outflow",
+      "index": 72
+    },
+    {
+      "amount": "2.00",
+      "balance": "1037.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-15",
+      "description": "ITEM 074",
+      "direction": "inflow",
+      "index": 73
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1036.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-16",
+      "description": "ITEM 075",
+      "direction": "outflow",
+      "index": 74
+    },
+    {
+      "amount": "2.00",
+      "balance": "1038.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-17",
+      "description": "ITEM 076",
+      "direction": "inflow",
+      "index": 75
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1037.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-18",
+      "description": "ITEM 077",
+      "direction": "outflow",
+      "index": 76
+    },
+    {
+      "amount": "2.00",
+      "balance": "1039.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-19",
+      "description": "ITEM 078",
+      "direction": "inflow",
+      "index": 77
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1038.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-20",
+      "description": "ITEM 079",
+      "direction": "outflow",
+      "index": 78
+    },
+    {
+      "amount": "2.00",
+      "balance": "1040.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-21",
+      "description": "ITEM 080",
+      "direction": "inflow",
+      "index": 79
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1039.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-22",
+      "description": "ITEM 081",
+      "direction": "outflow",
+      "index": 80
+    },
+    {
+      "amount": "2.00",
+      "balance": "1041.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-23",
+      "description": "ITEM 082",
+      "direction": "inflow",
+      "index": 81
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1040.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-24",
+      "description": "ITEM 083",
+      "direction": "outflow",
+      "index": 82
+    },
+    {
+      "amount": "2.00",
+      "balance": "1042.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-25",
+      "description": "ITEM 084",
+      "direction": "inflow",
+      "index": 83
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1041.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-26",
+      "description": "ITEM 085",
+      "direction": "outflow",
+      "index": 84
+    },
+    {
+      "amount": "2.00",
+      "balance": "1043.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-27",
+      "description": "ITEM 086",
+      "direction": "inflow",
+      "index": 85
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1042.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-28",
+      "description": "ITEM 087",
+      "direction": "outflow",
+      "index": 86
+    },
+    {
+      "amount": "2.00",
+      "balance": "1044.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-29",
+      "description": "ITEM 088",
+      "direction": "inflow",
+      "index": 87
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1043.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-30",
+      "description": "ITEM 089",
+      "direction": "outflow",
+      "index": 88
+    },
+    {
+      "amount": "2.00",
+      "balance": "1045.00",
+      "contra_account": "Checking Account",
+      "date": "2025-03-31",
+      "description": "ITEM 090",
+      "direction": "inflow",
+      "index": 89
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1044.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-01",
+      "description": "ITEM 091",
+      "direction": "outflow",
+      "index": 90
+    },
+    {
+      "amount": "2.00",
+      "balance": "1046.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-02",
+      "description": "ITEM 092",
+      "direction": "inflow",
+      "index": 91
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1045.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-03",
+      "description": "ITEM 093",
+      "direction": "outflow",
+      "index": 92
+    },
+    {
+      "amount": "2.00",
+      "balance": "1047.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-04",
+      "description": "ITEM 094",
+      "direction": "inflow",
+      "index": 93
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1046.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-05",
+      "description": "ITEM 095",
+      "direction": "outflow",
+      "index": 94
+    },
+    {
+      "amount": "2.00",
+      "balance": "1048.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-06",
+      "description": "ITEM 096",
+      "direction": "inflow",
+      "index": 95
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1047.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-07",
+      "description": "ITEM 097",
+      "direction": "outflow",
+      "index": 96
+    },
+    {
+      "amount": "2.00",
+      "balance": "1049.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-08",
+      "description": "ITEM 098",
+      "direction": "inflow",
+      "index": 97
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1048.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-09",
+      "description": "ITEM 099",
+      "direction": "outflow",
+      "index": 98
+    },
+    {
+      "amount": "2.00",
+      "balance": "1050.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-10",
+      "description": "ITEM 100",
+      "direction": "inflow",
+      "index": 99
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1049.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-11",
+      "description": "ITEM 101",
+      "direction": "outflow",
+      "index": 100
+    },
+    {
+      "amount": "2.00",
+      "balance": "1051.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-12",
+      "description": "ITEM 102",
+      "direction": "inflow",
+      "index": 101
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1050.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-13",
+      "description": "ITEM 103",
+      "direction": "outflow",
+      "index": 102
+    },
+    {
+      "amount": "2.00",
+      "balance": "1052.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-14",
+      "description": "ITEM 104",
+      "direction": "inflow",
+      "index": 103
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1051.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-15",
+      "description": "ITEM 105",
+      "direction": "outflow",
+      "index": 104
+    },
+    {
+      "amount": "2.00",
+      "balance": "1053.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-16",
+      "description": "ITEM 106",
+      "direction": "inflow",
+      "index": 105
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1052.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-17",
+      "description": "ITEM 107",
+      "direction": "outflow",
+      "index": 106
+    },
+    {
+      "amount": "2.00",
+      "balance": "1054.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-18",
+      "description": "ITEM 108",
+      "direction": "inflow",
+      "index": 107
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1053.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-19",
+      "description": "ITEM 109",
+      "direction": "outflow",
+      "index": 108
+    },
+    {
+      "amount": "2.00",
+      "balance": "1055.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-20",
+      "description": "ITEM 110",
+      "direction": "inflow",
+      "index": 109
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1054.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-21",
+      "description": "ITEM 111",
+      "direction": "outflow",
+      "index": 110
+    },
+    {
+      "amount": "2.00",
+      "balance": "1056.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-22",
+      "description": "ITEM 112",
+      "direction": "inflow",
+      "index": 111
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1055.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-23",
+      "description": "ITEM 113",
+      "direction": "outflow",
+      "index": 112
+    },
+    {
+      "amount": "2.00",
+      "balance": "1057.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-24",
+      "description": "ITEM 114",
+      "direction": "inflow",
+      "index": 113
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1056.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-25",
+      "description": "ITEM 115",
+      "direction": "outflow",
+      "index": 114
+    },
+    {
+      "amount": "2.00",
+      "balance": "1058.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-26",
+      "description": "ITEM 116",
+      "direction": "inflow",
+      "index": 115
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1057.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-27",
+      "description": "ITEM 117",
+      "direction": "outflow",
+      "index": 116
+    },
+    {
+      "amount": "2.00",
+      "balance": "1059.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-28",
+      "description": "ITEM 118",
+      "direction": "inflow",
+      "index": 117
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1058.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-29",
+      "description": "ITEM 119",
+      "direction": "outflow",
+      "index": 118
+    },
+    {
+      "amount": "2.00",
+      "balance": "1060.00",
+      "contra_account": "Checking Account",
+      "date": "2025-04-30",
+      "description": "ITEM 120",
+      "direction": "inflow",
+      "index": 119
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1059.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-01",
+      "description": "ITEM 121",
+      "direction": "outflow",
+      "index": 120
+    },
+    {
+      "amount": "2.00",
+      "balance": "1061.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-02",
+      "description": "ITEM 122",
+      "direction": "inflow",
+      "index": 121
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1060.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-03",
+      "description": "ITEM 123",
+      "direction": "outflow",
+      "index": 122
+    },
+    {
+      "amount": "2.00",
+      "balance": "1062.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-04",
+      "description": "ITEM 124",
+      "direction": "inflow",
+      "index": 123
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1061.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-05",
+      "description": "ITEM 125",
+      "direction": "outflow",
+      "index": 124
+    },
+    {
+      "amount": "2.00",
+      "balance": "1063.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-06",
+      "description": "ITEM 126",
+      "direction": "inflow",
+      "index": 125
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1062.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-07",
+      "description": "ITEM 127",
+      "direction": "outflow",
+      "index": 126
+    },
+    {
+      "amount": "2.00",
+      "balance": "1064.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-08",
+      "description": "ITEM 128",
+      "direction": "inflow",
+      "index": 127
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1063.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-09",
+      "description": "ITEM 129",
+      "direction": "outflow",
+      "index": 128
+    },
+    {
+      "amount": "2.00",
+      "balance": "1065.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-10",
+      "description": "ITEM 130",
+      "direction": "inflow",
+      "index": 129
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1064.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-11",
+      "description": "ITEM 131",
+      "direction": "outflow",
+      "index": 130
+    },
+    {
+      "amount": "2.00",
+      "balance": "1066.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-12",
+      "description": "ITEM 132",
+      "direction": "inflow",
+      "index": 131
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1065.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-13",
+      "description": "ITEM 133",
+      "direction": "outflow",
+      "index": 132
+    },
+    {
+      "amount": "2.00",
+      "balance": "1067.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-14",
+      "description": "ITEM 134",
+      "direction": "inflow",
+      "index": 133
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1066.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-15",
+      "description": "ITEM 135",
+      "direction": "outflow",
+      "index": 134
+    },
+    {
+      "amount": "2.00",
+      "balance": "1068.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-16",
+      "description": "ITEM 136",
+      "direction": "inflow",
+      "index": 135
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1067.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-17",
+      "description": "ITEM 137",
+      "direction": "outflow",
+      "index": 136
+    },
+    {
+      "amount": "2.00",
+      "balance": "1069.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-18",
+      "description": "ITEM 138",
+      "direction": "inflow",
+      "index": 137
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1068.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-19",
+      "description": "ITEM 139",
+      "direction": "outflow",
+      "index": 138
+    },
+    {
+      "amount": "2.00",
+      "balance": "1070.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-20",
+      "description": "ITEM 140",
+      "direction": "inflow",
+      "index": 139
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1069.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-21",
+      "description": "ITEM 141",
+      "direction": "outflow",
+      "index": 140
+    },
+    {
+      "amount": "2.00",
+      "balance": "1071.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-22",
+      "description": "ITEM 142",
+      "direction": "inflow",
+      "index": 141
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1070.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-23",
+      "description": "ITEM 143",
+      "direction": "outflow",
+      "index": 142
+    },
+    {
+      "amount": "2.00",
+      "balance": "1072.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-24",
+      "description": "ITEM 144",
+      "direction": "inflow",
+      "index": 143
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1071.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-25",
+      "description": "ITEM 145",
+      "direction": "outflow",
+      "index": 144
+    },
+    {
+      "amount": "2.00",
+      "balance": "1073.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-26",
+      "description": "ITEM 146",
+      "direction": "inflow",
+      "index": 145
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1072.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-27",
+      "description": "ITEM 147",
+      "direction": "outflow",
+      "index": 146
+    },
+    {
+      "amount": "2.00",
+      "balance": "1074.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-28",
+      "description": "ITEM 148",
+      "direction": "inflow",
+      "index": 147
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1073.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-29",
+      "description": "ITEM 149",
+      "direction": "outflow",
+      "index": 148
+    },
+    {
+      "amount": "2.00",
+      "balance": "1075.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-30",
+      "description": "ITEM 150",
+      "direction": "inflow",
+      "index": 149
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1074.00",
+      "contra_account": "Checking Account",
+      "date": "2025-05-31",
+      "description": "ITEM 151",
+      "direction": "outflow",
+      "index": 150
+    },
+    {
+      "amount": "2.00",
+      "balance": "1076.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-01",
+      "description": "ITEM 152",
+      "direction": "inflow",
+      "index": 151
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1075.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-02",
+      "description": "ITEM 153",
+      "direction": "outflow",
+      "index": 152
+    },
+    {
+      "amount": "2.00",
+      "balance": "1077.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-03",
+      "description": "ITEM 154",
+      "direction": "inflow",
+      "index": 153
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1076.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-04",
+      "description": "ITEM 155",
+      "direction": "outflow",
+      "index": 154
+    },
+    {
+      "amount": "2.00",
+      "balance": "1078.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-05",
+      "description": "ITEM 156",
+      "direction": "inflow",
+      "index": 155
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1077.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-06",
+      "description": "ITEM 157",
+      "direction": "outflow",
+      "index": 156
+    },
+    {
+      "amount": "2.00",
+      "balance": "1079.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-07",
+      "description": "ITEM 158",
+      "direction": "inflow",
+      "index": 157
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1078.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-08",
+      "description": "ITEM 159",
+      "direction": "outflow",
+      "index": 158
+    },
+    {
+      "amount": "2.00",
+      "balance": "1080.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-09",
+      "description": "ITEM 160",
+      "direction": "inflow",
+      "index": 159
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1079.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-10",
+      "description": "ITEM 161",
+      "direction": "outflow",
+      "index": 160
+    },
+    {
+      "amount": "2.00",
+      "balance": "1081.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-11",
+      "description": "ITEM 162",
+      "direction": "inflow",
+      "index": 161
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1080.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-12",
+      "description": "ITEM 163",
+      "direction": "outflow",
+      "index": 162
+    },
+    {
+      "amount": "2.00",
+      "balance": "1082.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-13",
+      "description": "ITEM 164",
+      "direction": "inflow",
+      "index": 163
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1081.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-14",
+      "description": "ITEM 165",
+      "direction": "outflow",
+      "index": 164
+    },
+    {
+      "amount": "2.00",
+      "balance": "1083.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-15",
+      "description": "ITEM 166",
+      "direction": "inflow",
+      "index": 165
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1082.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-16",
+      "description": "ITEM 167",
+      "direction": "outflow",
+      "index": 166
+    },
+    {
+      "amount": "2.00",
+      "balance": "1084.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-17",
+      "description": "ITEM 168",
+      "direction": "inflow",
+      "index": 167
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1083.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-18",
+      "description": "ITEM 169",
+      "direction": "outflow",
+      "index": 168
+    },
+    {
+      "amount": "2.00",
+      "balance": "1085.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-19",
+      "description": "ITEM 170",
+      "direction": "inflow",
+      "index": 169
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1084.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-20",
+      "description": "ITEM 171",
+      "direction": "outflow",
+      "index": 170
+    },
+    {
+      "amount": "2.00",
+      "balance": "1086.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-21",
+      "description": "ITEM 172",
+      "direction": "inflow",
+      "index": 171
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1085.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-22",
+      "description": "ITEM 173",
+      "direction": "outflow",
+      "index": 172
+    },
+    {
+      "amount": "2.00",
+      "balance": "1087.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-23",
+      "description": "ITEM 174",
+      "direction": "inflow",
+      "index": 173
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1086.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-24",
+      "description": "ITEM 175",
+      "direction": "outflow",
+      "index": 174
+    },
+    {
+      "amount": "2.00",
+      "balance": "1088.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-25",
+      "description": "ITEM 176",
+      "direction": "inflow",
+      "index": 175
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1087.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-26",
+      "description": "ITEM 177",
+      "direction": "outflow",
+      "index": 176
+    },
+    {
+      "amount": "2.00",
+      "balance": "1089.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-27",
+      "description": "ITEM 178",
+      "direction": "inflow",
+      "index": 177
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1088.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-28",
+      "description": "ITEM 179",
+      "direction": "outflow",
+      "index": 178
+    },
+    {
+      "amount": "2.00",
+      "balance": "1090.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-29",
+      "description": "ITEM 180",
+      "direction": "inflow",
+      "index": 179
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1089.00",
+      "contra_account": "Checking Account",
+      "date": "2025-06-30",
+      "description": "ITEM 181",
+      "direction": "outflow",
+      "index": 180
+    },
+    {
+      "amount": "2.00",
+      "balance": "1091.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-01",
+      "description": "ITEM 182",
+      "direction": "inflow",
+      "index": 181
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1090.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-02",
+      "description": "ITEM 183",
+      "direction": "outflow",
+      "index": 182
+    },
+    {
+      "amount": "2.00",
+      "balance": "1092.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-03",
+      "description": "ITEM 184",
+      "direction": "inflow",
+      "index": 183
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1091.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-04",
+      "description": "ITEM 185",
+      "direction": "outflow",
+      "index": 184
+    },
+    {
+      "amount": "2.00",
+      "balance": "1093.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-05",
+      "description": "ITEM 186",
+      "direction": "inflow",
+      "index": 185
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1092.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-06",
+      "description": "ITEM 187",
+      "direction": "outflow",
+      "index": 186
+    },
+    {
+      "amount": "2.00",
+      "balance": "1094.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-07",
+      "description": "ITEM 188",
+      "direction": "inflow",
+      "index": 187
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1093.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-08",
+      "description": "ITEM 189",
+      "direction": "outflow",
+      "index": 188
+    },
+    {
+      "amount": "2.00",
+      "balance": "1095.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-09",
+      "description": "ITEM 190",
+      "direction": "inflow",
+      "index": 189
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1094.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-10",
+      "description": "ITEM 191",
+      "direction": "outflow",
+      "index": 190
+    },
+    {
+      "amount": "2.00",
+      "balance": "1096.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-11",
+      "description": "ITEM 192",
+      "direction": "inflow",
+      "index": 191
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1095.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-12",
+      "description": "ITEM 193",
+      "direction": "outflow",
+      "index": 192
+    },
+    {
+      "amount": "2.00",
+      "balance": "1097.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-13",
+      "description": "ITEM 194",
+      "direction": "inflow",
+      "index": 193
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1096.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-14",
+      "description": "ITEM 195",
+      "direction": "outflow",
+      "index": 194
+    },
+    {
+      "amount": "2.00",
+      "balance": "1098.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-15",
+      "description": "ITEM 196",
+      "direction": "inflow",
+      "index": 195
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1097.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-16",
+      "description": "ITEM 197",
+      "direction": "outflow",
+      "index": 196
+    },
+    {
+      "amount": "2.00",
+      "balance": "1099.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-17",
+      "description": "ITEM 198",
+      "direction": "inflow",
+      "index": 197
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1098.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-18",
+      "description": "ITEM 199",
+      "direction": "outflow",
+      "index": 198
+    },
+    {
+      "amount": "2.00",
+      "balance": "1100.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-19",
+      "description": "ITEM 200",
+      "direction": "inflow",
+      "index": 199
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1099.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-20",
+      "description": "ITEM 201",
+      "direction": "outflow",
+      "index": 200
+    },
+    {
+      "amount": "2.00",
+      "balance": "1101.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-21",
+      "description": "ITEM 202",
+      "direction": "inflow",
+      "index": 201
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1100.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-22",
+      "description": "ITEM 203",
+      "direction": "outflow",
+      "index": 202
+    },
+    {
+      "amount": "2.00",
+      "balance": "1102.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-23",
+      "description": "ITEM 204",
+      "direction": "inflow",
+      "index": 203
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1101.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-24",
+      "description": "ITEM 205",
+      "direction": "outflow",
+      "index": 204
+    },
+    {
+      "amount": "2.00",
+      "balance": "1103.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-25",
+      "description": "ITEM 206",
+      "direction": "inflow",
+      "index": 205
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1102.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-26",
+      "description": "ITEM 207",
+      "direction": "outflow",
+      "index": 206
+    },
+    {
+      "amount": "2.00",
+      "balance": "1104.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-27",
+      "description": "ITEM 208",
+      "direction": "inflow",
+      "index": 207
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1103.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-28",
+      "description": "ITEM 209",
+      "direction": "outflow",
+      "index": 208
+    },
+    {
+      "amount": "2.00",
+      "balance": "1105.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-29",
+      "description": "ITEM 210",
+      "direction": "inflow",
+      "index": 209
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1104.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-30",
+      "description": "ITEM 211",
+      "direction": "outflow",
+      "index": 210
+    },
+    {
+      "amount": "2.00",
+      "balance": "1106.00",
+      "contra_account": "Checking Account",
+      "date": "2025-07-31",
+      "description": "ITEM 212",
+      "direction": "inflow",
+      "index": 211
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1105.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-01",
+      "description": "ITEM 213",
+      "direction": "outflow",
+      "index": 212
+    },
+    {
+      "amount": "2.00",
+      "balance": "1107.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-02",
+      "description": "ITEM 214",
+      "direction": "inflow",
+      "index": 213
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1106.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-03",
+      "description": "ITEM 215",
+      "direction": "outflow",
+      "index": 214
+    },
+    {
+      "amount": "2.00",
+      "balance": "1108.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-04",
+      "description": "ITEM 216",
+      "direction": "inflow",
+      "index": 215
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1107.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-05",
+      "description": "ITEM 217",
+      "direction": "outflow",
+      "index": 216
+    },
+    {
+      "amount": "2.00",
+      "balance": "1109.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-06",
+      "description": "ITEM 218",
+      "direction": "inflow",
+      "index": 217
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1108.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-07",
+      "description": "ITEM 219",
+      "direction": "outflow",
+      "index": 218
+    },
+    {
+      "amount": "2.00",
+      "balance": "1110.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-08",
+      "description": "ITEM 220",
+      "direction": "inflow",
+      "index": 219
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1109.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-09",
+      "description": "ITEM 221",
+      "direction": "outflow",
+      "index": 220
+    },
+    {
+      "amount": "2.00",
+      "balance": "1111.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-10",
+      "description": "ITEM 222",
+      "direction": "inflow",
+      "index": 221
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1110.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-11",
+      "description": "ITEM 223",
+      "direction": "outflow",
+      "index": 222
+    },
+    {
+      "amount": "2.00",
+      "balance": "1112.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-12",
+      "description": "ITEM 224",
+      "direction": "inflow",
+      "index": 223
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1111.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-13",
+      "description": "ITEM 225",
+      "direction": "outflow",
+      "index": 224
+    },
+    {
+      "amount": "2.00",
+      "balance": "1113.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-14",
+      "description": "ITEM 226",
+      "direction": "inflow",
+      "index": 225
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1112.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-15",
+      "description": "ITEM 227",
+      "direction": "outflow",
+      "index": 226
+    },
+    {
+      "amount": "2.00",
+      "balance": "1114.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-16",
+      "description": "ITEM 228",
+      "direction": "inflow",
+      "index": 227
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1113.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-17",
+      "description": "ITEM 229",
+      "direction": "outflow",
+      "index": 228
+    },
+    {
+      "amount": "2.00",
+      "balance": "1115.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-18",
+      "description": "ITEM 230",
+      "direction": "inflow",
+      "index": 229
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1114.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-19",
+      "description": "ITEM 231",
+      "direction": "outflow",
+      "index": 230
+    },
+    {
+      "amount": "2.00",
+      "balance": "1116.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-20",
+      "description": "ITEM 232",
+      "direction": "inflow",
+      "index": 231
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1115.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-21",
+      "description": "ITEM 233",
+      "direction": "outflow",
+      "index": 232
+    },
+    {
+      "amount": "2.00",
+      "balance": "1117.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-22",
+      "description": "ITEM 234",
+      "direction": "inflow",
+      "index": 233
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1116.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-23",
+      "description": "ITEM 235",
+      "direction": "outflow",
+      "index": 234
+    },
+    {
+      "amount": "2.00",
+      "balance": "1118.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-24",
+      "description": "ITEM 236",
+      "direction": "inflow",
+      "index": 235
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1117.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-25",
+      "description": "ITEM 237",
+      "direction": "outflow",
+      "index": 236
+    },
+    {
+      "amount": "2.00",
+      "balance": "1119.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-26",
+      "description": "ITEM 238",
+      "direction": "inflow",
+      "index": 237
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1118.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-27",
+      "description": "ITEM 239",
+      "direction": "outflow",
+      "index": 238
+    },
+    {
+      "amount": "2.00",
+      "balance": "1120.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-28",
+      "description": "ITEM 240",
+      "direction": "inflow",
+      "index": 239
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1119.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-29",
+      "description": "ITEM 241",
+      "direction": "outflow",
+      "index": 240
+    },
+    {
+      "amount": "2.00",
+      "balance": "1121.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-30",
+      "description": "ITEM 242",
+      "direction": "inflow",
+      "index": 241
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1120.00",
+      "contra_account": "Checking Account",
+      "date": "2025-08-31",
+      "description": "ITEM 243",
+      "direction": "outflow",
+      "index": 242
+    },
+    {
+      "amount": "2.00",
+      "balance": "1122.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-01",
+      "description": "ITEM 244",
+      "direction": "inflow",
+      "index": 243
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1121.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-02",
+      "description": "ITEM 245",
+      "direction": "outflow",
+      "index": 244
+    },
+    {
+      "amount": "2.00",
+      "balance": "1123.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-03",
+      "description": "ITEM 246",
+      "direction": "inflow",
+      "index": 245
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1122.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-04",
+      "description": "ITEM 247",
+      "direction": "outflow",
+      "index": 246
+    },
+    {
+      "amount": "2.00",
+      "balance": "1124.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-05",
+      "description": "ITEM 248",
+      "direction": "inflow",
+      "index": 247
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1123.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-06",
+      "description": "ITEM 249",
+      "direction": "outflow",
+      "index": 248
+    },
+    {
+      "amount": "2.00",
+      "balance": "1125.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-07",
+      "description": "ITEM 250",
+      "direction": "inflow",
+      "index": 249
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1124.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-08",
+      "description": "ITEM 251",
+      "direction": "outflow",
+      "index": 250
+    },
+    {
+      "amount": "2.00",
+      "balance": "1126.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-09",
+      "description": "ITEM 252",
+      "direction": "inflow",
+      "index": 251
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1125.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-10",
+      "description": "ITEM 253",
+      "direction": "outflow",
+      "index": 252
+    },
+    {
+      "amount": "2.00",
+      "balance": "1127.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-11",
+      "description": "ITEM 254",
+      "direction": "inflow",
+      "index": 253
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1126.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-12",
+      "description": "ITEM 255",
+      "direction": "outflow",
+      "index": 254
+    },
+    {
+      "amount": "2.00",
+      "balance": "1128.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-13",
+      "description": "ITEM 256",
+      "direction": "inflow",
+      "index": 255
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1127.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-14",
+      "description": "ITEM 257",
+      "direction": "outflow",
+      "index": 256
+    },
+    {
+      "amount": "2.00",
+      "balance": "1129.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-15",
+      "description": "ITEM 258",
+      "direction": "inflow",
+      "index": 257
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1128.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-16",
+      "description": "ITEM 259",
+      "direction": "outflow",
+      "index": 258
+    },
+    {
+      "amount": "2.00",
+      "balance": "1130.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-17",
+      "description": "ITEM 260",
+      "direction": "inflow",
+      "index": 259
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1129.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-18",
+      "description": "ITEM 261",
+      "direction": "outflow",
+      "index": 260
+    },
+    {
+      "amount": "2.00",
+      "balance": "1131.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-19",
+      "description": "ITEM 262",
+      "direction": "inflow",
+      "index": 261
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1130.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-20",
+      "description": "ITEM 263",
+      "direction": "outflow",
+      "index": 262
+    },
+    {
+      "amount": "2.00",
+      "balance": "1132.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-21",
+      "description": "ITEM 264",
+      "direction": "inflow",
+      "index": 263
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1131.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-22",
+      "description": "ITEM 265",
+      "direction": "outflow",
+      "index": 264
+    },
+    {
+      "amount": "2.00",
+      "balance": "1133.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-23",
+      "description": "ITEM 266",
+      "direction": "inflow",
+      "index": 265
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1132.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-24",
+      "description": "ITEM 267",
+      "direction": "outflow",
+      "index": 266
+    },
+    {
+      "amount": "2.00",
+      "balance": "1134.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-25",
+      "description": "ITEM 268",
+      "direction": "inflow",
+      "index": 267
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1133.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-26",
+      "description": "ITEM 269",
+      "direction": "outflow",
+      "index": 268
+    },
+    {
+      "amount": "2.00",
+      "balance": "1135.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-27",
+      "description": "ITEM 270",
+      "direction": "inflow",
+      "index": 269
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1134.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-28",
+      "description": "ITEM 271",
+      "direction": "outflow",
+      "index": 270
+    },
+    {
+      "amount": "2.00",
+      "balance": "1136.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-29",
+      "description": "ITEM 272",
+      "direction": "inflow",
+      "index": 271
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1135.00",
+      "contra_account": "Checking Account",
+      "date": "2025-09-30",
+      "description": "ITEM 273",
+      "direction": "outflow",
+      "index": 272
+    },
+    {
+      "amount": "2.00",
+      "balance": "1137.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-01",
+      "description": "ITEM 274",
+      "direction": "inflow",
+      "index": 273
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1136.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-02",
+      "description": "ITEM 275",
+      "direction": "outflow",
+      "index": 274
+    },
+    {
+      "amount": "2.00",
+      "balance": "1138.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-03",
+      "description": "ITEM 276",
+      "direction": "inflow",
+      "index": 275
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1137.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-04",
+      "description": "ITEM 277",
+      "direction": "outflow",
+      "index": 276
+    },
+    {
+      "amount": "2.00",
+      "balance": "1139.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-05",
+      "description": "ITEM 278",
+      "direction": "inflow",
+      "index": 277
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1138.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-06",
+      "description": "ITEM 279",
+      "direction": "outflow",
+      "index": 278
+    },
+    {
+      "amount": "2.00",
+      "balance": "1140.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-07",
+      "description": "ITEM 280",
+      "direction": "inflow",
+      "index": 279
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1139.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-08",
+      "description": "ITEM 281",
+      "direction": "outflow",
+      "index": 280
+    },
+    {
+      "amount": "2.00",
+      "balance": "1141.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-09",
+      "description": "ITEM 282",
+      "direction": "inflow",
+      "index": 281
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1140.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-10",
+      "description": "ITEM 283",
+      "direction": "outflow",
+      "index": 282
+    },
+    {
+      "amount": "2.00",
+      "balance": "1142.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-11",
+      "description": "ITEM 284",
+      "direction": "inflow",
+      "index": 283
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1141.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-12",
+      "description": "ITEM 285",
+      "direction": "outflow",
+      "index": 284
+    },
+    {
+      "amount": "2.00",
+      "balance": "1143.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-13",
+      "description": "ITEM 286",
+      "direction": "inflow",
+      "index": 285
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1142.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-14",
+      "description": "ITEM 287",
+      "direction": "outflow",
+      "index": 286
+    },
+    {
+      "amount": "2.00",
+      "balance": "1144.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-15",
+      "description": "ITEM 288",
+      "direction": "inflow",
+      "index": 287
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1143.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-16",
+      "description": "ITEM 289",
+      "direction": "outflow",
+      "index": 288
+    },
+    {
+      "amount": "2.00",
+      "balance": "1145.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-17",
+      "description": "ITEM 290",
+      "direction": "inflow",
+      "index": 289
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1144.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-18",
+      "description": "ITEM 291",
+      "direction": "outflow",
+      "index": 290
+    },
+    {
+      "amount": "2.00",
+      "balance": "1146.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-19",
+      "description": "ITEM 292",
+      "direction": "inflow",
+      "index": 291
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1145.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-20",
+      "description": "ITEM 293",
+      "direction": "outflow",
+      "index": 292
+    },
+    {
+      "amount": "2.00",
+      "balance": "1147.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-21",
+      "description": "ITEM 294",
+      "direction": "inflow",
+      "index": 293
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1146.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-22",
+      "description": "ITEM 295",
+      "direction": "outflow",
+      "index": 294
+    },
+    {
+      "amount": "2.00",
+      "balance": "1148.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-23",
+      "description": "ITEM 296",
+      "direction": "inflow",
+      "index": 295
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1147.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-24",
+      "description": "ITEM 297",
+      "direction": "outflow",
+      "index": 296
+    },
+    {
+      "amount": "2.00",
+      "balance": "1149.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-25",
+      "description": "ITEM 298",
+      "direction": "inflow",
+      "index": 297
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1148.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-26",
+      "description": "ITEM 299",
+      "direction": "outflow",
+      "index": 298
+    },
+    {
+      "amount": "2.00",
+      "balance": "1150.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-27",
+      "description": "ITEM 300",
+      "direction": "inflow",
+      "index": 299
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1149.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-28",
+      "description": "ITEM 301",
+      "direction": "outflow",
+      "index": 300
+    },
+    {
+      "amount": "2.00",
+      "balance": "1151.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-29",
+      "description": "ITEM 302",
+      "direction": "inflow",
+      "index": 301
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1150.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-30",
+      "description": "ITEM 303",
+      "direction": "outflow",
+      "index": 302
+    },
+    {
+      "amount": "2.00",
+      "balance": "1152.00",
+      "contra_account": "Checking Account",
+      "date": "2025-10-31",
+      "description": "ITEM 304",
+      "direction": "inflow",
+      "index": 303
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1151.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-01",
+      "description": "ITEM 305",
+      "direction": "outflow",
+      "index": 304
+    },
+    {
+      "amount": "2.00",
+      "balance": "1153.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-02",
+      "description": "ITEM 306",
+      "direction": "inflow",
+      "index": 305
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1152.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-03",
+      "description": "ITEM 307",
+      "direction": "outflow",
+      "index": 306
+    },
+    {
+      "amount": "2.00",
+      "balance": "1154.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-04",
+      "description": "ITEM 308",
+      "direction": "inflow",
+      "index": 307
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1153.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-05",
+      "description": "ITEM 309",
+      "direction": "outflow",
+      "index": 308
+    },
+    {
+      "amount": "2.00",
+      "balance": "1155.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-06",
+      "description": "ITEM 310",
+      "direction": "inflow",
+      "index": 309
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1154.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-07",
+      "description": "ITEM 311",
+      "direction": "outflow",
+      "index": 310
+    },
+    {
+      "amount": "2.00",
+      "balance": "1156.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-08",
+      "description": "ITEM 312",
+      "direction": "inflow",
+      "index": 311
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1155.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-09",
+      "description": "ITEM 313",
+      "direction": "outflow",
+      "index": 312
+    },
+    {
+      "amount": "2.00",
+      "balance": "1157.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-10",
+      "description": "ITEM 314",
+      "direction": "inflow",
+      "index": 313
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1156.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-11",
+      "description": "ITEM 315",
+      "direction": "outflow",
+      "index": 314
+    },
+    {
+      "amount": "2.00",
+      "balance": "1158.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-12",
+      "description": "ITEM 316",
+      "direction": "inflow",
+      "index": 315
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1157.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-13",
+      "description": "ITEM 317",
+      "direction": "outflow",
+      "index": 316
+    },
+    {
+      "amount": "2.00",
+      "balance": "1159.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-14",
+      "description": "ITEM 318",
+      "direction": "inflow",
+      "index": 317
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1158.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-15",
+      "description": "ITEM 319",
+      "direction": "outflow",
+      "index": 318
+    },
+    {
+      "amount": "2.00",
+      "balance": "1160.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-16",
+      "description": "ITEM 320",
+      "direction": "inflow",
+      "index": 319
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1159.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-17",
+      "description": "ITEM 321",
+      "direction": "outflow",
+      "index": 320
+    },
+    {
+      "amount": "2.00",
+      "balance": "1161.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-18",
+      "description": "ITEM 322",
+      "direction": "inflow",
+      "index": 321
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1160.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-19",
+      "description": "ITEM 323",
+      "direction": "outflow",
+      "index": 322
+    },
+    {
+      "amount": "2.00",
+      "balance": "1162.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-20",
+      "description": "ITEM 324",
+      "direction": "inflow",
+      "index": 323
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1161.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-21",
+      "description": "ITEM 325",
+      "direction": "outflow",
+      "index": 324
+    },
+    {
+      "amount": "2.00",
+      "balance": "1163.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-22",
+      "description": "ITEM 326",
+      "direction": "inflow",
+      "index": 325
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1162.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-23",
+      "description": "ITEM 327",
+      "direction": "outflow",
+      "index": 326
+    },
+    {
+      "amount": "2.00",
+      "balance": "1164.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-24",
+      "description": "ITEM 328",
+      "direction": "inflow",
+      "index": 327
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1163.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-25",
+      "description": "ITEM 329",
+      "direction": "outflow",
+      "index": 328
+    },
+    {
+      "amount": "2.00",
+      "balance": "1165.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-26",
+      "description": "ITEM 330",
+      "direction": "inflow",
+      "index": 329
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1164.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-27",
+      "description": "ITEM 331",
+      "direction": "outflow",
+      "index": 330
+    },
+    {
+      "amount": "2.00",
+      "balance": "1166.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-28",
+      "description": "ITEM 332",
+      "direction": "inflow",
+      "index": 331
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1165.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-29",
+      "description": "ITEM 333",
+      "direction": "outflow",
+      "index": 332
+    },
+    {
+      "amount": "2.00",
+      "balance": "1167.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-30",
+      "description": "ITEM 334",
+      "direction": "inflow",
+      "index": 333
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1166.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-01",
+      "description": "ITEM 335",
+      "direction": "outflow",
+      "index": 334
+    },
+    {
+      "amount": "2.00",
+      "balance": "1168.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-02",
+      "description": "ITEM 336",
+      "direction": "inflow",
+      "index": 335
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1167.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-03",
+      "description": "ITEM 337",
+      "direction": "outflow",
+      "index": 336
+    },
+    {
+      "amount": "2.00",
+      "balance": "1169.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-04",
+      "description": "ITEM 338",
+      "direction": "inflow",
+      "index": 337
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1168.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-05",
+      "description": "ITEM 339",
+      "direction": "outflow",
+      "index": 338
+    },
+    {
+      "amount": "2.00",
+      "balance": "1170.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-06",
+      "description": "ITEM 340",
+      "direction": "inflow",
+      "index": 339
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1169.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-07",
+      "description": "ITEM 341",
+      "direction": "outflow",
+      "index": 340
+    },
+    {
+      "amount": "2.00",
+      "balance": "1171.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-08",
+      "description": "ITEM 342",
+      "direction": "inflow",
+      "index": 341
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1170.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-09",
+      "description": "ITEM 343",
+      "direction": "outflow",
+      "index": 342
+    },
+    {
+      "amount": "2.00",
+      "balance": "1172.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-10",
+      "description": "ITEM 344",
+      "direction": "inflow",
+      "index": 343
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1171.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-11",
+      "description": "ITEM 345",
+      "direction": "outflow",
+      "index": 344
+    },
+    {
+      "amount": "2.00",
+      "balance": "1173.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-12",
+      "description": "ITEM 346",
+      "direction": "inflow",
+      "index": 345
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1172.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-13",
+      "description": "ITEM 347",
+      "direction": "outflow",
+      "index": 346
+    },
+    {
+      "amount": "2.00",
+      "balance": "1174.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-14",
+      "description": "ITEM 348",
+      "direction": "inflow",
+      "index": 347
+    },
+    {
+      "amount": "-1.00",
+      "balance": "1173.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-15",
+      "description": "ITEM 349",
+      "direction": "outflow",
+      "index": 348
+    },
+    {
+      "amount": "2.00",
+      "balance": "1175.00",
+      "contra_account": "Checking Account",
+      "date": "2025-12-16",
+      "description": "ITEM 350",
+      "direction": "inflow",
+      "index": 349
+    }
+  ],
+  "schema_version": 1
+}

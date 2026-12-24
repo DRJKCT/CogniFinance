@@ -36,6 +36,7 @@ from import_rules import (
     normalize_statement_date,
     preflight_row,
 )
+from parser_integration import UnsupportedStatementError
 from reconciliation_matcher import extract_suggested_matches
 
 logger = logging.getLogger(__name__)
@@ -76,8 +77,20 @@ __all__ = [
     "postable_keys",
     "prepare_worksheet",
     "primary_action",
+    "recompute_statement_total",
     "validate_after_edit",
 ]
+
+#: Canonical statement-total copy (Component 13).  Both totals are formatted
+#: to two decimals with no currency symbol; the whole-file check names the
+#: printed total and the current rows sum.
+_TOTAL_MISMATCH_TEMPLATE = (
+    "Statement total does not match the rows read: printed {total}, "
+    "rows sum to {sum}."
+)
+_TOTAL_UNCHECKABLE_REASON = (
+    "Statement total could not be checked: a row could not be read."
+)
 
 
 @dataclass
@@ -101,6 +114,13 @@ class StagedRow:
     edited: bool = False
     dropped: bool = False
     match: dict | None = None
+    #: True when the row passed its own rules and was put in ``Cannot post``
+    #: by the whole-file statement-total override (or the post-time guard).
+    #: Appended after ``match`` so existing positional constructions keep
+    #: working.  A row that failed its own rules keeps ``total_rejected``
+    #: False and its own reasons; a dropped total_rejected row stays dropped
+    #: and can be ticked back on, which triggers another recompute.
+    total_rejected: bool = False
 
 
 @dataclass
@@ -121,6 +141,26 @@ class FileRecord:
     lines_skipped: int = 0
     shortfall: int | None = None
     oracle: str = "none"
+    #: Structured failure taxonomy code: ``None`` on success; the
+    #: ``UnsupportedStatementError.code`` (e.g. ``UNSUPPORTED_FORMAT``) when the
+    #: producer raised one, else ``PARSE_ERROR``. Appended after ``oracle`` so
+    #: existing positional ``FileRecord(...)`` constructions keep working.
+    failure_code: str | None = None
+    #: Producer identity (Local AI Slice 2b-1): diagnostics ``producer`` or the
+    #: row source's ``producer_name``; ``None`` when neither is set.  Appended
+    #: after ``failure_code`` with defaults so existing constructions keep
+    #: working.
+    producer: str | None = None
+    #: The printed whole-file total reported by a producer with
+    #: ``oracle == "statement_total"``; ``None`` otherwise.
+    declared_total: Decimal | None = None
+    #: The current sum of the file's non-dropped rows' readable amounts; set
+    #: only for a ``statement_total`` file (``None`` otherwise).
+    rows_total: Decimal | None = None
+    #: True when the non-dropped rows sum exactly to ``declared_total``;
+    #: False when the sum differs or a row's amount could not be read; None
+    #: when the file has no statement-total check.
+    statement_total_ok: bool | None = None
 
 
 @dataclass
@@ -205,6 +245,107 @@ def _coverage_state(tx, file):
     ):
         return READY
     return UNVERIFIED
+
+
+def _statement_total_result(rows, record):
+    """The whole-file total result for one ``statement_total`` file.
+
+    Returns ``(rows_sum, complete, matched, reason)``:
+
+    * ``rows_sum`` is the sum of the readable amounts of the non-dropped rows
+      (``Decimal("0.00")`` for none); dropped rows are excluded from the sum,
+      unchecked rows are not;
+    * ``complete`` is True when every non-dropped row has a readable Decimal
+      amount;
+    * ``matched`` is True only when the file is complete, a declared total is
+      set and ``rows_sum == declared_total`` exactly;
+    * ``reason`` is the current total reason, used both by the override and by
+      ``recompute_statement_total``: the mismatch sentence with both totals
+      formatted to two decimals (no currency symbol) when the sum was
+      computable, else the "could not be checked" sentence.
+    """
+    amounts: list[Decimal] = []
+    complete = True
+    for row in rows:
+        if row.dropped:
+            continue
+        tx = row.tx if isinstance(row.tx, dict) else None
+        amount = normalize_amount(tx.get("amount")) if tx is not None else None
+        if amount is None:
+            complete = False
+        else:
+            amounts.append(amount)
+    rows_sum = sum(amounts, Decimal("0.00"))
+    declared = getattr(record, "declared_total", None)
+    declared = normalize_amount(declared)
+    matched = bool(complete and declared is not None and rows_sum == declared)
+    if complete and declared is not None:
+        reason = _TOTAL_MISMATCH_TEMPLATE.format(
+            total=f"{declared:.2f}", sum=f"{rows_sum:.2f}")
+    else:
+        reason = _TOTAL_UNCHECKABLE_REASON
+    return rows_sum, complete, matched, reason
+
+
+def recompute_statement_total(data, file_index):
+    """Recompute one file's whole-file statement-total check; return match.
+
+    Returns ``True`` when the current non-dropped rows sum to the declared
+    total, ``False`` when they do not (or a row's amount cannot be read), and
+    ``None`` for a file without a ``statement_total`` oracle.
+
+    The file's ``rows_total`` and ``statement_total_ok`` are updated first.
+    Matched: every row of the file with ``total_rejected`` -- including a
+    dropped one -- takes :func:`_coverage_state` (normally ``Unverified``;
+    ``Needs a check`` if the row also carries a balance mismatch), clears its
+    reasons and ``total_rejected``; a dropped row stays dropped, so ticking it
+    back on is possible and triggers another recompute.  Not matched: every
+    currently postable row of the file (``Ready``, ``Unverified``,
+    ``Needs a check``, not dropped, not ``Already imported``/``Possible
+    match``) becomes ``Cannot post`` with the current total reason and
+    ``total_rejected = True``; rows whose own rules failed keep their own
+    reasons and ``total_rejected = False``; dropped, ``Already imported`` and
+    ``Possible match`` rows are untouched in this branch.  The mutation is
+    intended: the dialog calls this on every edit/drop/un-drop/Select all and
+    ``post_worksheet_rows`` calls it as the post-time backstop.
+    """
+    if file_index is None or file_index < 0 or file_index >= len(data.files):
+        return None
+    record = data.files[file_index]
+    if getattr(record, "oracle", "none") != "statement_total":
+        return None
+    file_rows = [row for row in data.rows if row.file_index == file_index]
+    rows_sum, _complete, matched, reason = _statement_total_result(
+        file_rows, record)
+    record.rows_total = rows_sum
+    record.statement_total_ok = matched
+    if matched:
+        for row in file_rows:
+            if not row.total_rejected:
+                continue
+            # _coverage_state never returns Ready here: a statement_total
+            # file's oracle is not balance_chain.  A dropped row stays
+            # dropped; only its state/reasons/flags change.
+            row.state = _coverage_state(row.tx, record)
+            row.reasons = ()
+            row.total_rejected = False
+        return True
+    for row in file_rows:
+        if row.dropped:
+            continue
+        if row.state in (ALREADY_IMPORTED, POSSIBLE_MATCH):
+            continue
+        if row.total_rejected or row.state in POSTABLE_STATES:
+            # A row whose own-rule failure an edit just fixed is postable
+            # again, and every row of a previously matched file is postable;
+            # both are caught here.  A row already total_rejected gets the
+            # current reason (e.g. mismatch -> could-not-be-checked).
+            row.state = REJECTED
+            row.reasons = (reason,)
+            row.total_rejected = True
+        # else: a row whose own rules failed stays Cannot post with its own
+        # reasons and total_rejected False.
+    return False
 
 
 def validate_after_edit(tx, ledger, file=None):
@@ -312,10 +453,21 @@ def prepare_worksheet(
                     on_document = int(on_document)
                 except (TypeError, ValueError):
                     on_document = None
-            oracle = (
-                "balance_chain"
-                if diagnostics.get("oracle") == "balance_chain"
-                else "none"
+            # Oracle/producer/total fields (Local AI Slice 2b-1).  A
+            # statement_total oracle without a readable printed total falls
+            # back to "none": no check is claimed that cannot run.  The
+            # declared total is only kept for an actual statement_total file.
+            oracle = diagnostics.get("oracle")
+            if oracle not in ("balance_chain", "statement_total", "none"):
+                oracle = "none"
+            declared_total = normalize_amount(diagnostics.get("declared_total"))
+            if oracle == "statement_total" and declared_total is None:
+                oracle = "none"
+            if oracle != "statement_total":
+                declared_total = None
+            producer = (
+                diagnostics.get("producer")
+                or getattr(row_source, "producer_name", None)
             )
             rows_parsed = len(rows)
             shortfall = (
@@ -333,6 +485,8 @@ def prepare_worksheet(
                 lines_skipped=len(file_skipped),
                 shortfall=shortfall,
                 oracle=oracle,
+                producer=producer,
+                declared_total=declared_total,
             )
 
             # Working dict per raw row. A non-dict row becomes {} (and is a
@@ -421,11 +575,39 @@ def prepare_worksheet(
                     match=match,
                 ))
 
+            # Whole-file statement-total override: after the per-row states
+            # are assigned, a statement_total file whose non-dropped rows do
+            # not sum to the declared total puts every postable row of the
+            # file in Cannot post with the total reason.  Rows already Cannot
+            # post for their own reasons keep their own reasons; Already
+            # imported / Possible match rows are untouched.  A matching sum
+            # changes no state: rows stay Unverified (or Needs a check), never
+            # Ready.
+            if oracle == "statement_total":
+                file_rows = [
+                    row for row in rows_out if row.file_index == file_index
+                ]
+                rows_sum, _complete, matched, total_reason = (
+                    _statement_total_result(file_rows, record))
+                record.rows_total = rows_sum
+                record.statement_total_ok = matched
+                if not matched:
+                    for row in file_rows:
+                        if row.state in POSTABLE_STATES:
+                            row.state = REJECTED
+                            row.reasons = (total_reason,)
+                            row.total_rejected = True
+
             files_out.append(record)
             skipped_all.extend(file_skipped)
             mismatches_all.extend(file_mismatches)
         except Exception as error:  # a bad file never aborts the other files
             logger.exception("PDF Import: %s failed: %s", file_name, error)
+            failure_code = (
+                error.code
+                if isinstance(error, UnsupportedStatementError)
+                else "PARSE_ERROR"
+            )
             files_out.append(FileRecord(
                 file_index=file_index,
                 file_name=file_name,
@@ -436,6 +618,7 @@ def prepare_worksheet(
                 lines_skipped=0,
                 shortfall=None,
                 oracle="none",
+                failure_code=failure_code,
             ))
 
     _emit_progress(
@@ -548,6 +731,12 @@ def post_worksheet_rows(
     writes the run log. A refusal or unexpected exception is recorded in
     ``refused`` and the other rows continue. ``cancelled`` is set when
     ``cancel()`` returns True between rows; already-posted rows stay.
+
+    Statement-total post guard: after ``to_post`` is built, every
+    ``statement_total`` file with accepted rows is recomputed; if its
+    non-dropped rows do not sum to the declared total, one refusal per
+    accepted row of that file (with the total reason) is recorded, nothing
+    from that file is posted, and the other files' rows proceed.
     """
     started = time.perf_counter()
     accepted = len(accepted_keys or [])
@@ -564,13 +753,51 @@ def post_worksheet_rows(
         and row.state in allowed_states
     ]
 
+    refused: list[dict] = []
+    # Whole-file statement-total post guard (Local AI Slice 2b-1).  The
+    # accepted set was computed by the dialog against an earlier state; build
+    # to_post first, then recompute every statement_total file that has
+    # accepted rows.  If the sum no longer matches (or a row's amount cannot
+    # be read), refuse one entry per accepted row of that file with the total
+    # reason and post nothing from that file; the other files' rows proceed
+    # unchanged.  The data mutation is intended: it is the same recompute the
+    # dialog uses.
+    accepted_by_file: dict[int, list[StagedRow]] = {}
+    for row in to_post:
+        accepted_by_file.setdefault(row.file_index, []).append(row)
+    skipped_files: set[int] = set()
+    for file_index in sorted(accepted_by_file):
+        if not (0 <= file_index < len(data.files)):
+            continue
+        record = data.files[file_index]
+        if getattr(record, "oracle", "none") != "statement_total":
+            continue
+        matched = recompute_statement_total(data, file_index)
+        if matched is not False:
+            continue
+        file_rows = [row for row in data.rows if row.file_index == file_index]
+        _rows_sum, _complete, _matched, total_reason = _statement_total_result(
+            file_rows, record)
+        for row in accepted_by_file[file_index]:
+            tx = row.tx if isinstance(row.tx, dict) else None
+            raw_date = tx.get("date") if tx is not None else None
+            description = tx.get("description", "") if tx is not None else ""
+            if not isinstance(description, str):
+                description = str(description)
+            date_value = "" if raw_date is None else str(raw_date)
+            refused.append(_refusal(
+                row, date_value, description, total_reason))
+        skipped_files.add(file_index)
+    post_rows = [
+        row for row in to_post if row.file_index not in skipped_files
+    ]
+
     imported = 0
     rejected_match_posts = 0
-    refused: list[dict] = []
     cancelled = False
-    total = len(to_post)
+    total = len(post_rows)
 
-    for position, row in enumerate(to_post, start=1):
+    for position, row in enumerate(post_rows, start=1):
         if cancel is not None and cancel():
             cancelled = True
             break

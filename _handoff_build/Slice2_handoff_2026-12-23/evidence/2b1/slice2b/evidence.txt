@@ -1,0 +1,270 @@
+== 2b-1 harness report summary ==
+corpus: cognifinance_statements_synthetic_v1 digest 36c40f7e8409e44e04c6e49f35ff7953e6a8357688167c41e178c2c2fc4fcf12
+templates_digest: fb60415d7833a73d69d7e90a9e43c966d5cedf8bfdb533dff70a3c83ba065fb1
+tools: {'reportlab': '5.0.1', 'pdfplumber': '0.11.10'}
+
+[auto]
+  attempted_docs: 14
+  label_rows: 397
+  extracted_rows: 397
+  paired: 397
+  missed: 0
+  extra: 0
+  correct_rows: 397
+  recall: 1.0
+  precision: 1.0
+  f1: 1.0
+  row_accuracy: 1.0
+  row_accuracy_min_doc: 1.0
+  silent_wrong_rows: 0
+  silent_wrong_docs: 0
+  silent_wrong_rate: 0.0
+  flagged_wrong_rows: 0
+  abstention_ok: 2
+  abstention_unexpected: 0
+  abstention_missing: 0
+  census_ok: 13
+  census_unknown: 1
+  census_mismatch: 0
+  oracle_checked: 14
+  oracle_mismatch: 0
+  state_counts: {'Ready': 376, 'Unverified': 18, 'Needs a check': 0, 'Cannot post': 3, 'Already imported': 0, 'Possible match': 0}
+  failure_counts: {'LAYOUT_UNRESOLVED': 1, 'NO_TEXT_LAYER': 1}
+  cause_counts: {}
+  per-document (id, rows, states, producer, oracle, census):
+    cibc_credit_clean: rows=3 states={'Unverified': 3} producer=deterministic oracle=none census=unknown failure=None
+    cibc_credit_wrapped: rows=3 states={'Unverified': 3} producer=template:cibc_credit_card oracle=none census=ok failure=None
+    tangerine_bank_clean: rows=3 states={'Ready': 3} producer=deterministic oracle=balance_chain census=ok failure=None
+    tangerine_bank_wrapped: rows=3 states={'Ready': 3} producer=template:tangerine_bank oracle=balance_chain census=ok failure=None
+    tangerine_credit_total: rows=3 states={'Unverified': 3} producer=template:tangerine_credit_card oracle=statement_total census=ok failure=None
+    generic_bank_columns: rows=4 states={'Ready': 4} producer=template:generic_bank_columns oracle=balance_chain census=ok failure=None
+    generic_bank_multipage: rows=8 states={'Ready': 8} producer=template:generic_bank_columns oracle=balance_chain census=ok failure=None
+    generic_bank_large: rows=350 states={'Ready': 350} producer=template:generic_bank_columns oracle=balance_chain census=ok failure=None
+    generic_bank_jitter: rows=4 states={'Ready': 4} producer=template:generic_bank_columns oracle=balance_chain census=ok failure=None
+    european_comma_bank: rows=4 states={'Ready': 4} producer=template:european_comma_bank oracle=balance_chain census=ok failure=None
+    cr_dr_bank: rows=3 states={'Unverified': 3} producer=template:cr_dr_bank oracle=none census=ok failure=None
+    generic_credit_card_columns: rows=3 states={'Unverified': 3} producer=template:generic_credit_card_columns oracle=statement_total census=ok failure=None
+    generic_credit_card_mismatch: rows=3 states={'Cannot post': 3} producer=template:generic_credit_card_columns oracle=statement_total census=ok failure=None
+    generic_credit_card_cibc_payee: rows=3 states={'Unverified': 3} producer=template:generic_credit_card_columns oracle=statement_total census=ok failure=None
+    headerless_ambiguous: rows=0 states={} producer=auto oracle=none census=unknown failure=LAYOUT_UNRESOLVED
+    scanned_empty: rows=0 states={} producer=auto oracle=none census=unknown failure=NO_TEXT_LAYER
+
+[deterministic]
+  attempted_docs: 6
+  label_rows: 18
+  extracted_rows: 15
+  paired: 15
+  missed: 3
+  extra: 0
+  correct_rows: 13
+  recall: 0.833
+  precision: 1.0
+  f1: 0.909
+  row_accuracy: 0.722
+  row_accuracy_min_doc: 0.0
+  silent_wrong_rows: 2
+  silent_wrong_docs: 2
+  silent_wrong_rate: 0.111
+  flagged_wrong_rows: 0
+  abstention_ok: 2
+  abstention_unexpected: 8
+  abstention_missing: 0
+  census_ok: 2
+  census_unknown: 4
+  census_mismatch: 0
+  oracle_checked: 5
+  oracle_mismatch: 1
+  state_counts: {'Ready': 6, 'Unverified': 9, 'Needs a check': 0, 'Cannot post': 0, 'Already imported': 0, 'Possible match': 0}
+  failure_counts: {'DESCRIPTION_TRUNCATED': 2, 'MISSED_ROW': 3, 'ORACLE_MISMATCH': 1, 'UNSUPPORTED_FORMAT': 10}
+  cause_counts: {'UNMATCHED_LINES': 3}
+  per-document (id, rows, states, producer, oracle, census):
+    cibc_credit_clean: rows=3 states={'Unverified': 3} producer=deterministic oracle=none census=unknown failure=None
+    cibc_credit_wrapped: rows=3 states={'Unverified': 3} producer=deterministic oracle=none census=unknown failure=None
+    tangerine_bank_clean: rows=3 states={'Ready': 3} producer=deterministic oracle=balance_chain census=ok failure=None
+    tangerine_bank_wrapped: rows=3 states={'Ready': 3} producer=deterministic oracle=balance_chain census=ok failure=None
+    tangerine_credit_total: rows=3 states={'Unverified': 3} producer=deterministic oracle=none census=unknown failure=None
+    generic_bank_columns: rows=0 states={} producer=deterministic oracle=none census=unknown failure=UNSUPPORTED_FORMAT
+    generic_bank_multipage: rows=0 states={} producer=deterministic oracle=none census=unknown failure=UNSUPPORTED_FORMAT
+    generic_bank_large: rows=0 states={} producer=deterministic oracle=none census=unknown failure=UNSUPPORTED_FORMAT
+    generic_bank_jitter: rows=0 states={} producer=deterministic oracle=none census=unknown failure=UNSUPPORTED_FORMAT
+    european_comma_bank: rows=0 states={} producer=deterministic oracle=none census=unknown failure=UNSUPPORTED_FORMAT
+    cr_dr_bank: rows=0 states={} producer=deterministic oracle=none census=unknown failure=UNSUPPORTED_FORMAT
+    generic_credit_card_columns: rows=0 states={} producer=deterministic oracle=none census=unknown failure=UNSUPPORTED_FORMAT
+    generic_credit_card_mismatch: rows=0 states={} producer=deterministic oracle=none census=unknown failure=UNSUPPORTED_FORMAT
+    generic_credit_card_cibc_payee: rows=0 states={} producer=deterministic oracle=none census=unknown failure=None
+    headerless_ambiguous: rows=0 states={} producer=deterministic oracle=none census=unknown failure=UNSUPPORTED_FORMAT
+    scanned_empty: rows=0 states={} producer=deterministic oracle=none census=unknown failure=UNSUPPORTED_FORMAT
+
+[positional]
+  attempted_docs: 14
+  label_rows: 397
+  extracted_rows: 397
+  paired: 397
+  missed: 0
+  extra: 0
+  correct_rows: 397
+  recall: 1.0
+  precision: 1.0
+  f1: 1.0
+  row_accuracy: 1.0
+  row_accuracy_min_doc: 1.0
+  silent_wrong_rows: 0
+  silent_wrong_docs: 0
+  silent_wrong_rate: 0.0
+  flagged_wrong_rows: 0
+  abstention_ok: 2
+  abstention_unexpected: 0
+  abstention_missing: 0
+  census_ok: 14
+  census_unknown: 0
+  census_mismatch: 0
+  oracle_checked: 14
+  oracle_mismatch: 0
+  state_counts: {'Ready': 376, 'Unverified': 18, 'Needs a check': 0, 'Cannot post': 3, 'Already imported': 0, 'Possible match': 0}
+  failure_counts: {'LAYOUT_UNRESOLVED': 1, 'NO_TEXT_LAYER': 1}
+  cause_counts: {}
+  per-document (id, rows, states, producer, oracle, census):
+    cibc_credit_clean: rows=3 states={'Unverified': 3} producer=positional oracle=none census=ok failure=None
+    cibc_credit_wrapped: rows=3 states={'Unverified': 3} producer=positional oracle=none census=ok failure=None
+    tangerine_bank_clean: rows=3 states={'Ready': 3} producer=positional oracle=balance_chain census=ok failure=None
+    tangerine_bank_wrapped: rows=3 states={'Ready': 3} producer=positional oracle=balance_chain census=ok failure=None
+    tangerine_credit_total: rows=3 states={'Unverified': 3} producer=positional oracle=statement_total census=ok failure=None
+    generic_bank_columns: rows=4 states={'Ready': 4} producer=positional oracle=balance_chain census=ok failure=None
+    generic_bank_multipage: rows=8 states={'Ready': 8} producer=positional oracle=balance_chain census=ok failure=None
+    generic_bank_large: rows=350 states={'Ready': 350} producer=positional oracle=balance_chain census=ok failure=None
+    generic_bank_jitter: rows=4 states={'Ready': 4} producer=positional oracle=balance_chain census=ok failure=None
+    european_comma_bank: rows=4 states={'Ready': 4} producer=positional oracle=balance_chain census=ok failure=None
+    cr_dr_bank: rows=3 states={'Unverified': 3} producer=positional oracle=none census=ok failure=None
+    generic_credit_card_columns: rows=3 states={'Unverified': 3} producer=positional oracle=statement_total census=ok failure=None
+    generic_credit_card_mismatch: rows=3 states={'Cannot post': 3} producer=positional oracle=statement_total census=ok failure=None
+    generic_credit_card_cibc_payee: rows=3 states={'Unverified': 3} producer=positional oracle=statement_total census=ok failure=None
+    headerless_ambiguous: rows=0 states={} producer=positional oracle=none census=unknown failure=LAYOUT_UNRESOLVED
+    scanned_empty: rows=0 states={} producer=positional oracle=none census=unknown failure=NO_TEXT_LAYER
+
+[template]
+  attempted_docs: 14
+  label_rows: 397
+  extracted_rows: 397
+  paired: 397
+  missed: 0
+  extra: 0
+  correct_rows: 397
+  recall: 1.0
+  precision: 1.0
+  f1: 1.0
+  row_accuracy: 1.0
+  row_accuracy_min_doc: 1.0
+  silent_wrong_rows: 0
+  silent_wrong_docs: 0
+  silent_wrong_rate: 0.0
+  flagged_wrong_rows: 0
+  abstention_ok: 2
+  abstention_unexpected: 0
+  abstention_missing: 0
+  census_ok: 14
+  census_unknown: 0
+  census_mismatch: 0
+  oracle_checked: 14
+  oracle_mismatch: 0
+  state_counts: {'Ready': 376, 'Unverified': 18, 'Needs a check': 0, 'Cannot post': 3, 'Already imported': 0, 'Possible match': 0}
+  failure_counts: {'LAYOUT_UNRESOLVED': 1, 'NO_TEXT_LAYER': 1}
+  cause_counts: {}
+  per-document (id, rows, states, producer, oracle, census):
+    cibc_credit_clean: rows=3 states={'Unverified': 3} producer=template:cibc_credit_card oracle=none census=ok failure=None
+    cibc_credit_wrapped: rows=3 states={'Unverified': 3} producer=template:cibc_credit_card oracle=none census=ok failure=None
+    tangerine_bank_clean: rows=3 states={'Ready': 3} producer=template:tangerine_bank oracle=balance_chain census=ok failure=None
+    tangerine_bank_wrapped: rows=3 states={'Ready': 3} producer=template:tangerine_bank oracle=balance_chain census=ok failure=None
+    tangerine_credit_total: rows=3 states={'Unverified': 3} producer=template:tangerine_credit_card oracle=statement_total census=ok failure=None
+    generic_bank_columns: rows=4 states={'Ready': 4} producer=template:generic_bank_columns oracle=balance_chain census=ok failure=None
+    generic_bank_multipage: rows=8 states={'Ready': 8} producer=template:generic_bank_columns oracle=balance_chain census=ok failure=None
+    generic_bank_large: rows=350 states={'Ready': 350} producer=template:generic_bank_columns oracle=balance_chain census=ok failure=None
+    generic_bank_jitter: rows=4 states={'Ready': 4} producer=template:generic_bank_columns oracle=balance_chain census=ok failure=None
+    european_comma_bank: rows=4 states={'Ready': 4} producer=template:european_comma_bank oracle=balance_chain census=ok failure=None
+    cr_dr_bank: rows=3 states={'Unverified': 3} producer=template:cr_dr_bank oracle=none census=ok failure=None
+    generic_credit_card_columns: rows=3 states={'Unverified': 3} producer=template:generic_credit_card_columns oracle=statement_total census=ok failure=None
+    generic_credit_card_mismatch: rows=3 states={'Cannot post': 3} producer=template:generic_credit_card_columns oracle=statement_total census=ok failure=None
+    generic_credit_card_cibc_payee: rows=3 states={'Unverified': 3} producer=template:generic_credit_card_columns oracle=statement_total census=ok failure=None
+    headerless_ambiguous: rows=0 states={} producer=template oracle=none census=unknown failure=LAYOUT_UNRESOLVED
+    scanned_empty: rows=0 states={} producer=template oracle=none census=unknown failure=NO_TEXT_LAYER
+
+bar.pass: true
+bar producer auto: pass=True
+  silent_wrong_rows: value=0 threshold=0 pass=True
+  silent_wrong_docs: value=0 threshold=0 pass=True
+  row_accuracy_min_doc: value=1.0 threshold=0.95 pass=True
+  recall: value=1.0 threshold=0.98 pass=True
+  precision: value=1.0 threshold=0.98 pass=True
+  abstention_unexpected: value=0 threshold=0 pass=True
+  abstention_missing: value=0 threshold=0 pass=True
+  abstention_ok: value=2 threshold="expected_abstain_docs" pass=True
+  state_counts: value={"Already imported": 0, "Cannot post": 3, "Needs a check": 0, "Possible match": 0, "Ready": 376, "Unverified": 18} threshold={"Cannot post": 3, "Ready": 376, "Unverified": 18} pass=True
+  forbidden_codes: value=[] threshold=["CENSUS_MISMATCH", "ORACLE_MISMATCH", "CURRENCY_MISMATCH", "PARSE_ERROR"] pass=True
+bar producer positional: pass=True
+  silent_wrong_rows: value=0 threshold=0 pass=True
+  silent_wrong_docs: value=0 threshold=0 pass=True
+  row_accuracy_min_doc: value=1.0 threshold=0.95 pass=True
+  recall: value=1.0 threshold=0.98 pass=True
+  precision: value=1.0 threshold=0.98 pass=True
+  abstention_unexpected: value=0 threshold=0 pass=True
+  abstention_missing: value=0 threshold=0 pass=True
+  abstention_ok: value=2 threshold="expected_abstain_docs" pass=True
+  state_counts: value={"Already imported": 0, "Cannot post": 3, "Needs a check": 0, "Possible match": 0, "Ready": 376, "Unverified": 18} threshold={"Cannot post": 3, "Ready": 376, "Unverified": 18} pass=True
+  forbidden_codes: value=[] threshold=["CENSUS_MISMATCH", "ORACLE_MISMATCH", "CURRENCY_MISMATCH", "PARSE_ERROR"] pass=True
+bar producer template: pass=True
+  silent_wrong_rows: value=0 threshold=0 pass=True
+  silent_wrong_docs: value=0 threshold=0 pass=True
+  row_accuracy_min_doc: value=1.0 threshold=0.95 pass=True
+  recall: value=1.0 threshold=0.98 pass=True
+  precision: value=1.0 threshold=0.98 pass=True
+  abstention_unexpected: value=0 threshold=0 pass=True
+  abstention_missing: value=0 threshold=0 pass=True
+  abstention_ok: value=2 threshold="expected_abstain_docs" pass=True
+  state_counts: value={"Already imported": 0, "Cannot post": 3, "Needs a check": 0, "Possible match": 0, "Ready": 376, "Unverified": 18} threshold={"Cannot post": 3, "Ready": 376, "Unverified": 18} pass=True
+  forbidden_codes: value=[] threshold=["CENSUS_MISMATCH", "ORACLE_MISMATCH", "CURRENCY_MISMATCH", "PARSE_ERROR"] pass=True
+
+== CAD-ledger EUR check (european_comma_bank, TemplateRowSource) ==
+  ledger base CAD: failure_code=None producer=template:european_comma_bank oracle=balance_chain rows=4/4
+    0:0 state='Cannot post' currency='EUR' reasons=("This statement is in EUR, but the ledger's base currency is CAD. Posting would label the amounts with the wrong currency.",)
+    0:1 state='Cannot post' currency='EUR' reasons=("This statement is in EUR, but the ledger's base currency is CAD. Posting would label the amounts with the wrong currency.",)
+    0:2 state='Cannot post' currency='EUR' reasons=("This statement is in EUR, but the ledger's base currency is CAD. Posting would label the amounts with the wrong currency.",)
+    0:3 state='Cannot post' currency='EUR' reasons=("This statement is in EUR, but the ledger's base currency is CAD. Posting would label the amounts with the wrong currency.",)
+  ledger base EUR: failure_code=None producer=template:european_comma_bank oracle=balance_chain rows=4/4
+    0:0 state='Ready' currency='EUR' reasons=()
+    0:1 state='Ready' currency='EUR' reasons=()
+    0:2 state='Ready' currency='EUR' reasons=()
+    0:3 state='Ready' currency='EUR' reasons=()
+
+== verify_dist statement-template check on a fake _internal bundle ==
+expected files: ['cibc_credit_card.json', 'tangerine_bank.json', 'tangerine_credit_card.json', 'cr_dr_bank.json', 'european_comma_bank.json', 'generic_bank_columns.json', 'generic_credit_card_columns.json']
+real shipped files in fake _internal -> problems=[] (pass=True)
+six files -> ['missing file(s): cr_dr_bank.json']
+malformed JSON -> ['invalid JSON: cr_dr_bank.json: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)']
+
+== Alternative M: pdfplumber.extract_table probe on the two clean generic layouts ==
+generic_bank_columns:
+  extract_table() default: None
+  extract_table(text strategy) rows: 7
+    ['Date', 'Description', 'Amount', 'Balance']
+    ['', 'Opening Balance', '', '1,000.00']
+    ['2025-11-05', 'COFFEE SHOP', '20.00', '980.00']
+    ['2025-11-08', 'GROCERY STORE', '45.00', '935.00']
+    ['2025-11-12', 'PAYROLL DEPOSIT', '30.00', '965.00']
+    ['2025-11-20', 'TRANSIT PASS', '15.00', '950.00']
+    ['', 'Closing Balance', '', '950.00']
+generic_credit_card_columns:
+  extract_table() default: None
+  extract_table(text strategy) rows: 5
+    ['Date', 'Description', 'Amount']
+    ['2025-11-05', 'COFFEE SHOP', '20.00']
+    ['2025-11-08', 'GROCERY STORE', '30.00']
+    ['2025-11-12', 'TRANSIT PASS', '70.00']
+    ['', 'Total purchases', '120.00']
+
+Verdict: the default extract_table() (lines strategy) returns None on
+both borderless generic layouts, so it does not extract either.  Only
+a tuned text-strategy variant recovers the cells, and that variant is
+itself header/column heuristics that still provide no candidate
+/census count, no page-turn continuation or wrapped-description join,
+no CR/DR or balance-chain sign rule, no validation/oracle and no
+abstention.  Alternative M is therefore not adopted; the positional
+engine is built per the design.

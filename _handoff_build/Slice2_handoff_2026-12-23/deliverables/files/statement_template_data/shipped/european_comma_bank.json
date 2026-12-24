@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "european_comma_bank",
+  "bank": null,
+  "statement_type": "bank",
+  "title_markers": ["bank statement"],
+  "header": {
+    "required": ["date", "description", "amount", "balance"],
+    "forbidden": []
+  },
+  "columns": {
+    "date": ["date", "transaction date"],
+    "description": ["description", "details", "particulars", "memo"],
+    "amount": ["amount"],
+    "balance": ["balance"]
+  },
+  "date_formats": ["%d.%m.%Y"],
+  "amount_style": {
+    "decimal": ",",
+    "thousands": ".",
+    "parentheses_negative": true,
+    "currency_symbols": ["€"]
+  },
+  "sign_rule": "balance_chain",
+  "account_type": "BANK",
+  "currency": "EUR",
+  "opening_balance": ["opening balance"],
+  "closing_balance": ["closing balance"],
+  "total": []
+}

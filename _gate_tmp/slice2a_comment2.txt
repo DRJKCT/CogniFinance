@@ -1,0 +1,38 @@
+CLI EVIDENCE (captured cleanly under _gate_tmp/slice2a_cli/, stdout/stderr separated UTF-8)
+
+Environment: C:\Users\Jeremy\Project\.venv\Scripts\python.exe, cwd=repo, TMP/TEMP unset (OS temp outside the repo), PYTHONPATH=_gate_tmp\compat, QT_QPA_PLATFORM=offscreen, QT_API=pyside6, PYTHONIOENCODING=utf-8 for the capture. Corpus dir under C:\Users\Jeremy\AppData\Local\Temp\dsh-byI2uc\cf_slice2a_cli (outside the repository).
+
+1) python statement_eval.py --synthetic  [exit 0]
+Statement measurement report - corpus cognifinance_statements_synthetic_v1 (digest 36c40f7e8409e44e04c6e49f35ff7953e6a8357688167c41e178c2c2fc4fcf12)
+16 documents: 14 expected rows, 2 expected abstain
+templates digest: (none); tools: reportlab 5.0.1, pdfplumber 0.11.10
+
+Producer summary
+Producer       Attempted  Label  Extracted  Paired  Correct  Recall  Precision  RowAcc  SilentWrong  SilentDocs  Flagged  AbstainOK  AbstainUnexp  AbstainMissing  CensusOK  CensusUnknown  OracleChecked  OracleMismatch  Ready  Unverified  CannotPost
+deterministic  6          18     15         15      13       0.833   1.0        0.722   2            2           0        2          8             0               2         4              5              1               6      9           0
+
+deterministic: failure counts: DESCRIPTION_TRUNCATED=2, MISSED_ROW=3, ORACLE_MISMATCH=1, UNSUPPORTED_FORMAT=10; missed-row causes: UNMATCHED_LINES=3
+deterministic: latency total ~0.86-1.0 s, max ~0.33-0.34 s, large doc ~0.33-0.34 s; peak Python memory ~6.2-6.3 MB
+Bar: pass=null (no producer subject to the bar is registered: template, positional, auto)
+(stderr: 10 worksheet per-file exception tracebacks for the unsupported/abstained files; file names only - existing Slice 1 logging.)
+
+2) python statement_eval.py --synthetic --validate-corpus  [exit 0]
+Corpus valid: cognifinance_statements_synthetic_v1 - 16 documents, digest 36c40f7e...cf12
+
+3) python statement_eval.py --write-fixtures <tmp>\fixtures  [exit 0]
+Wrote 16 documents to <tmp>\fixtures (digest 36c40f7e...cf12).
+
+4) python statement_eval.py --corpus <tmp>\fixtures --json <tmp>\report.json --md <tmp>\report.md  [exit 0]
+Same summary row as (1) and the same digest; normalised baseline vs written-fixtures reports equal: True (_gate_tmp/slice2a_cli/compare.txt; latency_ms/peak_python_mb normalised). report.json / report.md copied to _gate_tmp/slice2a_cli/.
+  attempted_docs 6, label_rows 18, extracted_rows 15, paired 15, correct_rows 13, recall 0.833, precision 1.0, f1 0.909, row_accuracy 0.722, row_accuracy_min_doc 0.0, silent_wrong_rows 2, silent_wrong_docs 2, silent_wrong_rate 0.111, abstention_ok 2, abstention_unexpected 8, abstention_missing 0, census_ok 2, census_unknown 4, census_mismatch 0, oracle_checked 5, oracle_mismatch 1, state_counts {Ready 6, Unverified 9, Needs a check 0, Cannot post 0, Already imported 0, Possible match 0}, failure_counts {DESCRIPTION_TRUNCATED 2, MISSED_ROW 3, ORACLE_MISMATCH 1, UNSUPPORTED_FORMAT 10}, cause_counts {UNMATCHED_LINES 3}, bar.pass null, templates_digest "".
+
+5) Path refusals with the real PROJECT_ROOT (scratch corpora under _gate_tmp\slice2a_refuse, removed afterwards; log _gate_tmp/slice2a_cli_refusals.log):
+PASS --write-fixtures <repo>\_gate_tmp\slice2a_refuse\fixtures: exit 2 "Refusing to write synthetic fixtures inside the project root: C:\Users\Jeremy\Project\CogniFinance_working\_gate_tmp\slice2a_refuse\fixtures." (dir not created)
+PASS --corpus <repo>\_gate_tmp\slice2a_refuse\synthetic_inside: exit 2 "Refusing to use a synthetic corpus directory inside the project root: ..."
+PASS --corpus <repo>\_gate_tmp\slice2a_refuse\non_synthetic_inside: exit 2 "Refusing to read a non-synthetic corpus from inside the project root: .... Move it outside the repository."
+PASS --corpus <outside non-synthetic> --json <repo>\_gate_tmp\slice2a_refuse\report.json: exit 2 "Refusing to write a report for a non-synthetic corpus inside the project root: ...report.json." (not written)
+PASS --corpus <outside non-synthetic> --md <repo>\_gate_tmp\slice2a_refuse\report.md: exit 2 (same message for report.md; not written)
+PASS --corpus <outside non-synthetic> --json <outside>\private_report.json: exit 0, corpus=outside_private, attempted=1, paired=3, bar.pass=None
+PASS --corpus <outside synthetic fixtures> --validate-corpus: exit 0 "Corpus valid: ... 16 documents ..."
+
+Artifacts attached to the card: focused/gate1/gate2 logs; baseline_stdout.txt; baseline_stderr.txt; validate_stdout.txt; corpus_stdout.txt; compare.txt; report.json; report.md; cli_refusals.txt. Also in _gate_tmp: slice2a_cli_capture.log, slice2a_red.log (red run), slice2a_corpus_run*.log, slice2a_eval_run*.log, slice2a_pinned_run1.log.

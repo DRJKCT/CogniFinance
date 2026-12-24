@@ -1,0 +1,9 @@
+﻿DC76F9DECBC77A9C  statement_corpus.py
+9286F110EFF467BC  statement_eval.py
+BB5C635ED48E9979  parser_integration.py
+78A368088EABEB1E  worksheet.py
+9058CD95409B632F  test\test_statement_eval.py
+EB89C11A8670BDDE  test\test_statement_corpus.py
+F5A2885E2F5F585D  test\test_parser_integration.py
+BF4DC0EC15DF4B65  docs\statement_corpus.md
+030FCBF9ADECA200  Changelog.md

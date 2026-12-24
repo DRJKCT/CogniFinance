@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -31,6 +32,22 @@ APP_VERSION_RE = re.compile(
 #: paths. Counts are asserted so a silently empty copy cannot pass.
 EXPECTED_ICON_COUNT = 20
 EXPECTED_SHIPPED_TEMPLATE_COUNT = 25
+
+#: The shipped statement-layout templates (Local AI Slice 2b-1).  Unlike the
+#: tax check above (a count plus one named file), this is an exact set: the
+#: bundled ``statement_template_data/shipped`` directory must contain exactly
+#: these seven files (no missing, extra or renamed file) and each must parse as
+#: JSON.  They are resolved at runtime through
+#: ``config.SHIPPED_STATEMENT_TEMPLATES_DIR``.
+EXPECTED_STATEMENT_TEMPLATE_FILES = (
+    "cibc_credit_card.json",
+    "tangerine_bank.json",
+    "tangerine_credit_card.json",
+    "cr_dr_bank.json",
+    "european_comma_bank.json",
+    "generic_bank_columns.json",
+    "generic_credit_card_columns.json",
+)
 
 
 class Checker:
@@ -70,6 +87,43 @@ def find_internal_dir(dist_dir: Path) -> Path:
     """PyInstaller 6 one-directory layout puts modules/data in _internal/."""
     internal = dist_dir / "_internal"
     return internal if internal.is_dir() else dist_dir
+
+
+def verify_statement_templates(internal: Path) -> list[str]:
+    """Check the bundled statement templates; return the failure details.
+
+    An empty list means the check passed: ``internal/statement_template_data/
+    shipped`` contains exactly the seven expected file names, and each of them
+    parses as JSON.  A missing directory, a missing/extra file, a non-file
+    entry or malformed JSON each add one problem line.
+    """
+    shipped_dir = internal / "statement_template_data" / "shipped"
+    if not shipped_dir.is_dir():
+        return [f"missing directory: {shipped_dir}"]
+    problems: list[str] = []
+    try:
+        entries = sorted(shipped_dir.iterdir(), key=lambda path: path.name)
+    except OSError as error:
+        return [f"cannot list {shipped_dir}: {error}"]
+    actual_names = [entry.name for entry in entries]
+    expected = set(EXPECTED_STATEMENT_TEMPLATE_FILES)
+    missing = sorted(expected - set(actual_names))
+    if missing:
+        problems.append(f"missing file(s): {', '.join(missing)}")
+    extra = sorted(name for name in actual_names if name not in expected)
+    if extra:
+        problems.append(f"unexpected file(s): {', '.join(extra)}")
+    for name in EXPECTED_STATEMENT_TEMPLATE_FILES:
+        path = shipped_dir / name
+        if not path.is_file():
+            if name not in missing:
+                problems.append(f"not a file: {name}")
+            continue
+        try:
+            json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            problems.append(f"invalid JSON: {name}: {error}")
+    return problems
 
 
 def verify_bundle(dist_dir: Path, version: str) -> Checker:
@@ -121,6 +175,15 @@ def verify_bundle(dist_dir: Path, version: str) -> Checker:
     if shipped:
         checker.check("bundled canada_federal template",
                       (shipped_dir / "canada_federal.json").is_file())
+
+    # --- shipped statement templates (Local AI Slice 2b-1) ------------------
+    template_problems = verify_statement_templates(internal)
+    checker.check(
+        "bundled statement_template_data/shipped has exactly the seven "
+        "statement templates, each valid JSON",
+        not template_problems,
+        "; ".join(template_problems),
+    )
 
     # --- compiled extensions -------------------------------------------------
     vault_hits = list(internal.glob("cogni_vault/cogni_vault*.pyd")) + list(

@@ -83,19 +83,38 @@ def lines_for_posting(tx: dict, ledger, date_str: str) -> list:
       when the parser supplies it): the amount is converted at the rate for
       `date_str` and BOTH lines are restated in base, with the native
       detail kept on the foreign line.
-    * Base-currency entries are returned untouched.
+    * Base-currency entries are returned untouched, unless the row's
+      ``statement_currency`` is set and differs from ``ledger.base_currency``:
+      with no foreign account to convert through, the amounts would be
+      labelled with the wrong currency, so a ValueError is raised (Local AI
+      Slice 2b-1 base-currency guard; the foreign-account rule above is
+      unchanged).
 
-    Raises ValueError (no rate on file, or a shape we can't convert safely)
-    for the caller to record against that one transaction.
+    Raises ValueError (no rate on file, a shape we can't convert safely, or a
+    statement currency that differs from the base currency with no foreign
+    account) for the caller to record against that one transaction.
     """
     lines = tx["lines"]
     fx_map = tx.get("fx") or {}
     if fx_map:
         return [(acc, dr, cr, fx_map.get(acc)) for acc, dr, cr in lines]
 
+    stmt_ccy = tx.get("statement_currency")
     foreign = [i for i, (acc, _dr, _cr) in enumerate(lines)
                if acc in ledger.accounts and ledger.accounts[acc].currency != ledger.base_currency]
     if not foreign:
+        # Base-currency guard (Local AI Slice 2b-1): with no foreign account
+        # to convert through, a statement in another currency would be posted
+        # at face value and labelled with the base currency. Refuse the row --
+        # preflight_row turns this ValueError into the row's Cannot post
+        # reason. The foreign-account branch below keeps its own rule and
+        # message: there the statement amount is converted at the rate on
+        # file. No FX conversion is added here.
+        if stmt_ccy and stmt_ccy != ledger.base_currency:
+            raise ValueError(
+                f"This statement is in {stmt_ccy}, but the ledger's base currency is {ledger.base_currency}. "
+                "Posting would label the amounts with the wrong currency."
+            )
         return lines
     if len(lines) != 2 or len(foreign) != 1:
         raise ValueError(
@@ -104,7 +123,6 @@ def lines_for_posting(tx: dict, ledger, date_str: str) -> list:
         )
     idx = foreign[0]
     acc, dr, cr = lines[idx]
-    stmt_ccy = tx.get("statement_currency")
     if stmt_ccy and ledger.accounts[acc].currency != stmt_ccy:
         raise ValueError(
             f"This statement is in {stmt_ccy}, but '{acc}' is a {ledger.accounts[acc].currency} account. "

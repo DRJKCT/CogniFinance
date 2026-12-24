@@ -1,0 +1,37 @@
+{
+  "closing_balance": null,
+  "document_id": "generic_credit_card_mismatch",
+  "expected_candidates": 3,
+  "opening_balance": null,
+  "oracle": "statement_total",
+  "rows": [
+    {
+      "amount": "20.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "2025-11-05",
+      "description": "COFFEE SHOP",
+      "direction": "outflow",
+      "index": 0
+    },
+    {
+      "amount": "30.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "2025-11-08",
+      "description": "GROCERY STORE",
+      "direction": "outflow",
+      "index": 1
+    },
+    {
+      "amount": "70.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "2025-11-12",
+      "description": "TRANSIT PASS",
+      "direction": "outflow",
+      "index": 2
+    }
+  ],
+  "schema_version": 1
+}

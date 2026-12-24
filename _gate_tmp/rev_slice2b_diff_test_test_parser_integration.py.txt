@@ -1,0 +1,95 @@
+--- 2a/test/test_parser_integration.py
++++ 2b1/test/test_parser_integration.py
+@@ -16,2 +16,3 @@
+ """
++import logging
+ import os
+@@ -713,2 +714,88 @@
+ 
++# ---------------------------------------------------------------------------
++# Local AI Slice 2b-1: statement_currency passthrough and the rule-engine
++# description log line at DEBUG (outflow rows only).
++# ---------------------------------------------------------------------------
++
++class TestStatementCurrencyPassthrough(unittest.TestCase):
++    def test_raw_row_without_statement_currency_defaults_to_statement_currency(self):
++        ledger = FakeLedger({})
++        raw = [{"description": "COFFEE", "amount": 20.00, "date": "2026-01-05"}]
++        lines = raw_rows_to_import_lines(raw, ledger)
++        self.assertEqual(
++            lines[0]["statement_currency"], parser_integration.STATEMENT_CURRENCY)
++        self.assertEqual(lines[0]["statement_currency"], "CAD")
++
++    def test_raw_row_statement_currency_is_honoured(self):
++        ledger = FakeLedger({})
++        raw = [{"description": "COFFEE", "amount": 20.00, "date": "05.11.2025",
++                "account_type": "BANK", "statement_currency": "EUR"}]
++        lines = raw_rows_to_import_lines(raw, ledger)
++        self.assertEqual(lines[0]["statement_currency"], "EUR")
++
++    def test_empty_or_none_statement_currency_falls_back_to_cad(self):
++        ledger = FakeLedger({})
++        for value in (None, ""):
++            raw = [{"description": "COFFEE", "amount": 20.00,
++                    "date": "2026-01-05", "statement_currency": value}]
++            lines = raw_rows_to_import_lines(raw, ledger)
++            self.assertEqual(lines[0]["statement_currency"], "CAD", value)
++
++    def test_each_row_keeps_its_own_statement_currency(self):
++        ledger = FakeLedger({})
++        raw = [
++            {"description": "EUR ROW", "amount": 20.00, "date": "2026-01-05",
++             "statement_currency": "EUR"},
++            {"description": "USD ROW", "amount": 10.00, "date": "2026-01-05",
++             "statement_currency": "USD"},
++            {"description": "DEFAULT ROW", "amount": 5.00, "date": "2026-01-05"},
++        ]
++        lines = raw_rows_to_import_lines(raw, ledger)
++        self.assertEqual(
++            [line["statement_currency"] for line in lines],
++            ["EUR", "USD", "CAD"])
++
++
++def _rule_engine_records(caplog):
++    return [
++        record for record in caplog.records
++        if "[RULE ENGINE DEBUG]" in record.getMessage()
++    ]
++
++
++def test_rule_engine_log_line_is_debug_not_info(caplog):
++    ledger = FakeLedger({"COFFEE": "Dining"})
++    raw = [{"description": "COFFEE SHOP", "amount": 20.00, "date": "2026-01-05"}]
++    with caplog.at_level(logging.DEBUG, logger="parser_integration"):
++        lines = raw_rows_to_import_lines(raw, ledger)
++    records = _rule_engine_records(caplog)
++    assert len(records) == 1
++    assert records[0].levelno == logging.DEBUG
++    assert records[0].name == "parser_integration"
++    # The message text itself is unchanged; only the level moved.
++    assert records[0].getMessage() == (
++        "[RULE ENGINE DEBUG] Desc: 'COFFEE SHOP' | Matched: 'Dining'")
++    assert lines[0]["category_account"] == "Dining"
++
++
++def test_rule_engine_log_line_is_not_emitted_at_info(caplog):
++    ledger = FakeLedger({"COFFEE": "Dining"})
++    raw = [{"description": "COFFEE SHOP", "amount": 20.00, "date": "2026-01-05"}]
++    with caplog.at_level(logging.INFO, logger="parser_integration"):
++        raw_rows_to_import_lines(raw, ledger)
++    assert _rule_engine_records(caplog) == []
++
++
++def test_rule_engine_log_line_is_outflow_only(caplog):
++    # An inflow (bank deposit) never calls the category-rule engine and never
++    # logs the rule-engine line, even at DEBUG.
++    ledger = FakeLedger({"PAYROLL": "Income"})
++    raw = [{"description": "PAYROLL DEPOSIT", "amount": 30.00,
++            "date": "2026-01-05", "account_type": "BANK"}]
++    with caplog.at_level(logging.DEBUG, logger="parser_integration"):
++        lines = raw_rows_to_import_lines(raw, ledger)
++    assert lines[0]["direction"] == "inflow"
++    assert _rule_engine_records(caplog) == []
++
++
+ if __name__ == "__main__":

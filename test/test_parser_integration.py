@@ -14,13 +14,16 @@ Run with:
 or, if pytest is installed:
     pytest tests/
 """
+import logging
 import os
 import sys
 import unittest
 from decimal import Decimal
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import parser_integration
 from parser_integration import (
     clean_amount,
     detect_statement_type_from_text,
@@ -31,7 +34,9 @@ from parser_integration import (
     _parse_tangerine_full,
     parse_tangerine_bank_statement_text,
     _parse_tangerine_bank_statement_full,
+    parse_statement_to_transactions,
     raw_rows_to_import_lines,
+    UnsupportedStatementError,
 )
 
 
@@ -474,6 +479,323 @@ class TestRawRowsToImportLines(unittest.TestCase):
             total_dr = sum(dr for _, dr, _ in entry["lines"])
             total_cr = sum(cr for _, _, cr in entry["lines"])
             self.assertAlmostEqual(total_dr, total_cr)
+
+
+# ---------------------------------------------------------------------------
+# Local AI Slice 2a: structured failure fields
+#
+# Every skipped-line entry carries a closed `code` (the reason text is
+# unchanged) and the four unsupported sites raise UnsupportedStatementError
+# (a ValueError) with `.code == "UNSUPPORTED_FORMAT"` and the same messages.
+# ---------------------------------------------------------------------------
+
+class _FakePage:
+    def __init__(self, text):
+        self._text = text
+
+    def extract_text(self):
+        return self._text
+
+
+class _FakePdf:
+    def __init__(self, text):
+        self.pages = [_FakePage(text)]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+
+class _LedgerDouble:
+    def apply_category_rules(self, description):
+        return None
+
+
+def _fake_pdf(text):
+    """Patch pdfplumber.open so the parser sees `text` as the PDF's text."""
+    return patch.object(
+        parser_integration.pdfplumber, "open", lambda path: _FakePdf(text))
+
+
+class TestSkippedLineCodes(unittest.TestCase):
+    """The ten skipped.append sites carry the Component 7 codes."""
+
+    def test_cibc_unmatched_line(self):
+        transactions, skipped = _parse_cibc_full(
+            "garbled line that isn't a real transaction at all\n")
+        self.assertEqual(transactions, [])
+        self.assertEqual(len(skipped), 1)
+        self.assertEqual(skipped[0]["code"], "UNMATCHED_LINE")
+        self.assertEqual(
+            skipped[0]["reason"],
+            "did not match the expected CIBC transaction line format")
+
+    def test_cibc_amount_unparseable(self):
+        # The regex only captures digits, so clean_amount cannot fail on the
+        # normal path; patch it to exercise the AMOUNT_UNPARSEABLE branch.
+        with patch.object(parser_integration, "clean_amount", return_value=None):
+            transactions, skipped = _parse_cibc_full(
+                "Jan 05 Jan 06 COFFEE Dining 20.00\n")
+        self.assertEqual(transactions, [])
+        self.assertEqual(len(skipped), 1)
+        self.assertEqual(skipped[0]["code"], "AMOUNT_UNPARSEABLE")
+        self.assertEqual(
+            skipped[0]["reason"],
+            "matched the transaction format but the amount could not be parsed")
+
+    def test_tangerine_credit_stray_amount_without_date(self):
+        transactions, skipped = _parse_tangerine_full(
+            "random trailing text $45.67 with no date pair nearby\n")
+        self.assertEqual(transactions, [])
+        self.assertEqual(len(skipped), 1)
+        self.assertEqual(skipped[0]["code"], "UNMATCHED_LINE")
+        self.assertEqual(
+            skipped[0]["reason"],
+            "contains what looks like an amount but no transaction date pair "
+            "was found nearby")
+
+    def test_tangerine_credit_date_without_amount(self):
+        transactions, skipped = _parse_tangerine_full(
+            "05-Jan-2026 06-Jan-2026 SOME VENDOR WITH NO AMOUNT AT ALL\n")
+        self.assertEqual(transactions, [])
+        self.assertEqual(len(skipped), 1)
+        self.assertEqual(skipped[0]["code"], "AMOUNT_UNPARSEABLE")
+        self.assertEqual(
+            skipped[0]["reason"],
+            "found a transaction date but could not locate an amount")
+
+    def test_tangerine_credit_amount_text_not_located(self):
+        class _FakeAmountRe:
+            def search(self, text):
+                return None
+
+            def findall(self, text):
+                return ["$99.99"]
+
+        with patch.object(
+                parser_integration, "TANGERINE_AMOUNT_RE", _FakeAmountRe()):
+            transactions, skipped = _parse_tangerine_full(
+                "05-Jan-2026 06-Jan-2026 SOME VENDOR\n")
+        self.assertEqual(transactions, [])
+        self.assertEqual(len(skipped), 1)
+        self.assertEqual(skipped[0]["code"], "AMOUNT_UNPARSEABLE")
+        self.assertEqual(
+            skipped[0]["reason"],
+            "amount text could not be located within the transaction line")
+
+    def test_tangerine_credit_amount_not_parseable(self):
+        with patch.object(parser_integration, "clean_amount", return_value=None):
+            transactions, skipped = _parse_tangerine_full(
+                "05-Jan-2026 06-Jan-2026 GROCERY STORE 88.42\n")
+        self.assertEqual(transactions, [])
+        self.assertEqual(len(skipped), 1)
+        self.assertEqual(skipped[0]["code"], "AMOUNT_UNPARSEABLE")
+        self.assertEqual(
+            skipped[0]["reason"],
+            "amount text found but could not be parsed as a number")
+
+    def test_tangerine_bank_wrapped_continuation(self):
+        sample = (
+            "Transaction Date  Transaction Description  Amount($)  Balance($)\n"
+            "Opening Balance                                        1,000.00\n"
+            "18 Nov 2025       Bill Payment - Long Distance          89.99    910.01\n"
+            "Subscription Fee\n"
+        )
+        result = _parse_tangerine_bank_statement_full(sample)
+        self.assertEqual(len(result["skipped_lines"]), 1)
+        skipped = result["skipped_lines"][0]
+        self.assertEqual(skipped["code"], "WRAPPED_LINE")
+        self.assertIn("wrapped description", skipped["reason"])
+
+    def test_tangerine_bank_date_missing_amount_or_balance(self):
+        sample = (
+            "Transaction Date  Transaction Description  Amount($)  Balance($)\n"
+            "05 Nov 2025       Some transaction with only one number    200.00\n"
+        )
+        result = _parse_tangerine_bank_statement_full(sample)
+        self.assertEqual(result["transactions"], [])
+        self.assertEqual(len(result["skipped_lines"]), 1)
+        skipped = result["skipped_lines"][0]
+        self.assertEqual(skipped["code"], "AMOUNT_UNPARSEABLE")
+        self.assertIn("not both an amount and a balance", skipped["reason"])
+
+    def test_tangerine_bank_amount_not_parseable(self):
+        sample = (
+            "Transaction Date  Transaction Description  Amount($)  Balance($)\n"
+            "05 Nov 2025       COFFEE SHOP                             20.00    980.00\n"
+        )
+        with patch.object(parser_integration, "clean_amount", return_value=None):
+            result = _parse_tangerine_bank_statement_full(sample)
+        self.assertEqual(result["transactions"], [])
+        self.assertEqual(len(result["skipped_lines"]), 1)
+        skipped = result["skipped_lines"][0]
+        self.assertEqual(skipped["code"], "AMOUNT_UNPARSEABLE")
+        self.assertEqual(
+            skipped["reason"],
+            "amount text found but could not be parsed as a number")
+
+    def test_tangerine_bank_empty_or_header_description(self):
+        sample = (
+            "Transaction Date  Transaction Description  Amount($)  Balance($)\n"
+            "05 Nov 2025       20.00  980.00\n"
+        )
+        result = _parse_tangerine_bank_statement_full(sample)
+        self.assertEqual(result["transactions"], [])
+        self.assertEqual(len(result["skipped_lines"]), 1)
+        skipped = result["skipped_lines"][0]
+        self.assertEqual(skipped["code"], "UNMATCHED_LINE")
+        self.assertEqual(
+            skipped["reason"],
+            "matched date/amount/balance but description was empty or looked "
+            "like a header")
+
+
+class TestUnsupportedStatementError(unittest.TestCase):
+    def test_is_a_value_error_with_default_code(self):
+        error = UnsupportedStatementError("some message")
+        self.assertIsInstance(error, ValueError)
+        self.assertEqual(error.code, "UNSUPPORTED_FORMAT")
+        self.assertEqual(str(error), "some message")
+
+    def test_code_can_be_overridden(self):
+        error = UnsupportedStatementError("no text", code="NO_TEXT_LAYER")
+        self.assertEqual(error.code, "NO_TEXT_LAYER")
+
+    def test_unable_to_detect_bank_site(self):
+        with _fake_pdf("Hello world, nothing relevant here."):
+            with self.assertRaises(UnsupportedStatementError) as ctx:
+                parse_statement_to_transactions("x.pdf", _LedgerDouble())
+        self.assertEqual(
+            str(ctx.exception),
+            "Unable to detect bank. Please choose the bank manually.")
+        self.assertEqual(ctx.exception.code, "UNSUPPORTED_FORMAT")
+
+    def test_unable_to_detect_statement_type_site(self):
+        with _fake_pdf("CIBC"):
+            with self.assertRaises(UnsupportedStatementError) as ctx:
+                parse_statement_to_transactions("x.pdf", _LedgerDouble())
+        self.assertEqual(
+            str(ctx.exception),
+            "Unable to detect statement type. "
+            "Please choose Bank Account or Credit Card manually.")
+        self.assertEqual(ctx.exception.code, "UNSUPPORTED_FORMAT")
+
+    def test_cibc_bank_parser_not_implemented_site(self):
+        with _fake_pdf("CIBC"):
+            with self.assertRaises(UnsupportedStatementError) as ctx:
+                parse_statement_to_transactions(
+                    "x.pdf", _LedgerDouble(), bank="cibc", statement_type="bank")
+        self.assertEqual(
+            str(ctx.exception),
+            "CIBC bank statement parser not implemented yet.")
+        self.assertEqual(ctx.exception.code, "UNSUPPORTED_FORMAT")
+
+    def test_unsupported_bank_site(self):
+        with _fake_pdf("Some statement text"):
+            with self.assertRaises(UnsupportedStatementError) as ctx:
+                parse_statement_to_transactions(
+                    "x.pdf", _LedgerDouble(), bank="rbc", statement_type="bank")
+        self.assertEqual(str(ctx.exception), "Unsupported bank: rbc")
+        self.assertEqual(ctx.exception.code, "UNSUPPORTED_FORMAT")
+
+    def test_existing_value_error_callers_still_catch(self):
+        with _fake_pdf("CIBC"):
+            try:
+                parse_statement_to_transactions(
+                    "x.pdf", _LedgerDouble(), bank="cibc", statement_type="bank")
+            except ValueError as error:
+                self.assertIsInstance(error, UnsupportedStatementError)
+                self.assertEqual(error.code, "UNSUPPORTED_FORMAT")
+            else:
+                self.fail("expected a ValueError subclass")
+
+
+# ---------------------------------------------------------------------------
+# Local AI Slice 2b-1: statement_currency passthrough and the rule-engine
+# description log line at DEBUG (outflow rows only).
+# ---------------------------------------------------------------------------
+
+class TestStatementCurrencyPassthrough(unittest.TestCase):
+    def test_raw_row_without_statement_currency_defaults_to_statement_currency(self):
+        ledger = FakeLedger({})
+        raw = [{"description": "COFFEE", "amount": 20.00, "date": "2026-01-05"}]
+        lines = raw_rows_to_import_lines(raw, ledger)
+        self.assertEqual(
+            lines[0]["statement_currency"], parser_integration.STATEMENT_CURRENCY)
+        self.assertEqual(lines[0]["statement_currency"], "CAD")
+
+    def test_raw_row_statement_currency_is_honoured(self):
+        ledger = FakeLedger({})
+        raw = [{"description": "COFFEE", "amount": 20.00, "date": "05.11.2025",
+                "account_type": "BANK", "statement_currency": "EUR"}]
+        lines = raw_rows_to_import_lines(raw, ledger)
+        self.assertEqual(lines[0]["statement_currency"], "EUR")
+
+    def test_empty_or_none_statement_currency_falls_back_to_cad(self):
+        ledger = FakeLedger({})
+        for value in (None, ""):
+            raw = [{"description": "COFFEE", "amount": 20.00,
+                    "date": "2026-01-05", "statement_currency": value}]
+            lines = raw_rows_to_import_lines(raw, ledger)
+            self.assertEqual(lines[0]["statement_currency"], "CAD", value)
+
+    def test_each_row_keeps_its_own_statement_currency(self):
+        ledger = FakeLedger({})
+        raw = [
+            {"description": "EUR ROW", "amount": 20.00, "date": "2026-01-05",
+             "statement_currency": "EUR"},
+            {"description": "USD ROW", "amount": 10.00, "date": "2026-01-05",
+             "statement_currency": "USD"},
+            {"description": "DEFAULT ROW", "amount": 5.00, "date": "2026-01-05"},
+        ]
+        lines = raw_rows_to_import_lines(raw, ledger)
+        self.assertEqual(
+            [line["statement_currency"] for line in lines],
+            ["EUR", "USD", "CAD"])
+
+
+def _rule_engine_records(caplog):
+    return [
+        record for record in caplog.records
+        if "[RULE ENGINE DEBUG]" in record.getMessage()
+    ]
+
+
+def test_rule_engine_log_line_is_debug_not_info(caplog):
+    ledger = FakeLedger({"COFFEE": "Dining"})
+    raw = [{"description": "COFFEE SHOP", "amount": 20.00, "date": "2026-01-05"}]
+    with caplog.at_level(logging.DEBUG, logger="parser_integration"):
+        lines = raw_rows_to_import_lines(raw, ledger)
+    records = _rule_engine_records(caplog)
+    assert len(records) == 1
+    assert records[0].levelno == logging.DEBUG
+    assert records[0].name == "parser_integration"
+    # The message text itself is unchanged; only the level moved.
+    assert records[0].getMessage() == (
+        "[RULE ENGINE DEBUG] Desc: 'COFFEE SHOP' | Matched: 'Dining'")
+    assert lines[0]["category_account"] == "Dining"
+
+
+def test_rule_engine_log_line_is_not_emitted_at_info(caplog):
+    ledger = FakeLedger({"COFFEE": "Dining"})
+    raw = [{"description": "COFFEE SHOP", "amount": 20.00, "date": "2026-01-05"}]
+    with caplog.at_level(logging.INFO, logger="parser_integration"):
+        raw_rows_to_import_lines(raw, ledger)
+    assert _rule_engine_records(caplog) == []
+
+
+def test_rule_engine_log_line_is_outflow_only(caplog):
+    # An inflow (bank deposit) never calls the category-rule engine and never
+    # logs the rule-engine line, even at DEBUG.
+    ledger = FakeLedger({"PAYROLL": "Income"})
+    raw = [{"description": "PAYROLL DEPOSIT", "amount": 30.00,
+            "date": "2026-01-05", "account_type": "BANK"}]
+    with caplog.at_level(logging.DEBUG, logger="parser_integration"):
+        lines = raw_rows_to_import_lines(raw, ledger)
+    assert lines[0]["direction"] == "inflow"
+    assert _rule_engine_records(caplog) == []
 
 
 if __name__ == "__main__":

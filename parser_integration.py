@@ -12,6 +12,25 @@ import pdfplumber
 if TYPE_CHECKING:  # annotation-only import; keeps the module free of a runtime cycle
     from ledger import GeneralLedger
 
+
+class UnsupportedStatementError(ValueError):
+    """The deterministic statement parser cannot handle this statement.
+
+    ``code`` is the machine-readable failure-taxonomy code (Local AI Slice 2a,
+    Component 7/14). The four unsupported sites in
+    :func:`parse_statement_to_transactions` use the default
+    ``"UNSUPPORTED_FORMAT"``; later producers raise the same exception class
+    with ``"LAYOUT_UNRESOLVED"`` or ``"NO_TEXT_LAYER"``.
+
+    It subclasses :class:`ValueError` so existing ``except ValueError`` callers
+    keep working, and the four user-visible messages are unchanged.
+    """
+
+    def __init__(self, message: str, code: str = "UNSUPPORTED_FORMAT"):
+        super().__init__(message)
+        self.code = code
+
+
 def detect_statement_type_from_text(text: str) -> Optional[str]:
     """
     Try to detect whether a PDF is a bank statement or credit card statement.
@@ -156,7 +175,7 @@ def _parse_cibc_full(text: str) -> Tuple[List[Dict[str, Any]], List[Dict[str, st
 
         m = CIBC_LINE_RE.match(line)
         if not m:
-            skipped.append({"line": line, "reason": "did not match the expected CIBC transaction line format"})
+            skipped.append({"line": line, "reason": "did not match the expected CIBC transaction line format", "code": "UNMATCHED_LINE"})
             continue
 
         trans_month = m.group("trans_month")
@@ -171,7 +190,7 @@ def _parse_cibc_full(text: str) -> Tuple[List[Dict[str, Any]], List[Dict[str, st
         post_date = f"{post_month} {post_day}"
         amount = clean_amount(amount_str)
         if amount is None:
-            skipped.append({"line": line, "reason": "matched the transaction format but the amount could not be parsed"})
+            skipped.append({"line": line, "reason": "matched the transaction format but the amount could not be parsed", "code": "AMOUNT_UNPARSEABLE"})
             continue
 
         transactions.append(
@@ -239,7 +258,7 @@ def _parse_tangerine_full(text: str) -> Tuple[List[Dict[str, Any]], List[Dict[st
             # flagging every non-matching line would bury real issues in
             # noise.
             if TANGERINE_AMOUNT_RE.search(line):
-                skipped.append({"line": line, "reason": "contains what looks like an amount but no transaction date pair was found nearby"})
+                skipped.append({"line": line, "reason": "contains what looks like an amount but no transaction date pair was found nearby", "code": "UNMATCHED_LINE"})
             i += 1
             continue
 
@@ -261,7 +280,7 @@ def _parse_tangerine_full(text: str) -> Tuple[List[Dict[str, Any]], List[Dict[st
             j += 1
 
         if not amounts:
-            skipped.append({"line": line, "reason": "found a transaction date but could not locate an amount"})
+            skipped.append({"line": line, "reason": "found a transaction date but could not locate an amount", "code": "AMOUNT_UNPARSEABLE"})
             i += 1
             continue
 
@@ -275,7 +294,7 @@ def _parse_tangerine_full(text: str) -> Tuple[List[Dict[str, Any]], List[Dict[st
         # dropping the transaction entirely.
         idx = candidate_text.rfind(last_amount_str)
         if idx == -1:
-            skipped.append({"line": line, "reason": "amount text could not be located within the transaction line"})
+            skipped.append({"line": line, "reason": "amount text could not be located within the transaction line", "code": "AMOUNT_UNPARSEABLE"})
             i += 1
             continue
 
@@ -285,7 +304,7 @@ def _parse_tangerine_full(text: str) -> Tuple[List[Dict[str, Any]], List[Dict[st
 
         amount = clean_amount(last_amount_str)
         if amount is None:
-            skipped.append({"line": line, "reason": "amount text found but could not be parsed as a number"})
+            skipped.append({"line": line, "reason": "amount text found but could not be parsed as a number", "code": "AMOUNT_UNPARSEABLE"})
             i += 1
             continue
 
@@ -472,13 +491,13 @@ def _parse_tangerine_bank_statement_full(text: str) -> Dict[str, Any]:
             # Monthly" on the line above) -- something the current
             # line-by-line parser has no way to reattach to its
             # transaction. Flag it rather than silently drop it.
-            skipped.append({"line": line, "reason": "no date at the start of the line -- possibly a wrapped description continuing from the line above"})
+            skipped.append({"line": line, "reason": "no date at the start of the line -- possibly a wrapped description continuing from the line above", "code": "WRAPPED_LINE"})
             continue
 
         rest = line[dm.end():].strip()
         amounts = list(TANGERINE_BANK_AMOUNT_RE.finditer(rest))
         if len(amounts) < 2:
-            skipped.append({"line": line, "reason": "found a transaction date but not both an amount and a balance"})
+            skipped.append({"line": line, "reason": "found a transaction date but not both an amount and a balance", "code": "AMOUNT_UNPARSEABLE"})
             continue
 
         tx_amount_match = amounts[-2]
@@ -486,7 +505,7 @@ def _parse_tangerine_bank_statement_full(text: str) -> Dict[str, Any]:
         amount_str = tx_amount_match.group("amt")
         amount = clean_amount(amount_str)
         if amount is None:
-            skipped.append({"line": line, "reason": "amount text found but could not be parsed as a number"})
+            skipped.append({"line": line, "reason": "amount text found but could not be parsed as a number", "code": "AMOUNT_UNPARSEABLE"})
             continue
 
         balance = clean_amount(balance_match.group("amt"))
@@ -495,7 +514,7 @@ def _parse_tangerine_bank_statement_full(text: str) -> Dict[str, Any]:
         desc = re.sub(r"\s+", " ", desc)
 
         if not desc or desc.lower() in ["balance", "brought forward", "carried forward"]:
-            skipped.append({"line": line, "reason": "matched date/amount/balance but description was empty or looked like a header"})
+            skipped.append({"line": line, "reason": "matched date/amount/balance but description was empty or looked like a header", "code": "UNMATCHED_LINE"})
             continue
 
         date_str = f"{dm.group('day')} {dm.group('month')} {dm.group('year')}"
@@ -613,9 +632,11 @@ def raw_rows_to_import_lines(raw: List[Dict[str, Any]], ledger: "GeneralLedger")
             # Withdrawal / purchase / outflow: debit the expense category, credit the contra account.
             matched_category = ledger.apply_category_rules(desc)
 
-            # ✅ DIAGNOSTIC LOGGING: See exactly what the rule engine is doing
+            # Diagnostic logging: see exactly what the rule engine is doing.
+            # DEBUG, not INFO: the description is row text (Local AI Slice
+            # 2b-1; the harness quiets this logger for the duration of a run).
             import logging
-            logging.getLogger(__name__).info(f"[RULE ENGINE DEBUG] Desc: '{desc}' | Matched: '{matched_category}'")
+            logging.getLogger(__name__).debug(f"[RULE ENGINE DEBUG] Desc: '{desc}' | Matched: '{matched_category}'")
 
             category = matched_category or "Uncategorized Expense"
             posting_lines = [(category, abs(amount), 0.0), (contra_account, 0.0, abs(amount))]
@@ -630,7 +651,9 @@ def raw_rows_to_import_lines(raw: List[Dict[str, Any]], ledger: "GeneralLedger")
                 "amount": amount,
                 "direction": direction,
                 "lines": posting_lines,
-                "statement_currency": STATEMENT_CURRENCY,
+                # A raw row may carry its own statement currency (the
+                # template/layout currency); parsers that set none stay CAD.
+                "statement_currency": r.get("statement_currency") or STATEMENT_CURRENCY,
                 "statement_balance": r.get("balance"),
                 "balance_check": r.get("balance_check"),
                 "balance_check_detail": r.get("balance_check_detail"),
@@ -652,7 +675,9 @@ def parse_statement_to_transactions(
     diagnostics: {
         "bank": str,
         "statement_type": str,
-        "skipped_lines": [{"line": str, "reason": str}, ...],
+        "skipped_lines": [
+            {"line": str, "reason": str, "code": str}, ...
+        ],  # code: UNMATCHED_LINE | AMOUNT_UNPARSEABLE | WRAPPED_LINE
         "opening_balance": Decimal | None,
         "closing_balance": Decimal | None,
         "balance_mismatches": [ {date, description, detail}, ... ],
@@ -673,8 +698,9 @@ def parse_statement_to_transactions(
         bank = detect_bank_from_text(sample)
 
     if not bank:
-        raise ValueError(
-            "Unable to detect bank. Please choose the bank manually."
+        raise UnsupportedStatementError(
+            "Unable to detect bank. Please choose the bank manually.",
+            code="UNSUPPORTED_FORMAT",
         )
 
     bank = bank.lower()
@@ -683,9 +709,10 @@ def parse_statement_to_transactions(
         detected_type = detect_statement_type_from_text(sample)
 
         if not detected_type:
-            raise ValueError(
+            raise UnsupportedStatementError(
                 "Unable to detect statement type. "
-                "Please choose Bank Account or Credit Card manually."
+                "Please choose Bank Account or Credit Card manually.",
+                code="UNSUPPORTED_FORMAT",
             )
 
         statement_type = detected_type
@@ -701,7 +728,10 @@ def parse_statement_to_transactions(
     if bank == "cibc":
         if statement_type == "bank":
             # You can add parse_cibc_bank_statement_pdf later if needed
-            raise ValueError("CIBC bank statement parser not implemented yet.")
+            raise UnsupportedStatementError(
+                "CIBC bank statement parser not implemented yet.",
+                code="UNSUPPORTED_FORMAT",
+            )
         else:
             with pdfplumber.open(pdf_path) as pdf:
                 text = "\n".join(page.extract_text() or "" for page in pdf.pages)
@@ -725,7 +755,8 @@ def parse_statement_to_transactions(
                         text += pt + "\n"
             raw, skipped_lines = _parse_tangerine_full(text)
     else:
-        raise ValueError(f"Unsupported bank: {bank}")
+        raise UnsupportedStatementError(
+            f"Unsupported bank: {bank}", code="UNSUPPORTED_FORMAT")
 
     lines = raw_rows_to_import_lines(raw, ledger)
 

@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "tangerine_bank",
+  "bank": "tangerine",
+  "statement_type": "bank",
+  "title_markers": ["tangerine bank statement"],
+  "header": {
+    "required": ["date", "description", "amount", "balance"],
+    "forbidden": []
+  },
+  "columns": {
+    "date": ["transaction date", "date"],
+    "description": ["transaction description", "description", "details", "particulars", "memo"],
+    "amount": ["amount"],
+    "balance": ["balance"]
+  },
+  "date_formats": ["%d %b %Y"],
+  "amount_style": {
+    "decimal": ".",
+    "thousands": ",",
+    "parentheses_negative": true,
+    "currency_symbols": ["$"]
+  },
+  "sign_rule": "balance_chain",
+  "account_type": "BANK",
+  "currency": "CAD",
+  "opening_balance": ["opening balance"],
+  "closing_balance": ["closing balance"],
+  "total": []
+}

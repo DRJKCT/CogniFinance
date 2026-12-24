@@ -1,0 +1,358 @@
+﻿{
+  "id": "t_ksa0u1st",
+  "board_id": "b_rz8tp8",
+  "board_slug": "cognifinance-bug-remediation",
+  "title": "Local AI Slice 2b-2: enable the automatic statement layout fallback",
+  "description": "Implement Local AI Slice 2b-2, enabling the automatic statement layout fallback, exactly as specified in docs/designs/measurement_and_positional_extraction.md (finalised after EGM review, 2026-12-21). Approval record: the owner approved the 2b-1 harness bar report (template/positional/auto all pass; bar.pass=true; 2b-1 card t_fm6i0or9 done, handoff #212, report under _gate_tmp/slice2b/) on 2026-12-23, so the 2b-2 card is written.\n\nScope: modify pdf_import.py only, in PdfWorksheetThread.__init__: when row_source is None, build AutoRowSource with the late-bound parse_statement_to_transactions lambda (two lines: import AutoRowSource and change this default; leave _default_row_source() and PDFImportThread untouched). Flip the 2b-1 assertion in test/test_auto_row_source.py that PdfWorksheetThread's default row source is the deterministic parser so it asserts AutoRowSource; keep the compatibility PDFImportThread deterministic assertion (also pinned in test/test_row_source.py). Add app-default tests: a generic template PDF through the PdfWorksheetThread default -> prepare_worksheet rows/states/coverage/oracle; clean CIBC and clean Tangerine synthetic PDFs -> deterministic producer; a wrapped CIBC PDF under Auto Detect (bank=None, statement_type=auto) -> template rows with joined descriptions; the Tangerine credit-card total PDF -> template rows with the total; the headerless PDF -> one file error with the canonical message; the scanned PDF -> NO_TEXT_LAYER message; a CAD-base ledger with the EUR PDF -> rows Cannot post with the currency-guard reason; a parser RuntimeError still fails the file (the exploded-parser case in test_p1_import_correctness.py, c3). Update Changelog.md with the 2b-2 [Unreleased] subsection Automatic statement layout fallback. No commit; no model/OCR/new dependency; no run-log or ledger-schema change; docs/designs untouched; no other product file changed.\n\nEvidence: run the 2b-2 focused command (test/test_auto_row_source.py test/test_row_source.py test/test_import_manager_pdf_worksheet.py test/test_p1_import_correctness.py test/test_pdf_import_ids.py -q), then both gates with the production venv; record exact counts/exit codes and logs on the card (logs under _gate_tmp/slice2b2/). Exercise CUJ 3-11 semantics through the app-default path in tests or offscreen runs; the owner-facing 900x600 visual pass is a user check (note it pending, do not claim it done). No dist rebuild expected; note if no dist exists.",
+  "status": "done",
+  "priority": 1,
+  "assignee": "impl-slice2b2",
+  "reviewer": "rev-slice2",
+  "parent_id": null,
+  "acceptance": [
+    {
+      "id": "c1",
+      "text": "pdf_import.py: PdfWorksheetThread.__init__ builds AutoRowSource with the late-bound parse_statement_to_transactions lambda when row_source is None (AutoRowSource import + default change only); _default_row_source() and PDFImportThread are unchanged; no other product file changed"
+    },
+    {
+      "id": "c2",
+      "text": "test_auto_row_source.py: the 2b-1 default-source assertion is flipped to assert AutoRowSource; the PDFImportThread deterministic assertion is kept (test_row_source.py unchanged); test_import_manager_pdf_worksheet.py and test_p1_import_correctness.py stay green"
+    },
+    {
+      "id": "c3",
+      "text": "app-default tests added and green: generic template PDF -> worksheet rows/states/coverage/oracle; clean CIBC and clean Tangerine -> deterministic producer; wrapped CIBC under Auto Detect (bank=None, statement_type=auto) -> template rows with joined descriptions; Tangerine credit-card total -> template rows with total; headerless -> canonical file error; scanned -> NO_TEXT_LAYER message"
+    },
+    {
+      "id": "c4",
+      "text": "CAD-base ledger + EUR PDF through the app default -> rows Cannot post with the currency-guard reason; a parser RuntimeError still fails the file (exploded-parser c3 case); no wrong-format files reach the worksheet"
+    },
+    {
+      "id": "c5",
+      "text": "Changelog.md [Unreleased] subsection Automatic statement layout fallback; no APP_VERSION bump; no commit; no model/OCR/new dependency; no run-log or ledger-schema change; docs/designs untouched"
+    },
+    {
+      "id": "c6",
+      "text": "2b-2 focused command + both gates green with counts/exit codes on the card; CUJ 3-11 app-path checks recorded; the 900x600 visual pass noted as pending user check (not claimed done)"
+    }
+  ],
+  "requires_tests": true,
+  "review_required": true,
+  "claim": null,
+  "implementer": "impl-slice2b2",
+  "attempt": 1,
+  "rework_count": 0,
+  "blocked_reason": null,
+  "last_review_feedback": null,
+  "tags": [
+    "local-ai",
+    "import",
+    "slice-2b2"
+  ],
+  "repo_path": null,
+  "workdir": null,
+  "branch": null,
+  "rev": 9,
+  "created_at": "2026-12-24T02:23:41.878Z",
+  "updated_at": "2026-12-24T03:13:11.368Z",
+  "archived_at": null,
+  "open_children": 0,
+  "open_dependencies": 0,
+  "children": [],
+  "dependencies": [
+    {
+      "id": "t_fm6i0or9",
+      "title": "Local AI Slice 2b-1: positional extraction, templates, worksheet total and currency checks",
+      "status": "done",
+      "assignee": "impl-slice2b"
+    }
+  ],
+  "dependents": [],
+  "handoffs": [
+    {
+      "id": 213,
+      "task_id": "t_ksa0u1st",
+      "attempt": 1,
+      "phase": "implement",
+      "actor": "impl-slice2b2",
+      "verdict": null,
+      "summary": "Implemented 2b-2 default flip. Files changed: pdf_import.py (import AutoRowSource; PdfWorksheetThread.__init__ builds AutoRowSource with the late-bound parse_statement_to_transactions lambda when row_source is None; _default_row_source() and PDFImportThread untouched); test/test_auto_row_source.py (2b-1 default-source assertion flipped to AutoRowSource; PDFImportThread/_default_row_source deterministic assertions kept; late-bound seam test now expects AutoRowSource's copied diagnostics with producer=deterministic; 11 app-default tests added covering CUJ 3-9, CUJ 11 and parser RuntimeError); Changelog.md [Unreleased] subsection Automatic",
+      "acceptance": [
+        {
+          "criterion_id": "c1",
+          "met": true,
+          "note": "implementer reports met"
+        },
+        {
+          "criterion_id": "c2",
+          "met": true,
+          "note": "implementer reports met"
+        },
+        {
+          "criterion_id": "c3",
+          "met": true,
+          "note": "implementer reports met"
+        },
+        {
+          "criterion_id": "c4",
+          "met": true,
+          "note": "implementer reports met"
+        },
+        {
+          "criterion_id": "c5",
+          "met": true,
+          "note": "implementer reports met"
+        },
+        {
+          "criterion_id": "c6",
+          "met": true,
+          "note": "implementer reports met"
+        }
+      ],
+      "tests": [
+        {
+          "command": "pytest 2b-2 focused: test_auto_row_source.py test_row_source.py test_import_manager_pdf_worksheet.py test_p1_import_correctness.py test_pdf_import_ids.py -q",
+          "status": "pass",
+          "output": "136 passed, exit 0, 14.48s; log _gate_tmp/slice2b2/focused.log"
+        },
+        {
+          "command": "pytest test -q --ignore=test/ui",
+          "status": "pass",
+          "output": "1931 passed, 35 skipped, 4 subtests passed, exit 0, 381.42s; log _gate_tmp/slice2b2/gate1.log"
+        },
+        {
+          "command": "pytest test/ui -q",
+          "status": "pass",
+          "output": "569 passed, exit 0, 413.89s; log _gate_tmp/slice2b2/gate2.log"
+        }
+      ],
+      "artifacts": [
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2b2/focused.log",
+          "note": "2b-2 focused command: 136 passed, exit 0"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2b2/gate1.log",
+          "note": "gate 1 (test -q --ignore=test/ui): 1931 passed, 35 skipped, 4 subtests passed, exit 0"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2b2/gate2.log",
+          "note": "gate 2 (test/ui -q): 569 passed, exit 0"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2b2/evidence.md",
+          "note": "CUJ 3-11 app-default mapping, hash comparison, pending user checks"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2b2/red_focused.log",
+          "note": "red run before flip: 11 failed, 45 passed, exit 1"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2b2/green_auto_row_source.log",
+          "note": "green after flip: 56 passed, exit 0"
+        },
+        {
+          "kind": "file",
+          "ref": "_gate_tmp/slice2b2/cuj10_harness.log",
+          "note": "CUJ 10 harness re-run: Bar pass=true, exit 0"
+        }
+      ],
+      "created_at": "2026-12-24T02:42:50.699Z"
+    },
+    {
+      "id": 214,
+      "task_id": "t_ksa0u1st",
+      "attempt": 1,
+      "phase": "review",
+      "actor": "rev-slice2",
+      "verdict": "approved",
+      "summary": "Reviewed against c1-c6; all met: two-hunk pdf_import.py default flip verified by reverse-patch hash, 11 app-default CUJ tests plus focused, gate1, gate2 green and harness bar.pass=true; 900x600 visual pass pending user check as stated.",
+      "acceptance": [
+        {
+          "criterion_id": "c1",
+          "verified": true,
+          "evidence": "Reviewed against c1-c6. Independent runs on current tree: focused 136 passed exit 0 (12.86s); gate1 1931 passed/35 skipped/4 subtests exit 0 (380.54s); gate2 569 passed exit 0 (428.08s). pdf_import.py: reverse-applying the two hunks (AutoRowSource import + default block) reproduces pre-edit SHA-256 97975DC5..., proving the only product delta; _default_row_source and PDFImportThread untouched. Mtime scan after 21:00: only pdf_import.py, Changelog.md, test/test_auto_row_source.py; hash manifests current==after and before!=after only those three; docs/designs hashes and mtime unchanged; the four unchanged tests unchanged and green. 11 new app-default tests drive PdfWorksheetThread default -> prepare_worksheet and assert rows/states/coverage/census/oracle/posting for CUJ 3-9, CUJ 11 and parser RuntimeError PARSE_ERROR with zero rows; default-source assertion flipped to AutoRowSource with compatibility and _default_row_source deterministic assertions kept; late-bound seam asserted. Harness rerun exit 0, Bar pass=true: template/positional/auto 397/397, 0 silent-wrong, states 376/18/3, auto census 13 ok/1 unknown, deterministic baseline unchanged. CUJ 3-9 and 11 automated, CUJ 10 harness; 900x600 visual pass, manual re-import UI and manual walkthrough honestly marked pending user checks (not claimed done); Already imported asserted in CUJ 3 test after reconciled re-import and pinned by existing test_pdf_import_ids. Accepted deviations: seam test now expects AutoRowSource copied diagnostics producer=deterministic (identity/no-copy still pinned); red 11 failed/45 passed before flip, green 56 passed after. No stray root artifacts, .git stub no commit, no dist."
+        },
+        {
+          "criterion_id": "c2",
+          "verified": true,
+          "evidence": "Reviewed against c1-c6. Independent runs on current tree: focused 136 passed exit 0 (12.86s); gate1 1931 passed/35 skipped/4 subtests exit 0 (380.54s); gate2 569 passed exit 0 (428.08s). pdf_import.py: reverse-applying the two hunks (AutoRowSource import + default block) reproduces pre-edit SHA-256 97975DC5..., proving the only product delta; _default_row_source and PDFImportThread untouched. Mtime scan after 21:00: only pdf_import.py, Changelog.md, test/test_auto_row_source.py; hash manifests current==after and before!=after only those three; docs/designs hashes and mtime unchanged; the four unchanged tests unchanged and green. 11 new app-default tests drive PdfWorksheetThread default -> prepare_worksheet and assert rows/states/coverage/census/oracle/posting for CUJ 3-9, CUJ 11 and parser RuntimeError PARSE_ERROR with zero rows; default-source assertion flipped to AutoRowSource with compatibility and _default_row_source deterministic assertions kept; late-bound seam asserted. Harness rerun exit 0, Bar pass=true: template/positional/auto 397/397, 0 silent-wrong, states 376/18/3, auto census 13 ok/1 unknown, deterministic baseline unchanged. CUJ 3-9 and 11 automated, CUJ 10 harness; 900x600 visual pass, manual re-import UI and manual walkthrough honestly marked pending user checks (not claimed done); Already imported asserted in CUJ 3 test after reconciled re-import and pinned by existing test_pdf_import_ids. Accepted deviations: seam test now expects AutoRowSource copied diagnostics producer=deterministic (identity/no-copy still pinned); red 11 failed/45 passed before flip, green 56 passed after. No stray root artifacts, .git stub no commit, no dist."
+        },
+        {
+          "criterion_id": "c3",
+          "verified": true,
+          "evidence": "Reviewed against c1-c6. Independent runs on current tree: focused 136 passed exit 0 (12.86s); gate1 1931 passed/35 skipped/4 subtests exit 0 (380.54s); gate2 569 passed exit 0 (428.08s). pdf_import.py: reverse-applying the two hunks (AutoRowSource import + default block) reproduces pre-edit SHA-256 97975DC5..., proving the only product delta; _default_row_source and PDFImportThread untouched. Mtime scan after 21:00: only pdf_import.py, Changelog.md, test/test_auto_row_source.py; hash manifests current==after and before!=after only those three; docs/designs hashes and mtime unchanged; the four unchanged tests unchanged and green. 11 new app-default tests drive PdfWorksheetThread default -> prepare_worksheet and assert rows/states/coverage/census/oracle/posting for CUJ 3-9, CUJ 11 and parser RuntimeError PARSE_ERROR with zero rows; default-source assertion flipped to AutoRowSource with compatibility and _default_row_source deterministic assertions kept; late-bound seam asserted. Harness rerun exit 0, Bar pass=true: template/positional/auto 397/397, 0 silent-wrong, states 376/18/3, auto census 13 ok/1 unknown, deterministic baseline unchanged. CUJ 3-9 and 11 automated, CUJ 10 harness; 900x600 visual pass, manual re-import UI and manual walkthrough honestly marked pending user checks (not claimed done); Already imported asserted in CUJ 3 test after reconciled re-import and pinned by existing test_pdf_import_ids. Accepted deviations: seam test now expects AutoRowSource copied diagnostics producer=deterministic (identity/no-copy still pinned); red 11 failed/45 passed before flip, green 56 passed after. No stray root artifacts, .git stub no commit, no dist."
+        },
+        {
+          "criterion_id": "c4",
+          "verified": true,
+          "evidence": "Reviewed against c1-c6. Independent runs on current tree: focused 136 passed exit 0 (12.86s); gate1 1931 passed/35 skipped/4 subtests exit 0 (380.54s); gate2 569 passed exit 0 (428.08s). pdf_import.py: reverse-applying the two hunks (AutoRowSource import + default block) reproduces pre-edit SHA-256 97975DC5..., proving the only product delta; _default_row_source and PDFImportThread untouched. Mtime scan after 21:00: only pdf_import.py, Changelog.md, test/test_auto_row_source.py; hash manifests current==after and before!=after only those three; docs/designs hashes and mtime unchanged; the four unchanged tests unchanged and green. 11 new app-default tests drive PdfWorksheetThread default -> prepare_worksheet and assert rows/states/coverage/census/oracle/posting for CUJ 3-9, CUJ 11 and parser RuntimeError PARSE_ERROR with zero rows; default-source assertion flipped to AutoRowSource with compatibility and _default_row_source deterministic assertions kept; late-bound seam asserted. Harness rerun exit 0, Bar pass=true: template/positional/auto 397/397, 0 silent-wrong, states 376/18/3, auto census 13 ok/1 unknown, deterministic baseline unchanged. CUJ 3-9 and 11 automated, CUJ 10 harness; 900x600 visual pass, manual re-import UI and manual walkthrough honestly marked pending user checks (not claimed done); Already imported asserted in CUJ 3 test after reconciled re-import and pinned by existing test_pdf_import_ids. Accepted deviations: seam test now expects AutoRowSource copied diagnostics producer=deterministic (identity/no-copy still pinned); red 11 failed/45 passed before flip, green 56 passed after. No stray root artifacts, .git stub no commit, no dist."
+        },
+        {
+          "criterion_id": "c5",
+          "verified": true,
+          "evidence": "Reviewed against c1-c6. Independent runs on current tree: focused 136 passed exit 0 (12.86s); gate1 1931 passed/35 skipped/4 subtests exit 0 (380.54s); gate2 569 passed exit 0 (428.08s). pdf_import.py: reverse-applying the two hunks (AutoRowSource import + default block) reproduces pre-edit SHA-256 97975DC5..., proving the only product delta; _default_row_source and PDFImportThread untouched. Mtime scan after 21:00: only pdf_import.py, Changelog.md, test/test_auto_row_source.py; hash manifests current==after and before!=after only those three; docs/designs hashes and mtime unchanged; the four unchanged tests unchanged and green. 11 new app-default tests drive PdfWorksheetThread default -> prepare_worksheet and assert rows/states/coverage/census/oracle/posting for CUJ 3-9, CUJ 11 and parser RuntimeError PARSE_ERROR with zero rows; default-source assertion flipped to AutoRowSource with compatibility and _default_row_source deterministic assertions kept; late-bound seam asserted. Harness rerun exit 0, Bar pass=true: template/positional/auto 397/397, 0 silent-wrong, states 376/18/3, auto census 13 ok/1 unknown, deterministic baseline unchanged. CUJ 3-9 and 11 automated, CUJ 10 harness; 900x600 visual pass, manual re-import UI and manual walkthrough honestly marked pending user checks (not claimed done); Already imported asserted in CUJ 3 test after reconciled re-import and pinned by existing test_pdf_import_ids. Accepted deviations: seam test now expects AutoRowSource copied diagnostics producer=deterministic (identity/no-copy still pinned); red 11 failed/45 passed before flip, green 56 passed after. No stray root artifacts, .git stub no commit, no dist."
+        },
+        {
+          "criterion_id": "c6",
+          "verified": true,
+          "evidence": "Reviewed against c1-c6. Independent runs on current tree: focused 136 passed exit 0 (12.86s); gate1 1931 passed/35 skipped/4 subtests exit 0 (380.54s); gate2 569 passed exit 0 (428.08s). pdf_import.py: reverse-applying the two hunks (AutoRowSource import + default block) reproduces pre-edit SHA-256 97975DC5..., proving the only product delta; _default_row_source and PDFImportThread untouched. Mtime scan after 21:00: only pdf_import.py, Changelog.md, test/test_auto_row_source.py; hash manifests current==after and before!=after only those three; docs/designs hashes and mtime unchanged; the four unchanged tests unchanged and green. 11 new app-default tests drive PdfWorksheetThread default -> prepare_worksheet and assert rows/states/coverage/census/oracle/posting for CUJ 3-9, CUJ 11 and parser RuntimeError PARSE_ERROR with zero rows; default-source assertion flipped to AutoRowSource with compatibility and _default_row_source deterministic assertions kept; late-bound seam asserted. Harness rerun exit 0, Bar pass=true: template/positional/auto 397/397, 0 silent-wrong, states 376/18/3, auto census 13 ok/1 unknown, deterministic baseline unchanged. CUJ 3-9 and 11 automated, CUJ 10 harness; 900x600 visual pass, manual re-import UI and manual walkthrough honestly marked pending user checks (not claimed done); Already imported asserted in CUJ 3 test after reconciled re-import and pinned by existing test_pdf_import_ids. Accepted deviations: seam test now expects AutoRowSource copied diagnostics producer=deterministic (identity/no-copy still pinned); red 11 failed/45 passed before flip, green 56 passed after. No stray root artifacts, .git stub no commit, no dist."
+        }
+      ],
+      "tests": [
+        {
+          "command": "pytest 2b-2 focused: test_auto_row_source.py test_row_source.py test_import_manager_pdf_worksheet.py test_p1_import_correctness.py test_pdf_import_ids.py -q",
+          "status": "pass",
+          "output": "136 passed, 20 warnings in 12.86s, exit 0; _gate_tmp/rev_slice2c_focused.log"
+        },
+        {
+          "command": "pytest test -q --ignore=test/ui",
+          "status": "pass",
+          "output": "1931 passed, 35 skipped, 368 warnings, 4 subtests passed in 380.54s, exit 0; _gate_tmp/rev_slice2c_gate1.log"
+        },
+        {
+          "command": "pytest test/ui -q",
+          "status": "pass",
+          "output": "569 passed, 3 warnings in 428.08s, exit 0; _gate_tmp/rev_slice2c_gate2.log"
+        }
+      ],
+      "artifacts": [],
+      "created_at": "2026-12-24T03:12:21.984Z"
+    }
+  ],
+  "comments": [
+    {
+      "id": 113,
+      "task_id": "t_ksa0u1st",
+      "actor": "impl-slice2b2",
+      "body": "Green-gate confirmation re-run on the unchanged tree (changed-file hashes identical to the tested values: pdf_import.py 0002D0E6..., Changelog.md 4D0A58BF..., test/test_auto_row_source.py 399F9C5B...; the original logs already post-dated the last edit). Fresh logs under _gate_tmp/slice2b2/: focused_confirm.log -> focused command 136 passed, exit 0 (14.32s); gate1_confirm.log -> pytest test -q --ignore=test/ui 1931 passed, 35 skipped, 4 subtests passed, exit 0 (384.33s); gate2_confirm.log -> pytest test/ui -q 569 passed, exit 0 (415.25s). No files changed since submission; card remains in review for rev-slice2.",
+      "created_at": "2026-12-24T02:57:08.003Z"
+    }
+  ],
+  "events": [
+    {
+      "id": 834,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_ksa0u1st",
+      "actor": "lead",
+      "type": "dependency_added",
+      "data": {
+        "depends_on_id": "t_fm6i0or9"
+      },
+      "created_at": "2026-12-24T02:23:41.878Z"
+    },
+    {
+      "id": 835,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_ksa0u1st",
+      "actor": "lead",
+      "type": "task_created",
+      "data": {
+        "title": "statement",
+        "status": "todo",
+        "parent_id": null
+      },
+      "created_at": "2026-12-24T02:23:41.878Z"
+    },
+    {
+      "id": 836,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_ksa0u1st",
+      "actor": "lead",
+      "type": "task_ready",
+      "data": {
+        "from": "todo",
+        "to": "ready"
+      },
+      "created_at": "2026-12-24T02:23:41.878Z"
+    },
+    {
+      "id": 837,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_ksa0u1st",
+      "actor": "lead",
+      "type": "task_updated",
+      "data": {
+        "fields": [
+          "description"
+        ]
+      },
+      "created_at": "2026-12-24T02:23:53.355Z"
+    },
+    {
+      "id": 838,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_ksa0u1st",
+      "actor": "impl-slice2b2",
+      "type": "claimed",
+      "data": {
+        "claim_id": "cl_zci52z88",
+        "expires_at": "2026-12-24T02:44:05.974Z"
+      },
+      "created_at": "2026-12-24T02:24:05.974Z"
+    },
+    {
+      "id": 839,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_ksa0u1st",
+      "actor": "impl-slice2b2",
+      "type": "submitted_for_review",
+      "data": {
+        "attempt": 1
+      },
+      "created_at": "2026-12-24T02:42:50.699Z"
+    },
+    {
+      "id": 840,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_ksa0u1st",
+      "actor": "impl-slice2b2",
+      "type": "commented",
+      "data": {
+        "comment_id": 113
+      },
+      "created_at": "2026-12-24T02:57:08.004Z"
+    },
+    {
+      "id": 841,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_ksa0u1st",
+      "actor": "rev-slice2",
+      "type": "review_claimed",
+      "data": {
+        "claim_id": "cl_dn22zb5y",
+        "expires_at": "2026-12-24T03:17:32.359Z"
+      },
+      "created_at": "2026-12-24T02:57:32.359Z"
+    },
+    {
+      "id": 842,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_ksa0u1st",
+      "actor": "rev-slice2",
+      "type": "approved",
+      "data": {
+        "attempt": 1
+      },
+      "created_at": "2026-12-24T03:12:21.984Z"
+    },
+    {
+      "id": 843,
+      "board_id": "b_rz8tp8",
+      "task_id": "t_ksa0u1st",
+      "actor": "lead",
+      "type": "task_updated",
+      "data": {
+        "fields": [
+          "title"
+        ]
+      },
+      "created_at": "2026-12-24T03:13:11.368Z"
+    }
+  ]
+}

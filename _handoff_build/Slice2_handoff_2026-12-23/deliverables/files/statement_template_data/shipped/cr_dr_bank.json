@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "cr_dr_bank",
+  "bank": null,
+  "statement_type": "bank",
+  "title_markers": ["bank statement"],
+  "header": {
+    "required": ["date", "description", "amount"],
+    "forbidden": ["balance"]
+  },
+  "columns": {
+    "date": ["date", "transaction date", "trans date"],
+    "description": ["description", "details", "particulars", "memo"],
+    "amount": ["amount"]
+  },
+  "date_formats": ["%Y-%m-%d"],
+  "amount_style": {
+    "decimal": ".",
+    "thousands": ",",
+    "parentheses_negative": true,
+    "currency_symbols": ["$"]
+  },
+  "sign_rule": "cr_dr",
+  "account_type": "BANK",
+  "currency": "CAD",
+  "opening_balance": [],
+  "closing_balance": [],
+  "total": []
+}

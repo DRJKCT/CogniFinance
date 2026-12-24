@@ -1,0 +1,26 @@
+{
+  "corpus_id": "private_inside",
+  "documents": [
+    {
+      "bank": "cibc",
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/cibc_credit_clean.pdf",
+      "id": "cibc_credit_clean",
+      "labels": "labels/cibc_credit_clean.json",
+      "layout": "cibc_credit_card",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "ac8c4be4cc694b1e71175d28c777bdb4c238228112b1d658654fffde1d0620f9",
+      "statement_type": "credit_card",
+      "synthetic": false,
+      "tags": [
+        "cibc",
+        "credit_card",
+        "clean"
+      ],
+      "truth_rows": 3
+    }
+  ],
+  "schema_version": 1
+}

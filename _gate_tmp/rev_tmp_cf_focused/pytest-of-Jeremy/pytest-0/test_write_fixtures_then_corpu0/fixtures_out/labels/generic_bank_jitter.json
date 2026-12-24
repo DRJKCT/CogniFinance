@@ -1,0 +1,46 @@
+{
+  "closing_balance": "950.00",
+  "document_id": "generic_bank_jitter",
+  "expected_candidates": 4,
+  "opening_balance": "1000.00",
+  "oracle": "balance_chain",
+  "rows": [
+    {
+      "amount": "-20.00",
+      "balance": "980.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-05",
+      "description": "COFFEE SHOP",
+      "direction": "outflow",
+      "index": 0
+    },
+    {
+      "amount": "-45.00",
+      "balance": "935.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-08",
+      "description": "GROCERY STORE",
+      "direction": "outflow",
+      "index": 1
+    },
+    {
+      "amount": "30.00",
+      "balance": "965.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-12",
+      "description": "PAYROLL DEPOSIT",
+      "direction": "inflow",
+      "index": 2
+    },
+    {
+      "amount": "-15.00",
+      "balance": "950.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-20",
+      "description": "TRANSIT PASS",
+      "direction": "outflow",
+      "index": 3
+    }
+  ],
+  "schema_version": 1
+}

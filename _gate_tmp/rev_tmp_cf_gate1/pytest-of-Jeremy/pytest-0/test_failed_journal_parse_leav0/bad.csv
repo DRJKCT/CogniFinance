@@ -1,0 +1,3 @@
+Date,Description,Account Name,Account Type,Debit (base),Credit (base),Currency,Native Debit,Native Credit,FX Rate,FX Rate Date,FX Rate Source,Base Currency,Account Label
+2026-01-02,first,Brand New Account,Asset,5.00,,,,,,,,,
+2026-01-03,bad rate,Checking Account,Asset,5.00,,USD,5.00,,not-a-rate,2026-01-03,manual,,

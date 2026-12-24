@@ -1,0 +1,1 @@
+Corpus valid: cognifinance_statements_synthetic_v1 — 16 documents, digest 36c40f7e8409e44e04c6e49f35ff7953e6a8357688167c41e178c2c2fc4fcf12

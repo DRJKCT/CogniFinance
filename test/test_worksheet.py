@@ -43,6 +43,7 @@ from worksheet import (
     postable_keys,
     prepare_worksheet,
     primary_action,
+    recompute_statement_total,
     validate_after_edit,
 )
 
@@ -1287,3 +1288,781 @@ def test_build_review_dict_uses_post_cancelled_and_no_error(tmp_path):
     assert split["error"] is None and legacy["error"] is None
     assert split["not_posted"] == [] and legacy["rejected_by_ledger"] == []
     assert split["accepted"] == 1 and split["unverified_count"] == 1
+
+
+# ===========================================================================
+# Local AI Slice 2b-1: statement_total (prepare, recompute, post guard) and
+# the base-currency guard through the worksheet
+# ===========================================================================
+
+TOTAL_121 = (
+    "Statement total does not match the rows read: printed 121.00, "
+    "rows sum to 120.00."
+)
+TOTAL_UNCHECKABLE = (
+    "Statement total could not be checked: a row could not be read."
+)
+GUARD_EUR_CAD = (
+    "This statement is in EUR, but the ledger's base currency is CAD. "
+    "Posting would label the amounts with the wrong currency."
+)
+GUARD_CAD_USD = (
+    "This statement is in CAD, but the ledger's base currency is USD. "
+    "Posting would label the amounts with the wrong currency."
+)
+
+
+def _charge(description="COFFEE SHOP", amount="20.00", date="2025-11-05",
+            **extra):
+    """A credit-card charge row: positive amount, outflow, contra Credit Card.
+
+    This is the shape ``raw_rows_to_import_lines`` produces for a credit-card
+    statement: a positive printed charge becomes a positive amount and posts
+    as an outflow.  A positive amount is what a printed purchase total sums.
+    """
+    value = abs(D(str(amount)))
+    tx = {
+        "date": date,
+        "description": description,
+        "amount": value,
+        "lines": [("Uncategorized Expense", value, D("0.00")),
+                  ("Credit Card", D("0.00"), value)],
+        "contra_account": "Credit Card",
+        "direction": "outflow",
+    }
+    tx.update(extra)
+    return tx
+
+
+def _three_charges(amounts=("20.00", "30.00", "70.00")):
+    descriptions = ("COFFEE SHOP", "GROCERY STORE", "TRANSIT PASS")
+    dates = ("2025-11-05", "2025-11-08", "2025-11-12")
+    return [
+        _charge(description, amount, date=date)
+        for description, amount, date in zip(descriptions, amounts, dates)
+    ]
+
+
+def _total_diag(declared="120.00", rows_on_document=3, **extra):
+    diag = {
+        "skipped_lines": [],
+        "balance_mismatches": [],
+        "oracle": "statement_total",
+        "declared_total": D(str(declared)),
+        "rows_on_document": rows_on_document,
+    }
+    diag.update(extra)
+    return diag
+
+
+class _NamedSource(_Source):
+    """A scripted source carrying a producer name, like the real row sources."""
+
+    producer_name = "deterministic"
+
+
+class _ProducerSource(_Source):
+    producer_name = "deterministic"
+
+
+class _UnnamedSource(_Source):
+    pass
+
+
+# --- prepare: FileRecord fields and the stated-total override -------------
+
+def test_prepare_statement_total_matched_stores_fields_and_keeps_unverified(tmp_path):
+    gl = _fresh(tmp_path / "total_matched.db")
+    path = _file(tmp_path, "card.pdf", b"card matched total")
+    source = _Source({"card.pdf": (
+        _three_charges(),
+        _total_diag("120.00", producer="template:generic_credit_card_columns"),
+    )})
+
+    data = prepare_worksheet([path], gl, source)
+
+    record = data.files[0]
+    assert record.oracle == "statement_total"
+    assert record.declared_total == D("120.00")
+    assert record.rows_total == D("120.00")
+    assert record.statement_total_ok is True
+    assert record.producer == "template:generic_credit_card_columns"
+    assert record.failure_code is None
+    # A matching whole-file total is a sum check, never per-row proof.
+    assert [row.state for row in data.rows] == [UNVERIFIED, UNVERIFIED, UNVERIFIED]
+    assert all(row.reasons == () for row in data.rows)
+    assert all(row.total_rejected is False for row in data.rows)
+    assert default_selected_keys(data) == ["0:0", "0:1", "0:2"]
+    assert postable_keys(data) == ["0:0", "0:1", "0:2"]
+
+
+def test_prepare_statement_total_mismatch_makes_every_postable_row_cannot_post(
+        tmp_path):
+    gl = _fresh(tmp_path / "total_mismatch.db")
+    path = _file(tmp_path, "card.pdf", b"card mismatch total")
+    source = _Source({"card.pdf": (
+        _three_charges(), _total_diag("121.00"))})
+
+    data = prepare_worksheet([path], gl, source)
+
+    record = data.files[0]
+    assert record.oracle == "statement_total"
+    assert record.declared_total == D("121.00")
+    assert record.rows_total == D("120.00")
+    assert record.statement_total_ok is False
+    for row in data.rows:
+        assert row.state == REJECTED
+        assert row.reasons == (TOTAL_121,)
+        assert row.total_rejected is True
+    assert postable_keys(data) == []
+    assert default_selected_keys(data) == []
+
+
+def test_prepare_statement_total_mismatch_leaves_own_rule_failures_alone(tmp_path):
+    gl = _fresh(tmp_path / "total_own_rule.db")
+    path = _file(tmp_path, "card.pdf", b"card own-rule + total")
+    rows = _three_charges() + [
+        _charge("BAD DATE ROW", "10.00", date="05/01/2026")]
+    source = _Source({"card.pdf": (
+        rows, _total_diag("121.00", rows_on_document=4))})
+
+    data = prepare_worksheet([path], gl, source)
+
+    record = data.files[0]
+    # All non-dropped rows have Decimal amounts, so the sum is 130.00.
+    assert record.rows_total == D("130.00")
+    assert record.statement_total_ok is False
+    reason = (
+        "Statement total does not match the rows read: printed 121.00, "
+        "rows sum to 130.00."
+    )
+    for row in data.rows[:3]:
+        assert row.state == REJECTED
+        assert row.reasons == (reason,)
+        assert row.total_rejected is True
+    bad = data.rows[3]
+    assert bad.state == REJECTED
+    assert bad.reasons == ("Date could not be read: '05/01/2026'",)
+    assert bad.total_rejected is False
+
+
+def test_prepare_statement_total_never_ready_even_with_balance_check_ok(tmp_path):
+    gl = _fresh(tmp_path / "total_never_ready.db")
+    path = _file(tmp_path, "card.pdf", b"card balance flags under total")
+    rows = [
+        _charge("CLEAN", "20.00", date="2025-11-05", balance_check="ok"),
+        _charge("MISMATCH", "30.00", date="2025-11-06",
+                balance_check="mismatch", balance_check_detail="off by 5.00"),
+        _charge("PLAIN", "70.00", date="2025-11-07", balance_check="unverified"),
+    ]
+    source = _Source({"card.pdf": (rows, _total_diag("120.00"))})
+
+    data = prepare_worksheet([path], gl, source)
+
+    # A matching sum never creates Ready: only a balance_chain row with
+    # balance_check == "ok" is Ready.  A row that also carries a balance
+    # mismatch stays Needs a check.
+    states = [row.state for row in data.rows]
+    assert states == [UNVERIFIED, NEEDS_CHECK, UNVERIFIED]
+    assert all(row.total_rejected is False for row in data.rows)
+    assert data.files[0].statement_total_ok is True
+
+
+def test_prepare_statement_total_with_an_unreadable_amount_is_uncheckable(tmp_path):
+    gl = _fresh(tmp_path / "total_incomplete.db")
+    path = _file(tmp_path, "card.pdf", b"card unreadable amount")
+    rows = [
+        _charge("GOOD ROW", "20.00", date="2025-11-05"),
+        _charge("BAD AMOUNT", "10.00", date="2025-11-06"),
+    ]
+    rows[1]["amount"] = "not-a-number"
+    source = _Source({"card.pdf": (
+        rows, _total_diag("30.00", rows_on_document=2))})
+
+    data = prepare_worksheet([path], gl, source)
+
+    record = data.files[0]
+    # rows_total is the sum of the readable non-dropped amounts, and the file
+    # is not complete, so the total could not be checked.
+    assert record.rows_total == D("20.00")
+    assert record.statement_total_ok is False
+    good, bad = data.rows
+    assert good.state == REJECTED
+    assert good.reasons == (TOTAL_UNCHECKABLE,)
+    assert good.total_rejected is True
+    assert bad.state == REJECTED
+    assert bad.reasons == ("Amount could not be read: 'not-a-number'",)
+    assert bad.total_rejected is False
+
+
+def test_prepare_declared_total_without_statement_total_oracle_falls_back(tmp_path):
+    gl = _fresh(tmp_path / "total_fallback.db")
+    # oracle == "statement_total" with no (or an unreadable) declared total
+    # falls back to "none": no whole-file check is performed or claimed.
+    for declared in (None, "not-a-number", ""):
+        path = _file(tmp_path, f"card_{declared}.pdf", f"bytes {declared}".encode())
+        diagnostics = {
+            "skipped_lines": [], "balance_mismatches": [],
+            "oracle": "statement_total", "declared_total": declared,
+        }
+        source = _Source({os.path.basename(path): (
+            _three_charges(), diagnostics)})
+        data = prepare_worksheet([path], gl, source)
+        record = data.files[0]
+        assert record.oracle == "none", declared
+        assert record.declared_total is None
+        assert record.rows_total is None
+        assert record.statement_total_ok is None
+        assert [row.state for row in data.rows] == [UNVERIFIED] * 3
+        assert all(row.total_rejected is False for row in data.rows)
+
+
+def test_prepare_unknown_oracle_falls_back_to_none(tmp_path):
+    gl = _fresh(tmp_path / "oracle_unknown.db")
+    path = _file(tmp_path, "weird.pdf", b"unknown oracle")
+    source = _Source({"weird.pdf": (
+        [_outflow("Shop", "20.00", balance_check="ok")],
+        {"oracle": "magic", "rows_on_document": 1})})
+    data = prepare_worksheet([path], gl, source)
+    record = data.files[0]
+    assert record.oracle == "none"
+    assert record.statement_total_ok is None
+    assert [row.state for row in data.rows] == [UNVERIFIED]
+
+
+def test_prepare_producer_comes_from_diagnostics_then_producer_name(tmp_path):
+    gl = _fresh(tmp_path / "producer.db")
+    # diagnostics producer wins.
+    from_diag = _file(tmp_path, "from_diag.pdf", b"from diag")
+    source = _ProducerSource({"from_diag.pdf": (
+        [_outflow("A", "1.00")],
+        {"rows_on_document": 1, "oracle": "none",
+         "producer": "template:generic_bank_columns"})})
+    data = prepare_worksheet([from_diag], gl, source)
+    assert data.files[0].producer == "template:generic_bank_columns"
+
+    # Otherwise the row source's producer_name is the fallback.
+    from_source = _file(tmp_path, "from_source.pdf", b"from source")
+    source = _NamedSource({"from_source.pdf": (
+        [_outflow("B", "2.00")], {"rows_on_document": 1, "oracle": "none"})})
+    data = prepare_worksheet([from_source], gl, source)
+    assert data.files[0].producer == "deterministic"
+
+    # A scripted source with neither leaves producer None.
+    from_none = _file(tmp_path, "from_none.pdf", b"from none")
+    source = _UnnamedSource({"from_none.pdf": (
+        [_outflow("C", "3.00")], {"rows_on_document": 1, "oracle": "none"})})
+    data = prepare_worksheet([from_none], gl, source)
+    assert data.files[0].producer is None
+
+
+def test_prepare_total_does_not_override_already_imported_or_possible_match(tmp_path):
+    gl = _fresh(tmp_path / "total_untouchable.db")
+    path = _file(tmp_path, "mix.pdf", b"mix total")
+    file_key = _key(path)
+    _pre_post(
+        gl, "2025-11-05", "Already row", "7.00",
+        imported_id=f"{file_key}::2025-11-05::Already row::7.00::0",
+        reconcile=True)
+    _pre_post(gl, "2025-11-05", "Coffee Shop", "45.20")
+    rows = [
+        _charge("Normal row", "20.00", date="2025-11-06"),
+        _charge("Bad date row", "10.00", date="05/01/2026"),
+        _charge("Already row", "7.00", date="2025-11-05"),
+        _charge("Coffee Shop", "45.20", date="2025-11-05"),
+    ]
+    source = _Source({"mix.pdf": (rows, _total_diag("99.00", rows_on_document=4))})
+
+    data = prepare_worksheet([path], gl, source)
+
+    normal, bad_date, already, possible = data.rows
+    reason = (
+        "Statement total does not match the rows read: printed 99.00, "
+        "rows sum to 82.20."
+    )
+    assert data.files[0].rows_total == D("82.20")
+    assert data.files[0].statement_total_ok is False
+    assert (normal.state, normal.reasons, normal.total_rejected) == (
+        REJECTED, (reason,), True)
+    assert (bad_date.state, bad_date.reasons, bad_date.total_rejected) == (
+        REJECTED, ("Date could not be read: '05/01/2026'",), False)
+    assert (already.state, already.reasons, already.total_rejected) == (
+        ALREADY_IMPORTED, (), False)
+    assert (possible.state, possible.reasons, possible.total_rejected) == (
+        POSSIBLE_MATCH, (), False)
+
+
+# --- recompute_statement_total --------------------------------------------
+
+def test_recompute_matched_to_mismatch_flips_every_postable_row(tmp_path):
+    gl = _fresh(tmp_path / "recompute_flip.db")
+    path = _file(tmp_path, "card.pdf", b"flip")
+    source = _Source({"card.pdf": (_three_charges(), _total_diag("120.00"))})
+    data = prepare_worksheet([path], gl, source)
+    assert data.files[0].statement_total_ok is True
+    assert recompute_statement_total(data, 0) is True
+
+    # Edit one row so the sum no longer matches.  Every postable row of the
+    # file becomes Cannot post, not only the edited one.
+    row = data.rows[0]
+    row.tx = apply_amount_edit(row.tx, D("30.00"))
+    state, reasons = validate_after_edit(row.tx, gl, data.files[0])
+    assert (state, reasons) == (UNVERIFIED, ())
+    row.state, row.reasons = state, reasons
+    row.total_rejected = False
+
+    assert recompute_statement_total(data, 0) is False
+    reason = (
+        "Statement total does not match the rows read: printed 120.00, "
+        "rows sum to 130.00."
+    )
+    for staged in data.rows:
+        assert staged.state == REJECTED
+        assert staged.reasons == (reason,)
+        assert staged.total_rejected is True
+    record = data.files[0]
+    assert record.rows_total == D("130.00")
+    assert record.statement_total_ok is False
+    assert postable_keys(data) == []
+    assert default_selected_keys(data) == []
+
+
+def test_recompute_mismatch_to_matched_restores_every_total_rejected_row(tmp_path):
+    gl = _fresh(tmp_path / "recompute_restore.db")
+    path = _file(tmp_path, "card.pdf", b"restore")
+    source = _Source({"card.pdf": (_three_charges(), _total_diag("121.00"))})
+    data = prepare_worksheet([path], gl, source)
+    assert [row.state for row in data.rows] == [REJECTED] * 3
+    assert all(row.total_rejected for row in data.rows)
+
+    # Fix the mis-read row so the sum equals the printed total.
+    row = data.rows[0]
+    row.tx = apply_amount_edit(row.tx, D("21.00"))
+    state, reasons = validate_after_edit(row.tx, gl, data.files[0])
+    assert (state, reasons) == (UNVERIFIED, ())
+    row.state, row.reasons = state, reasons
+    row.total_rejected = False
+
+    assert recompute_statement_total(data, 0) is True
+    for staged in data.rows:
+        assert staged.state == UNVERIFIED
+        assert staged.reasons == ()
+        assert staged.total_rejected is False
+    record = data.files[0]
+    assert record.rows_total == D("121.00")
+    assert record.statement_total_ok is True
+    assert default_selected_keys(data) == ["0:0", "0:1", "0:2"]
+
+
+def test_recompute_drop_to_match_then_un_drop_to_mismatch(tmp_path):
+    gl = _fresh(tmp_path / "recompute_drop.db")
+    path = _file(tmp_path, "card.pdf", b"drop")
+    rows = _three_charges(("20.00", "30.00", "50.00")) + [
+        _charge("EXTRA ROW", "10.00", date="2025-11-13")]
+    source = _Source({"card.pdf": (rows, _total_diag("100.00", rows_on_document=4))})
+    data = prepare_worksheet([path], gl, source)
+    assert [row.state for row in data.rows] == [REJECTED] * 4
+    assert data.files[0].rows_total == D("110.00")
+
+    # Drop the row that does not belong: the remaining sum equals the total.
+    extra = data.rows[3]
+    extra.dropped = True
+    assert recompute_statement_total(data, 0) is True
+    assert data.files[0].rows_total == D("100.00")
+    assert data.files[0].statement_total_ok is True
+    # The dropped total_rejected row becomes Unverified (still dropped,
+    # unchecked) and the remaining rows become Unverified too.
+    assert extra.state == UNVERIFIED
+    assert extra.dropped is True
+    assert extra.total_rejected is False
+    assert extra.reasons == ()
+    for row in data.rows[:3]:
+        assert row.state == UNVERIFIED
+        assert row.total_rejected is False
+        assert row.reasons == ()
+    assert default_selected_keys(data) == ["0:0", "0:1", "0:2"]
+
+    # Tick the dropped row back on: the sum no longer matches, so every
+    # postable row of the file becomes Cannot post again.
+    extra.dropped = False
+    assert recompute_statement_total(data, 0) is False
+    reason = (
+        "Statement total does not match the rows read: printed 100.00, "
+        "rows sum to 110.00."
+    )
+    for row in data.rows:
+        assert row.state == REJECTED
+        assert row.reasons == (reason,)
+        assert row.total_rejected is True
+    assert data.files[0].rows_total == D("110.00")
+    assert data.files[0].statement_total_ok is False
+    assert default_selected_keys(data) == []
+
+
+def test_recompute_leaves_own_rule_failures_and_untouchables_alone(tmp_path):
+    gl = _fresh(tmp_path / "recompute_untouched.db")
+    path = _file(tmp_path, "mix.pdf", b"mix")
+    file_key = _key(path)
+    _pre_post(
+        gl, "2025-11-05", "Already row", "7.00",
+        imported_id=f"{file_key}::2025-11-05::Already row::7.00::0",
+        reconcile=True)
+    _pre_post(gl, "2025-11-05", "Coffee Shop", "45.20")
+    rows = [
+        _charge("Normal row", "20.00", date="2025-11-06"),
+        _charge("Bad date row", "10.00", date="05/01/2026"),
+        _charge("Already row", "7.00", date="2025-11-05"),
+        _charge("Coffee Shop", "45.20", date="2025-11-05"),
+    ]
+    source = _Source({"mix.pdf": (rows, _total_diag("99.00", rows_on_document=4))})
+    data = prepare_worksheet([path], gl, source)
+    normal, bad_date, already, possible = data.rows
+    reason = (
+        "Statement total does not match the rows read: printed 99.00, "
+        "rows sum to 82.20."
+    )
+
+    assert recompute_statement_total(data, 0) is False
+    assert (bad_date.state, bad_date.reasons, bad_date.total_rejected) == (
+        REJECTED, ("Date could not be read: '05/01/2026'",), False)
+    assert (already.state, already.reasons, already.total_rejected) == (
+        ALREADY_IMPORTED, (), False)
+    assert (possible.state, possible.reasons, possible.total_rejected) == (
+        POSSIBLE_MATCH, (), False)
+    assert (normal.state, normal.reasons, normal.total_rejected) == (
+        REJECTED, (reason,), True)
+
+    # Fix the bad date: the row now passes its own rules, so it is postable
+    # and the mismatch puts it in Cannot post with the total reason.
+    fixed = dict(bad_date.tx)
+    fixed["date"] = "2025-11-05"
+    state, reasons = validate_after_edit(fixed, gl, data.files[0])
+    assert (state, reasons) == (UNVERIFIED, ())
+    bad_date.tx = fixed
+    bad_date.state, bad_date.reasons = state, reasons
+    bad_date.total_rejected = False
+    assert recompute_statement_total(data, 0) is False
+    assert (bad_date.state, bad_date.reasons, bad_date.total_rejected) == (
+        REJECTED, (reason,), True)
+    assert already.state == ALREADY_IMPORTED
+    assert possible.state == POSSIBLE_MATCH
+
+
+def test_recompute_matched_resets_total_rejected_but_not_own_rule_failures(tmp_path):
+    gl = _fresh(tmp_path / "recompute_mixed.db")
+    path = _file(tmp_path, "card.pdf", b"mixed")
+    rows = [
+        _charge("GOOD ONE", "20.00", date="2025-11-05"),
+        _charge("GOOD TWO", "30.00", date="2025-11-06"),
+        _charge("BAD DATE", "10.00", date="05/01/2026"),
+    ]
+    source = _Source({"card.pdf": (rows, _total_diag("60.00", rows_on_document=3))})
+    data = prepare_worksheet([path], gl, source)
+    good_one, good_two, bad_date = data.rows
+    # 10.00 + 20.00 + 30.00 == 60.00: the total matches; the bad-date row
+    # still fails its own rule and is not total_rejected.
+    assert data.files[0].statement_total_ok is True
+    assert (bad_date.state, bad_date.reasons, bad_date.total_rejected) == (
+        REJECTED, ("Date could not be read: '05/01/2026'",), False)
+    assert [good_one.state, good_two.state] == [UNVERIFIED, UNVERIFIED]
+
+    # Break the sum: the two postable rows become Cannot post; the own-rule
+    # failure keeps its own reason.
+    good_one.tx = apply_amount_edit(good_one.tx, D("25.00"))
+    good_one.state, good_one.reasons = validate_after_edit(
+        good_one.tx, gl, data.files[0])
+    assert recompute_statement_total(data, 0) is False
+    reason = (
+        "Statement total does not match the rows read: printed 60.00, "
+        "rows sum to 65.00."
+    )
+    for row in (good_one, good_two):
+        assert row.state == REJECTED
+        assert row.reasons == (reason,)
+        assert row.total_rejected is True
+    assert (bad_date.state, bad_date.reasons, bad_date.total_rejected) == (
+        REJECTED, ("Date could not be read: '05/01/2026'",), False)
+
+    # Restore the sum: the two total_rejected rows become Unverified; the
+    # own-rule failure is still Cannot post with its own reason.
+    good_one.tx = apply_amount_edit(good_one.tx, D("20.00"))
+    good_one.state, good_one.reasons = validate_after_edit(
+        good_one.tx, gl, data.files[0])
+    assert recompute_statement_total(data, 0) is True
+    assert [good_one.state, good_two.state] == [UNVERIFIED, UNVERIFIED]
+    assert not good_one.total_rejected and not good_two.total_rejected
+    assert (bad_date.state, bad_date.reasons, bad_date.total_rejected) == (
+        REJECTED, ("Date could not be read: '05/01/2026'",), False)
+
+
+def test_recompute_fix_an_unreadable_amount_to_match_and_to_mismatch(tmp_path):
+    gl = _fresh(tmp_path / "recompute_incomplete.db")
+    path = _file(tmp_path, "card.pdf", b"incomplete")
+    rows = _three_charges(("20.00", "30.00", "70.00"))[:2]  # 20.00 + 30.00
+    rows[1]["amount"] = "not-a-number"
+    source = _Source({"card.pdf": (rows, _total_diag("30.00", rows_on_document=2))})
+    data = prepare_worksheet([path], gl, source)
+    good, unreadable = data.rows
+    assert data.files[0].rows_total == D("20.00")
+    assert data.files[0].statement_total_ok is False
+    assert (good.state, good.reasons, good.total_rejected) == (
+        REJECTED, (TOTAL_UNCHECKABLE,), True)
+    assert (unreadable.state, unreadable.reasons, unreadable.total_rejected) == (
+        REJECTED, ("Amount could not be read: 'not-a-number'",), False)
+
+    # Fix the unreadable amount: 20.00 + 10.00 == 30.00 matches the total.
+    fixed = dict(unreadable.tx)
+    fixed["amount"] = D("10.00")
+    state, reasons = validate_after_edit(fixed, gl, data.files[0])
+    assert (state, reasons) == (UNVERIFIED, ())
+    unreadable.tx = fixed
+    unreadable.state, unreadable.reasons = state, reasons
+    unreadable.total_rejected = False
+    assert recompute_statement_total(data, 0) is True
+    assert data.files[0].rows_total == D("30.00")
+    assert data.files[0].statement_total_ok is True
+    assert [good.state, unreadable.state] == [UNVERIFIED, UNVERIFIED]
+    assert good.total_rejected is False and unreadable.total_rejected is False
+    assert good.reasons == () and unreadable.reasons == ()
+    assert default_selected_keys(data) == ["0:0", "0:1"]
+
+
+def test_recompute_matched_row_with_a_balance_mismatch_becomes_needs_check(tmp_path):
+    gl = _fresh(tmp_path / "recompute_needs_check.db")
+    path = _file(tmp_path, "card.pdf", b"needs check")
+    rows = [
+        _charge("MISMATCH ROW", "20.00", date="2025-11-05",
+                balance_check="mismatch", balance_check_detail="off by 5.00"),
+        _charge("PLAIN ROW", "30.00", date="2025-11-06"),
+    ]
+    source = _Source({"card.pdf": (rows, _total_diag("50.00", rows_on_document=2))})
+    data = prepare_worksheet([path], gl, source)
+    mismatch_row, plain_row = data.rows
+    assert [mismatch_row.state, plain_row.state] == [NEEDS_CHECK, UNVERIFIED]
+    assert data.files[0].statement_total_ok is True
+
+    # Break the sum, then restore it; the balance-mismatch row takes
+    # _coverage_state again on recompute: Needs a check, not Unverified/Ready.
+    plain_row.tx = apply_amount_edit(plain_row.tx, D("35.00"))
+    plain_row.state, plain_row.reasons = validate_after_edit(
+        plain_row.tx, gl, data.files[0])
+    assert recompute_statement_total(data, 0) is False
+    assert [mismatch_row.state, plain_row.state] == [REJECTED, REJECTED]
+    assert mismatch_row.total_rejected is True
+
+    plain_row.tx = apply_amount_edit(plain_row.tx, D("30.00"))
+    plain_row.state, plain_row.reasons = validate_after_edit(
+        plain_row.tx, gl, data.files[0])
+    assert recompute_statement_total(data, 0) is True
+    assert [mismatch_row.state, plain_row.state] == [NEEDS_CHECK, UNVERIFIED]
+    assert mismatch_row.total_rejected is False
+    assert mismatch_row.reasons == ()
+
+
+def test_recompute_returns_none_for_files_without_a_statement_total(tmp_path):
+    gl = _fresh(tmp_path / "recompute_none.db")
+    chain = _file(tmp_path, "chain.pdf", b"chain")
+    plain = _file(tmp_path, "plain.pdf", b"plain")
+    source = _Source({
+        "chain.pdf": (
+            [_outflow("Chain row", "5.00", balance_check="ok")],
+            {"oracle": "balance_chain", "rows_on_document": 1}),
+        "plain.pdf": (
+            [_outflow("Plain row", "6.00")],
+            {"oracle": "none", "rows_on_document": 1}),
+    })
+    data = prepare_worksheet([chain, plain], gl, source)
+    before = [(row.state, row.reasons, row.total_rejected) for row in data.rows]
+
+    assert recompute_statement_total(data, 0) is None
+    assert recompute_statement_total(data, 1) is None
+    assert [(row.state, row.reasons, row.total_rejected) for row in data.rows] == before
+    assert data.files[0].statement_total_ok is None
+    assert data.files[1].statement_total_ok is None
+    assert data.files[0].rows_total is None
+    assert data.files[1].rows_total is None
+
+
+# --- post guard ------------------------------------------------------------
+
+def test_post_guard_refuses_a_stale_accepted_set_and_other_files_proceed(tmp_path):
+    gl = _fresh(tmp_path / "post_guard.db")
+    a = _file(tmp_path, "a.pdf", b"a total")
+    b = _file(tmp_path, "b.pdf", b"b chain")
+    source = _Source({
+        "a.pdf": (
+            _three_charges(),
+            _total_diag("120.00", producer="template:generic_credit_card_columns")),
+        "b.pdf": (
+            [_outflow("Other file row", "5.00", date="2026-01-06",
+                      balance_check="ok")],
+            {"oracle": "balance_chain", "rows_on_document": 1}),
+    })
+    data = prepare_worksheet([a, b], gl, source)
+    a_rows = [row for row in data.rows if row.file_index == 0]
+    b_row = next(row for row in data.rows if row.file_index == 1)
+    assert [row.state for row in a_rows] == [UNVERIFIED] * 3
+    assert b_row.state == READY
+    assert data.files[0].statement_total_ok is True
+
+    # A stale accepted set: the sum changed after the dialog computed the
+    # keys, so the post-time backstop must refuse the whole total file.
+    a_rows[0].tx = apply_amount_edit(a_rows[0].tx, D("30.00"))
+    accepted = [row.row_key for row in data.rows]
+    post = post_worksheet_rows(data, accepted, gl)
+
+    reason = (
+        "Statement total does not match the rows read: printed 120.00, "
+        "rows sum to 130.00."
+    )
+    assert post.accepted == 4
+    assert post.imported == 1
+    assert post.refused == [
+        {"file": "a.pdf", "row_key": "0:0", "date": "2025-11-05",
+         "description": "COFFEE SHOP", "reason": reason},
+        {"file": "a.pdf", "row_key": "0:1", "date": "2025-11-08",
+         "description": "GROCERY STORE", "reason": reason},
+        {"file": "a.pdf", "row_key": "0:2", "date": "2025-11-12",
+         "description": "TRANSIT PASS", "reason": reason},
+    ]
+    # Only the other file's row was posted.
+    assert [tx.description for tx in gl.transactions] == ["Other file row"]
+    # The guard's recompute left the refused file's rows consistent.
+    for row in a_rows:
+        assert row.state == REJECTED
+        assert row.reasons == (reason,)
+        assert row.total_rejected is True
+    record_a = data.files[0]
+    assert record_a.rows_total == D("130.00")
+    assert record_a.statement_total_ok is False
+    assert b_row.state == READY
+    assert data.files[1].statement_total_ok is None
+
+
+def test_post_worksheet_rows_posts_a_matched_total_file(tmp_path):
+    gl = _fresh(tmp_path / "post_total_ok.db")
+    path = _file(tmp_path, "card.pdf", b"matched total posting")
+    source = _Source({"card.pdf": (
+        _three_charges(), _total_diag("120.00"))})
+    data = prepare_worksheet([path], gl, source)
+
+    post = post_worksheet_rows(data, [row.row_key for row in data.rows], gl)
+
+    assert post.accepted == 3
+    assert post.imported == 3
+    assert post.refused == []
+    assert [tx.description for tx in gl.transactions] == [
+        "COFFEE SHOP", "GROCERY STORE", "TRANSIT PASS"]
+    assert data.files[0].statement_total_ok is True
+    assert data.files[0].rows_total == D("120.00")
+    assert [row.state for row in data.rows] == [UNVERIFIED] * 3
+
+
+def test_post_worksheet_rows_never_posts_a_mismatched_total_file(tmp_path):
+    gl = _fresh(tmp_path / "post_total_refused.db")
+    path = _file(tmp_path, "card.pdf", b"mismatch posting")
+    source = _Source({"card.pdf": (
+        _three_charges(), _total_diag("121.00"))})
+    data = prepare_worksheet([path], gl, source)
+    assert [row.state for row in data.rows] == [REJECTED] * 3
+
+    # The dialog would refuse the file itself (no postable keys); even if
+    # every key is passed, the guard never posts a mismatched total file and
+    # does not report the already-Cannot-post rows as accepted refusals.
+    post = post_worksheet_rows(data, [row.row_key for row in data.rows], gl)
+    assert post.accepted == 3
+    assert post.imported == 0
+    assert post.refused == []
+    assert gl.transactions == []
+    assert [row.state for row in data.rows] == [REJECTED] * 3
+    assert all(row.total_rejected for row in data.rows)
+
+
+def test_post_guard_skips_a_file_whose_rows_were_dropped_after_a_match(tmp_path):
+    gl = _fresh(tmp_path / "post_total_dropped.db")
+    path = _file(tmp_path, "card.pdf", b"dropped after match")
+    source = _Source({"card.pdf": (
+        _three_charges(), _total_diag("120.00"))})
+    data = prepare_worksheet([path], gl, source)
+    # The dialog dropped a row and recomputed: the remaining sum (50.00) no
+    # longer matches the printed 120.00, so every row is Cannot post.
+    data.rows[2].dropped = True
+    assert recompute_statement_total(data, 0) is False
+    # Dropped rows are untouched in the not-matched branch: the dropped row
+    # keeps Unverified and is not posted; the remaining postable rows become
+    # Cannot post.
+    assert [row.state for row in data.rows] == [REJECTED, REJECTED, UNVERIFIED]
+    assert data.rows[2].dropped is True
+    assert data.rows[2].total_rejected is False
+
+    post = post_worksheet_rows(data, [row.row_key for row in data.rows], gl)
+    assert post.imported == 0
+    assert post.refused == []
+    assert gl.transactions == []
+
+
+# --- the base-currency guard through the worksheet -------------------------
+
+def test_cad_ledger_eur_row_is_cannot_post_with_the_currency_guard_reason(tmp_path):
+    gl = _fresh(tmp_path / "cad_base_eur_row.db")
+    path = _file(tmp_path, "eur.pdf", b"eur statement")
+    source = _Source({"eur.pdf": (
+        [_outflow("EUR row", "20.00", date="2025-11-05",
+                  balance_check="ok", statement_currency="EUR")],
+        {"oracle": "balance_chain", "rows_on_document": 1})})
+
+    data = prepare_worksheet([path], gl, source)
+
+    row = data.rows[0]
+    assert row.state == REJECTED
+    assert row.reasons == (GUARD_EUR_CAD,)
+    assert row.total_rejected is False
+    assert default_selected_keys(data) == []
+    assert postable_keys(data) == []
+    # The row is refused before it can post; nothing is written.
+    post = post_worksheet_rows(data, [row.row_key], gl)
+    assert post.imported == 0
+    assert post.refused == []
+    assert gl.transactions == []
+
+
+def test_eur_ledger_keeps_eur_rows_ready_with_the_statement_currency(tmp_path):
+    gl = GeneralLedger(str(tmp_path / "eur_base.db"), "00" * 32)
+    assert gl.set_base_currency("EUR")[0]
+    path = _file(tmp_path, "eur_ok.pdf", b"eur statement on eur ledger")
+    source = _Source({"eur_ok.pdf": (
+        [_outflow("EUR row", "20.00", date="2025-11-05",
+                  balance_check="ok", statement_currency="EUR")],
+        {"oracle": "balance_chain", "rows_on_document": 1})})
+
+    data = prepare_worksheet([path], gl, source)
+
+    row = data.rows[0]
+    assert row.state == READY
+    assert row.reasons == ()
+    assert row.tx["statement_currency"] == "EUR"
+    post = post_worksheet_rows(data, [row.row_key], gl)
+    assert post.imported == 1
+    assert post.refused == []
+    assert [tx.description for tx in gl.transactions] == ["EUR row"]
+
+
+def test_cad_statement_on_a_usd_ledger_is_cannot_post_with_the_guard_reason(
+        tmp_path):
+    gl = GeneralLedger(str(tmp_path / "usd_base.db"), "00" * 32)
+    assert gl.set_base_currency("USD")[0]
+    path = _file(tmp_path, "cad.pdf", b"cad statement on usd ledger")
+    source = _Source({"cad.pdf": (
+        [_outflow("CAD row", "20.00", date="2025-11-05",
+                  statement_currency="CAD")],
+        {"oracle": "none", "rows_on_document": 1})})
+
+    data = prepare_worksheet([path], gl, source)
+
+    row = data.rows[0]
+    assert row.state == REJECTED
+    assert row.reasons == (GUARD_CAD_USD,)
+    assert row.total_rejected is False
+    assert postable_keys(data) == []
+    assert post_worksheet_rows(data, [row.row_key], gl).imported == 0
+    assert gl.transactions == []

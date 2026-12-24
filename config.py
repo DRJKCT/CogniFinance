@@ -44,6 +44,34 @@ SECURITY_DIR = BASE_DIR / ".SecurityBackup"
 TAX_TEMPLATES_DIR = BASE_DIR / "TaxTemplates"
 
 # ---------------------------------------------------------------------------
+# Bundled read-only data: shipped statement templates (Local AI Slice 2b-1)
+# ---------------------------------------------------------------------------
+#: Repository/app root: PyInstaller's bundle directory when frozen, this
+#: file's directory otherwise.  Used only for data bundled into the app; the
+#: per-user data directories above stay under BASE_DIR.
+APP_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+
+
+def statement_templates_dir(app_root=None) -> Path:
+    """Directory holding the shipped statement-layout templates.
+
+    ``app_root`` defaults to :data:`APP_ROOT` (``sys._MEIPASS`` in a frozen
+    build, the repository root in development).  There is no user-editable
+    tier in this slice: the seven JSON files under ``shipped/`` are build-
+    embedded, read-only data, resolved through
+    :data:`SHIPPED_STATEMENT_TEMPLATES_DIR` (dev: the repository directory;
+    frozen: ``sys._MEIPASS / statement_template_data / shipped``).
+    """
+    root = (
+        Path(app_root) if app_root is not None
+        else Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    )
+    return root / "statement_template_data" / "shipped"
+
+
+SHIPPED_STATEMENT_TEMPLATES_DIR = statement_templates_dir(APP_ROOT)
+
+# ---------------------------------------------------------------------------
 # Database
 # ---------------------------------------------------------------------------
 DB_PATH = BUDGET_DIR / "ledger_storage.db"

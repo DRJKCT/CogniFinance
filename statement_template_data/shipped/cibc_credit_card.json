@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "cibc_credit_card",
+  "bank": "cibc",
+  "statement_type": "credit_card",
+  "title_markers": ["cibc credit card statement"],
+  "header": {
+    "required": ["date", "post_date", "description", "amount"],
+    "forbidden": ["balance"]
+  },
+  "columns": {
+    "date": ["trans date", "transaction date", "date"],
+    "post_date": ["post date", "posting date", "posted date"],
+    "description": ["description", "transaction description", "details", "particulars", "memo"],
+    "category": ["category", "categories"],
+    "amount": ["amount"]
+  },
+  "date_formats": ["%b %d"],
+  "amount_style": {
+    "decimal": ".",
+    "thousands": ",",
+    "parentheses_negative": true,
+    "currency_symbols": ["$"]
+  },
+  "sign_rule": "credit_card_charges",
+  "account_type": "CREDIT_CARD",
+  "currency": "CAD",
+  "opening_balance": [],
+  "closing_balance": [],
+  "total": ["total purchases"]
+}

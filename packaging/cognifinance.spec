@@ -10,13 +10,22 @@ It deliberately does not read anything from app source at runtime: the product
 version comes from ``config.APP_VERSION`` (the one place the app defines its
 version), and every data file the app opens by filesystem path is listed below.
 
-Resource-path note (why the datas destinations are '.'/icons/tax_templates):
+Resource-path note (why the datas destinations are '.'/icons/tax_templates/
+statement_template_data):
 ``main.py``, ``ui_main.py`` and ``notification_widgets.py`` resolve bundled
 assets with ``os.path.dirname(os.path.abspath(__file__))`` / ``Path(__file__)``.
 In a PyInstaller one-directory build the bootloader sets ``__file__`` to the
 module's path inside ``<dist>/CogniFinance/_internal/``, so data placed at the
-root of that folder is exactly where those helpers look. No application code
-change (and no ``sys._MEIPASS`` helper) is required.
+root of that folder is exactly where those helpers look; those assets need no
+``sys._MEIPASS`` helper.
+
+The shipped statement templates are the one exception: the read-only
+``statement_template_data/shipped/*.json`` files are resolved through
+``config.SHIPPED_STATEMENT_TEMPLATES_DIR``, i.e. ``config.APP_ROOT`` (which is
+``sys._MEIPASS`` in a frozen build and the repository root in development)
+joined with ``statement_template_data/shipped``. The ``datas`` entry below
+places the directory at ``_internal/statement_template_data/shipped``, which
+is where ``config.statement_templates_dir()`` looks when frozen.
 
 Run it through the build scripts, e.g.:
     python -m PyInstaller --noconfirm --clean packaging/cognifinance.spec
@@ -75,6 +84,10 @@ datas = [
     # repository copy, and these files travel in the bundle so every platform
     # can do the same.
     (str(REPO_ROOT / "tax_templates"), "tax_templates"),
+    # Shipped statement-layout templates (Local AI Slice 2b-1); resolved at
+    # runtime through config.SHIPPED_STATEMENT_TEMPLATES_DIR and count/JSON
+    # checked by packaging/tools/verify_dist.py.
+    (str(REPO_ROOT / "statement_template_data"), "statement_template_data"),
 ]
 # qt_material reads themes/*.xml, fonts/, resources/ and material.qss.template
 # from its package directory at runtime; collect_data_files records them all.

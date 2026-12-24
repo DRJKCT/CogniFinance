@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "generic_credit_card_columns",
+  "bank": null,
+  "statement_type": "credit_card",
+  "title_markers": ["credit card statement"],
+  "header": {
+    "required": ["date", "description", "amount"],
+    "forbidden": ["balance"]
+  },
+  "columns": {
+    "date": ["date", "transaction date", "trans date"],
+    "description": ["description", "transaction description", "details", "particulars", "memo"],
+    "amount": ["amount"],
+    "ignored": ["category", "categories"]
+  },
+  "date_formats": ["%Y-%m-%d"],
+  "amount_style": {
+    "decimal": ".",
+    "thousands": ",",
+    "parentheses_negative": true,
+    "currency_symbols": ["$"]
+  },
+  "sign_rule": "credit_card_charges",
+  "account_type": "CREDIT_CARD",
+  "currency": "CAD",
+  "opening_balance": [],
+  "closing_balance": [],
+  "total": ["total purchases"]
+}

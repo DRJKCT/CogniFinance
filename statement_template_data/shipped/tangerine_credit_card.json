@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "id": "tangerine_credit_card",
+  "bank": "tangerine",
+  "statement_type": "credit_card",
+  "title_markers": ["tangerine credit card statement"],
+  "header": {
+    "required": ["date", "post_date", "description", "amount"],
+    "forbidden": ["balance"]
+  },
+  "columns": {
+    "date": ["transaction date", "date"],
+    "post_date": ["posted date", "post date", "posting date"],
+    "description": ["description", "transaction description", "details", "particulars", "memo"],
+    "category": ["category", "categories"],
+    "amount": ["amount"]
+  },
+  "date_formats": ["%d-%b-%Y"],
+  "amount_style": {
+    "decimal": ".",
+    "thousands": ",",
+    "parentheses_negative": true,
+    "currency_symbols": ["$"]
+  },
+  "sign_rule": "credit_card_charges",
+  "account_type": "CREDIT_CARD",
+  "currency": "CAD",
+  "opening_balance": [],
+  "closing_balance": [],
+  "total": ["total purchases"]
+}

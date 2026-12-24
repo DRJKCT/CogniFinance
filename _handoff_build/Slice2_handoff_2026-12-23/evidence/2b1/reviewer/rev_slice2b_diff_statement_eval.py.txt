@@ -1,0 +1,65 @@
+--- 2a/statement_eval.py
++++ 2b1/statement_eval.py
+@@ -34,5 +34,7 @@
+ The ``bar`` block evaluates the 2b-2 decision bar for the producers subject to
+-it (``template``, ``positional``, ``auto``); in 2a none of them is registered,
+-so ``bar["producers"]`` is empty and ``bar["pass"]`` is ``None``.  The 2b-1 card
+-registers those producers and the ``templates_digest``.
++it (``template``, ``positional``, ``auto``).  2b-1 registers those three
++producers (imported from ``positional_extract``) alongside the deterministic
++baseline and fills ``templates_digest`` from the shipped template files; a run
++that registers only producers outside ``applies_to`` still reports
++``bar["pass"] = None`` (2a behaviour).
+ 
+@@ -59,2 +61,3 @@
+ import difflib
++import hashlib
+ import json
+@@ -76,4 +79,10 @@
+ 
++import config
+ from import_rules import normalize_amount, normalize_statement_date
+ from ledger import GeneralLedger
++from positional_extract import (
++    AutoRowSource,
++    PositionalRowSource,
++    TemplateRowSource,
++)
+ from row_source import DeterministicRowSource, RowSource
+@@ -206,6 +215,9 @@
+ 
+-#: Registered producers.  2a ships the deterministic parser only; 2b-1 adds
+-#: ``positional``, ``template`` and ``auto`` imported from ``positional_extract``.
++#: Registered producers.  2a shipped the deterministic parser only; 2b-1 adds
++#: ``template``, ``positional`` and ``auto`` from ``positional_extract``.
+ PRODUCERS: dict[str, Callable[[], RowSource]] = {
+     "deterministic": lambda: DeterministicRowSource(),
++    "template": lambda: TemplateRowSource(),
++    "positional": lambda: PositionalRowSource(),
++    "auto": lambda: AutoRowSource(),
+ }
+@@ -1022,4 +1034,22 @@
+ def templates_digest() -> str:
+-    """SHA-256 over the shipped template files; empty in 2a (no templates yet)."""
+-    return ""
++    """SHA-256 over the shipped template files sorted by name.
++
++    Each file contributes its name and bytes (NUL-separated), so changing a
++    token, a date format or a template's rule changes the report key, and a
++    missing/extra file changes it too.  An absent directory or no ``*.json``
++    files yields ``""`` (the 2a value).
++    """
++    directory = Path(config.SHIPPED_STATEMENT_TEMPLATES_DIR)
++    if not directory.is_dir():
++        return ""
++    paths = sorted(directory.glob("*.json"), key=lambda path: path.name)
++    if not paths:
++        return ""
++    digest = hashlib.sha256()
++    for path in paths:
++        digest.update(path.name.encode("utf-8"))
++        digest.update(b"\0")
++        digest.update(path.read_bytes())
++        digest.update(b"\0")
++    return digest.hexdigest()
+ 

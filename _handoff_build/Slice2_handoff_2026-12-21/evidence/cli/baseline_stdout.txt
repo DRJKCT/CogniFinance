@@ -1,0 +1,13 @@
+Statement measurement report — corpus cognifinance_statements_synthetic_v1 (digest 36c40f7e8409e44e04c6e49f35ff7953e6a8357688167c41e178c2c2fc4fcf12)
+16 documents: 14 expected rows, 2 expected abstain
+templates digest: (none); tools: reportlab 5.0.1, pdfplumber 0.11.10
+
+Producer summary
+Producer       Attempted  Label  Extracted  Paired  Correct  Recall  Precision  RowAcc  SilentWrong  SilentDocs  Flagged  AbstainOK  AbstainUnexp  AbstainMissing  CensusOK  CensusUnknown  OracleChecked  OracleMismatch  Ready  Unverified  CannotPost
+-------------  ---------  -----  ---------  ------  -------  ------  ---------  ------  -----------  ----------  -------  ---------  ------------  --------------  --------  -------------  -------------  --------------  -----  ----------  ----------
+deterministic  6          18     15         15      13       0.833   1.0        0.722   2            2           0        2          8             0               2         4              5              1               6      9           0
+
+deterministic: failure counts: DESCRIPTION_TRUNCATED=2, MISSED_ROW=3, ORACLE_MISMATCH=1, UNSUPPORTED_FORMAT=10; missed-row causes: UNMATCHED_LINES=3
+deterministic: latency total 857.36 ms, max 333.70 ms, large doc 333.70 ms; peak Python memory 6.22 MB
+Bar: pass=null (no producer subject to the bar is registered: template, positional, auto)
+Wrote JSON report: C:\Users\Jeremy\AppData\Local\Temp\dsh-byI2uc\cf_slice2a_cli\baseline_report.json

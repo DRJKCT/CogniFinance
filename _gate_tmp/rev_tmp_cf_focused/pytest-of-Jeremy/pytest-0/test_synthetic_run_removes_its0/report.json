@@ -1,0 +1,989 @@
+{
+  "schema_version": 1,
+  "evaluator": "statement_eval/1",
+  "corpus": {
+    "id": "cognifinance_statements_synthetic_v1",
+    "digest": "36c40f7e8409e44e04c6e49f35ff7953e6a8357688167c41e178c2c2fc4fcf12",
+    "documents": [
+      {
+        "id": "cibc_credit_clean",
+        "layout": "cibc_credit_card",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "cibc_credit_wrapped",
+        "layout": "cibc_credit_card",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "tangerine_bank_clean",
+        "layout": "tangerine_bank",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "tangerine_bank_wrapped",
+        "layout": "tangerine_bank",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "tangerine_credit_total",
+        "layout": "tangerine_credit_card",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "generic_bank_columns",
+        "layout": "generic_bank_columns",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "generic_bank_multipage",
+        "layout": "generic_bank_columns",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "generic_bank_large",
+        "layout": "generic_bank_columns",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "generic_bank_jitter",
+        "layout": "generic_bank_columns",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "european_comma_bank",
+        "layout": "european_comma_bank",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "cr_dr_bank",
+        "layout": "cr_dr_bank",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "generic_credit_card_columns",
+        "layout": "generic_credit_card_columns",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "generic_credit_card_mismatch",
+        "layout": "generic_credit_card_columns",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "generic_credit_card_cibc_payee",
+        "layout": "generic_credit_card_columns",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "headerless_ambiguous",
+        "layout": "headerless",
+        "expected_outcome": "abstain"
+      },
+      {
+        "id": "scanned_empty",
+        "layout": "scanned",
+        "expected_outcome": "abstain"
+      }
+    ],
+    "expected_abstain_docs": 2,
+    "expected_rows_docs": 14
+  },
+  "tools": {
+    "reportlab": "5.0.1",
+    "pdfplumber": "0.11.10"
+  },
+  "templates_digest": "",
+  "producers": {
+    "deterministic": {
+      "summary": {
+        "documents": 16,
+        "expected_abstain_docs": 2,
+        "expected_rows_docs": 14,
+        "attempted_docs": 6,
+        "abstained_docs": 10,
+        "label_rows": 18,
+        "extracted_rows": 15,
+        "paired": 15,
+        "missed": 3,
+        "extra": 0,
+        "correct_rows": 13,
+        "recall": 0.833,
+        "precision": 1.0,
+        "f1": 0.909,
+        "row_accuracy": 0.722,
+        "row_accuracy_min_doc": 0.0,
+        "silent_wrong_rows": 2,
+        "silent_wrong_docs": 2,
+        "silent_wrong_rate": 0.111,
+        "flagged_wrong_rows": 0,
+        "abstention_ok": 2,
+        "abstention_unexpected": 8,
+        "abstention_missing": 0,
+        "census_ok": 2,
+        "census_mismatch": 0,
+        "census_unknown": 4,
+        "oracle_checked": 5,
+        "oracle_mismatch": 1,
+        "state_counts": {
+          "Ready": 6,
+          "Unverified": 9,
+          "Needs a check": 0,
+          "Cannot post": 0,
+          "Already imported": 0,
+          "Possible match": 0
+        },
+        "failure_counts": {
+          "DESCRIPTION_TRUNCATED": 2,
+          "MISSED_ROW": 3,
+          "ORACLE_MISMATCH": 1,
+          "UNSUPPORTED_FORMAT": 10
+        },
+        "cause_counts": {
+          "UNMATCHED_LINES": 3
+        },
+        "latency_ms": {
+          "total": 1081.94,
+          "median": 31.09,
+          "max": 350.55,
+          "large_doc": 350.55
+        },
+        "peak_python_mb": {
+          "max": 6.25
+        }
+      },
+      "documents": {
+        "cibc_credit_clean": {
+          "id": "cibc_credit_clean",
+          "layout": "cibc_credit_card",
+          "statement_type": "credit_card",
+          "expected_outcome": "rows",
+          "outcome": "rows",
+          "failure_code": null,
+          "producer": "deterministic",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 3,
+          "extracted_rows": 3,
+          "paired": 3,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 3,
+          "recall": 1.0,
+          "precision": 1.0,
+          "row_accuracy": 1.0,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": 0.0,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 3,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 3,
+            "reported": null,
+            "rows_parsed": 3,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 50.89,
+          "peak_python_mb": 0.86,
+          "codes": {},
+          "causes": {},
+          "mismatches": []
+        },
+        "cibc_credit_wrapped": {
+          "id": "cibc_credit_wrapped",
+          "layout": "cibc_credit_card",
+          "statement_type": "credit_card",
+          "expected_outcome": "rows",
+          "outcome": "rows",
+          "failure_code": null,
+          "producer": "deterministic",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 3,
+          "extracted_rows": 3,
+          "paired": 3,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 2,
+          "recall": 1.0,
+          "precision": 1.0,
+          "row_accuracy": 0.667,
+          "silent_wrong_rows": 1,
+          "silent_wrong_rate": 0.333,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 3,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 3,
+            "reported": null,
+            "rows_parsed": 3,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 50.75,
+          "peak_python_mb": 0.81,
+          "codes": {
+            "DESCRIPTION_TRUNCATED": 1
+          },
+          "causes": {},
+          "mismatches": [
+            {
+              "label_index": 1,
+              "extracted_index": 1,
+              "codes": [
+                "DESCRIPTION_TRUNCATED"
+              ],
+              "cause": null,
+              "silent": true,
+              "state": "Unverified"
+            }
+          ]
+        },
+        "tangerine_bank_clean": {
+          "id": "tangerine_bank_clean",
+          "layout": "tangerine_bank",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "rows",
+          "failure_code": null,
+          "producer": "deterministic",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "balance_chain",
+          "label_rows": 3,
+          "extracted_rows": 3,
+          "paired": 3,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 3,
+          "recall": 1.0,
+          "precision": 1.0,
+          "row_accuracy": 1.0,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": 0.0,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 3,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 3,
+            "reported": 3,
+            "rows_parsed": 3,
+            "shortfall": 0,
+            "status": "ok"
+          },
+          "latency_ms": 245.06,
+          "peak_python_mb": 1.01,
+          "codes": {},
+          "causes": {},
+          "mismatches": []
+        },
+        "tangerine_bank_wrapped": {
+          "id": "tangerine_bank_wrapped",
+          "layout": "tangerine_bank",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "rows",
+          "failure_code": null,
+          "producer": "deterministic",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "balance_chain",
+          "label_rows": 3,
+          "extracted_rows": 3,
+          "paired": 3,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 2,
+          "recall": 1.0,
+          "precision": 1.0,
+          "row_accuracy": 0.667,
+          "silent_wrong_rows": 1,
+          "silent_wrong_rate": 0.333,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 3,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 3,
+            "reported": 3,
+            "rows_parsed": 3,
+            "shortfall": 0,
+            "status": "ok"
+          },
+          "latency_ms": 70.54,
+          "peak_python_mb": 1.22,
+          "codes": {
+            "DESCRIPTION_TRUNCATED": 1
+          },
+          "causes": {},
+          "mismatches": [
+            {
+              "label_index": 1,
+              "extracted_index": 1,
+              "codes": [
+                "DESCRIPTION_TRUNCATED"
+              ],
+              "cause": null,
+              "silent": true,
+              "state": "Ready"
+            }
+          ]
+        },
+        "tangerine_credit_total": {
+          "id": "tangerine_credit_total",
+          "layout": "tangerine_credit_card",
+          "statement_type": "credit_card",
+          "expected_outcome": "rows",
+          "outcome": "rows",
+          "failure_code": null,
+          "producer": "deterministic",
+          "oracle_expected": "statement_total",
+          "oracle_reported": "none",
+          "label_rows": 3,
+          "extracted_rows": 3,
+          "paired": 3,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 3,
+          "recall": 1.0,
+          "precision": 1.0,
+          "row_accuracy": 1.0,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": 0.0,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 3,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 3,
+            "reported": null,
+            "rows_parsed": 3,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 71.83,
+          "peak_python_mb": 1.14,
+          "codes": {
+            "ORACLE_MISMATCH": 1
+          },
+          "causes": {},
+          "mismatches": []
+        },
+        "generic_bank_columns": {
+          "id": "generic_bank_columns",
+          "layout": "generic_bank_columns",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "UNSUPPORTED_FORMAT",
+          "producer": "deterministic",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "none",
+          "label_rows": 4,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 4,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 23.33,
+          "peak_python_mb": 0.6,
+          "codes": {
+            "UNSUPPORTED_FORMAT": 1
+          },
+          "causes": {},
+          "mismatches": []
+        },
+        "generic_bank_multipage": {
+          "id": "generic_bank_multipage",
+          "layout": "generic_bank_columns",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "UNSUPPORTED_FORMAT",
+          "producer": "deterministic",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "none",
+          "label_rows": 8,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 8,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 57.1,
+          "peak_python_mb": 1.1,
+          "codes": {
+            "UNSUPPORTED_FORMAT": 1
+          },
+          "causes": {},
+          "mismatches": []
+        },
+        "generic_bank_large": {
+          "id": "generic_bank_large",
+          "layout": "generic_bank_columns",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "UNSUPPORTED_FORMAT",
+          "producer": "deterministic",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "none",
+          "label_rows": 350,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 350,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 350.55,
+          "peak_python_mb": 6.25,
+          "codes": {
+            "UNSUPPORTED_FORMAT": 1
+          },
+          "causes": {},
+          "mismatches": []
+        },
+        "generic_bank_jitter": {
+          "id": "generic_bank_jitter",
+          "layout": "generic_bank_columns",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "UNSUPPORTED_FORMAT",
+          "producer": "deterministic",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "none",
+          "label_rows": 4,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 4,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 23.64,
+          "peak_python_mb": 0.58,
+          "codes": {
+            "UNSUPPORTED_FORMAT": 1
+          },
+          "causes": {},
+          "mismatches": []
+        },
+        "european_comma_bank": {
+          "id": "european_comma_bank",
+          "layout": "european_comma_bank",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "UNSUPPORTED_FORMAT",
+          "producer": "deterministic",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "none",
+          "label_rows": 4,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 4,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 26.82,
+          "peak_python_mb": 0.62,
+          "codes": {
+            "UNSUPPORTED_FORMAT": 1
+          },
+          "causes": {},
+          "mismatches": []
+        },
+        "cr_dr_bank": {
+          "id": "cr_dr_bank",
+          "layout": "cr_dr_bank",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "UNSUPPORTED_FORMAT",
+          "producer": "deterministic",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 3,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 3,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 21.18,
+          "peak_python_mb": 0.39,
+          "codes": {
+            "UNSUPPORTED_FORMAT": 1
+          },
+          "causes": {},
+          "mismatches": []
+        },
+        "generic_credit_card_columns": {
+          "id": "generic_credit_card_columns",
+          "layout": "generic_credit_card_columns",
+          "statement_type": "credit_card",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "UNSUPPORTED_FORMAT",
+          "producer": "deterministic",
+          "oracle_expected": "statement_total",
+          "oracle_reported": "none",
+          "label_rows": 3,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 3,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 16.93,
+          "peak_python_mb": 0.45,
+          "codes": {
+            "UNSUPPORTED_FORMAT": 1
+          },
+          "causes": {},
+          "mismatches": []
+        },
+        "generic_credit_card_mismatch": {
+          "id": "generic_credit_card_mismatch",
+          "layout": "generic_credit_card_columns",
+          "statement_type": "credit_card",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "UNSUPPORTED_FORMAT",
+          "producer": "deterministic",
+          "oracle_expected": "statement_total",
+          "oracle_reported": "none",
+          "label_rows": 3,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 3,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 18.36,
+          "peak_python_mb": 0.45,
+          "codes": {
+            "UNSUPPORTED_FORMAT": 1
+          },
+          "causes": {},
+          "mismatches": []
+        },
+        "generic_credit_card_cibc_payee": {
+          "id": "generic_credit_card_cibc_payee",
+          "layout": "generic_credit_card_columns",
+          "statement_type": "credit_card",
+          "expected_outcome": "rows",
+          "outcome": "empty",
+          "failure_code": null,
+          "producer": "deterministic",
+          "oracle_expected": "statement_total",
+          "oracle_reported": "none",
+          "label_rows": 3,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 3,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": 0.0,
+          "precision": null,
+          "row_accuracy": 0.0,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": 0.0,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 3,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 35.37,
+          "peak_python_mb": 0.77,
+          "codes": {
+            "MISSED_ROW": 3
+          },
+          "causes": {
+            "UNMATCHED_LINES": 3
+          },
+          "mismatches": [
+            {
+              "label_index": 0,
+              "codes": [
+                "MISSED_ROW"
+              ],
+              "cause": "UNMATCHED_LINES",
+              "silent": false,
+              "state": null
+            },
+            {
+              "label_index": 1,
+              "codes": [
+                "MISSED_ROW"
+              ],
+              "cause": "UNMATCHED_LINES",
+              "silent": false,
+              "state": null
+            },
+            {
+              "label_index": 2,
+              "codes": [
+                "MISSED_ROW"
+              ],
+              "cause": "UNMATCHED_LINES",
+              "silent": false,
+              "state": null
+            }
+          ]
+        },
+        "headerless_ambiguous": {
+          "id": "headerless_ambiguous",
+          "layout": "headerless",
+          "statement_type": "bank",
+          "expected_outcome": "abstain",
+          "outcome": "abstained",
+          "failure_code": "UNSUPPORTED_FORMAT",
+          "producer": "deterministic",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 3,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 3,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 13.87,
+          "peak_python_mb": 0.36,
+          "codes": {
+            "UNSUPPORTED_FORMAT": 1
+          },
+          "causes": {},
+          "mismatches": []
+        },
+        "scanned_empty": {
+          "id": "scanned_empty",
+          "layout": "scanned",
+          "statement_type": "bank",
+          "expected_outcome": "abstain",
+          "outcome": "abstained",
+          "failure_code": "UNSUPPORTED_FORMAT",
+          "producer": "deterministic",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 0,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 0,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 5.72,
+          "peak_python_mb": 0.2,
+          "codes": {
+            "UNSUPPORTED_FORMAT": 1
+          },
+          "causes": {},
+          "mismatches": []
+        }
+      }
+    }
+  },
+  "bar": {
+    "applies_to": [
+      "template",
+      "positional",
+      "auto"
+    ],
+    "thresholds": {
+      "silent_wrong_rows": 0,
+      "silent_wrong_docs": 0,
+      "row_accuracy_min_doc": 0.95,
+      "recall": 0.98,
+      "precision": 0.98,
+      "abstention_unexpected": 0,
+      "abstention_missing": 0,
+      "abstention_ok": "expected_abstain_docs",
+      "state_counts": {
+        "Ready": 376,
+        "Unverified": 18,
+        "Cannot post": 3
+      },
+      "forbidden_codes": [
+        "CENSUS_MISMATCH",
+        "ORACLE_MISMATCH",
+        "CURRENCY_MISMATCH",
+        "PARSE_ERROR"
+      ]
+    },
+    "producers": {},
+    "pass": null
+  },
+  "taxonomy": {
+    "row_codes": [
+      "MISSED_ROW",
+      "EXTRA_ROW",
+      "DATE_MISMATCH",
+      "AMOUNT_MISMATCH",
+      "AMOUNT_SIGN",
+      "DESCRIPTION_MISMATCH",
+      "DESCRIPTION_TRUNCATED",
+      "DIRECTION_MISMATCH",
+      "CONTRA_MISMATCH",
+      "CURRENCY_MISMATCH"
+    ],
+    "document_codes": [
+      "UNSUPPORTED_FORMAT",
+      "LAYOUT_UNRESOLVED",
+      "NO_TEXT_LAYER",
+      "PARSE_ERROR",
+      "CENSUS_MISMATCH",
+      "ORACLE_MISMATCH",
+      "CURRENCY_MISMATCH"
+    ],
+    "causes": [
+      "WRAPPED_DESCRIPTION",
+      "DATE_FORMAT",
+      "AMOUNT_FORMAT",
+      "UNSUPPORTED_CREDIT_ROW",
+      "UNMATCHED_LINES",
+      "NO_ROWS",
+      "OTHER"
+    ]
+  }
+}

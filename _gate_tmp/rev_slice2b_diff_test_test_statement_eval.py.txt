@@ -1,0 +1,486 @@
+--- 2a/test/test_statement_eval.py
++++ 2b1/test/test_statement_eval.py
+@@ -321,3 +321,11 @@
+ def baseline_report(synthetic_corpus):
+-    return evaluate_corpus(synthetic_corpus)
++    # The recorded deterministic baseline: the deterministic producer alone.
++    return evaluate_corpus(synthetic_corpus, ["deterministic"])
++
++
++@pytest.fixture(scope="session")
++def all_producers_report(synthetic_corpus):
++    # The 2b-1 comparison run: deterministic + template + positional + auto.
++    return evaluate_corpus(
++        synthetic_corpus, ["deterministic", "template", "positional", "auto"])
+ 
+@@ -750,7 +758,15 @@
+         result, _ = _run_document(tmp_path, labels, rows=[row], currency="CAD")
++        # 2b-1: the base-currency guard in lines_for_posting refuses the EUR
++        # row against the CAD ledger, so the row is Cannot post -- flagged,
++        # not default-postable.  The currency mismatch is still a row code and
++        # a document code, the five compared fields are still correct (D4),
++        # and the silent-wrong count is 0 now that the guard stops the row.
+         assert result["correct_rows"] == 1  # five compared fields (D4)
+-        assert result["silent_wrong_rows"] == 1  # but it carries a row code
+-        assert "CURRENCY_MISMATCH" in result["codes"]
++        assert result["silent_wrong_rows"] == 0
++        assert result["flagged_wrong_rows"] == 1
++        assert result["codes"] == {"CURRENCY_MISMATCH": 2}
+         assert result["mismatches"][0]["codes"] == ["CURRENCY_MISMATCH"]
+-        assert result["mismatches"][0]["silent"] is True
++        assert result["mismatches"][0]["silent"] is False
++        assert result["mismatches"][0]["state"] == "Cannot post"
++        assert result["state_counts"] == dict(ALL_STATES, **{"Cannot post": 1})
+ 
+@@ -1415,4 +1431,7 @@
+         assert report["evaluator"] == "statement_eval/1"
+-        assert report["templates_digest"] == ""
+-        assert templates_digest() == ""
++        # 2b-1: the shipped templates are digested (SHA-256 hex, non-empty).
++        assert report["templates_digest"] == templates_digest()
++        assert templates_digest() != ""
++        assert len(templates_digest()) == 64
++        assert int(templates_digest(), 16) >= 0
+         assert report["corpus"]["id"] == synthetic_corpus.id
+@@ -1481,3 +1500,3 @@
+             self, baseline_report, synthetic_corpus):
+-        second = evaluate_corpus(synthetic_corpus)
++        second = evaluate_corpus(synthetic_corpus, ["deterministic"])
+         assert _normalise(second) == _normalise(baseline_report)
+@@ -1715,2 +1734,4 @@
+     def test_synthetic_json_and_md(self, tmp_path, capsys, baseline_report):
++        # Only the deterministic baseline is selected: the bar has no
++        # applicable producer, so its overall pass is null (the 2a shape).
+         json_path = tmp_path / "out" / "report.json"
+@@ -1718,3 +1739,4 @@
+         exit_code = main([
+-            "--synthetic", "--json", str(json_path), "--md", str(md_path)])
++            "--synthetic", "--producer", "deterministic", "--json",
++            str(json_path), "--md", str(md_path)])
+         captured = capsys.readouterr()
+@@ -1729,2 +1751,4 @@
+         assert report["bar"]["pass"] is None
++        assert report["bar"]["producers"] == {}
++        assert report["templates_digest"] == templates_digest() != ""
+         assert "deterministic" in captured.out
+@@ -1735,2 +1759,31 @@
+         assert _normalise(report) == _normalise(baseline_report)
++
++    def test_2b1_harness_run_with_all_four_producers(
++            self, tmp_path, capsys, all_producers_report):
++        # THE 2b-1 comparison command: deterministic, template, positional and
++        # auto; the bar is evaluated and passes.
++        json_path = tmp_path / "out" / "report.json"
++        md_path = tmp_path / "out" / "report.md"
++        exit_code = main([
++            "--synthetic", "--producer", "deterministic,template,positional,auto",
++            "--md", str(md_path), "--json", str(json_path)])
++        captured = capsys.readouterr()
++        assert exit_code == 0, captured.err
++        report = json.loads(json_path.read_text(encoding="utf-8"))
++        assert list(report["producers"]) == [
++            "auto", "deterministic", "positional", "template"]
++        assert report["bar"]["pass"] is True
++        assert set(report["bar"]["producers"]) == {"template", "positional", "auto"}
++        for name in ("template", "positional", "auto"):
++            assert report["bar"]["producers"][name]["pass"] is True, name
++        assert report["templates_digest"] == templates_digest() != ""
++        # Console and Markdown both carry the pass.
++        assert "Bar: pass=true" in captured.out
++        markdown = md_path.read_text(encoding="utf-8")
++        assert "## Bar check" in markdown
++        assert "Overall bar pass: `true`" in markdown
++        assert "templates digest" in captured.out.lower()
++        # The in-process four-producer run is the same report (per-run
++        # performance fields normalised).
++        assert _normalise(report) == _normalise(all_producers_report)
+ 
+@@ -1966,2 +2019,359 @@
+ # ===========================================================================
++# Local AI Slice 2b-1: template / positional / auto aggregate tuples and the
++# compensating-error producer
++# ===========================================================================
++
++#: The template that matches each expected-rows document (Component 5).
++TEMPLATE_FOR_DOC = {
++    "cibc_credit_clean": "cibc_credit_card",
++    "cibc_credit_wrapped": "cibc_credit_card",
++    "tangerine_bank_clean": "tangerine_bank",
++    "tangerine_bank_wrapped": "tangerine_bank",
++    "tangerine_credit_total": "tangerine_credit_card",
++    "generic_bank_columns": "generic_bank_columns",
++    "generic_bank_multipage": "generic_bank_columns",
++    "generic_bank_large": "generic_bank_columns",
++    "generic_bank_jitter": "generic_bank_columns",
++    "european_comma_bank": "european_comma_bank",
++    "cr_dr_bank": "cr_dr_bank",
++    "generic_credit_card_columns": "generic_credit_card_columns",
++    "generic_credit_card_mismatch": "generic_credit_card_columns",
++    "generic_credit_card_cibc_payee": "generic_credit_card_columns",
++}
++DETERMINISTIC_AUTO_DOCS = {"cibc_credit_clean", "tangerine_bank_clean"}
++B1_STATE_COUNTS = {
++    "Ready": 376,
++    "Unverified": 18,
++    "Needs a check": 0,
++    "Cannot post": 3,
++    "Already imported": 0,
++    "Possible match": 0,
++}
++B1_FAILURE_COUNTS = {"LAYOUT_UNRESOLVED": 1, "NO_TEXT_LAYER": 1}
++
++
++class TestTwoB1Aggregates:
++    @pytest.mark.parametrize("name", ["template", "positional"])
++    def test_template_and_positional_aggregate_tuples(
++            self, all_producers_report, synthetic_corpus, name):
++        summary = all_producers_report["producers"][name]["summary"]
++        # 14 attempted documents, 397 label/extracted/paired/correct rows.
++        assert summary["documents"] == 16
++        assert summary["expected_abstain_docs"] == 2
++        assert summary["expected_rows_docs"] == 14
++        assert summary["attempted_docs"] == 14
++        assert summary["abstained_docs"] == 2
++        assert summary["label_rows"] == 397
++        assert summary["extracted_rows"] == 397
++        assert summary["paired"] == 397
++        assert summary["missed"] == 0
++        assert summary["extra"] == 0
++        assert summary["correct_rows"] == 397
++        assert summary["recall"] == 1.0
++        assert summary["precision"] == 1.0
++        assert summary["f1"] == 1.0
++        assert summary["row_accuracy"] == 1.0
++        assert summary["row_accuracy_min_doc"] == 1.0
++        assert summary["silent_wrong_rows"] == 0
++        assert summary["silent_wrong_docs"] == 0
++        assert summary["silent_wrong_rate"] == 0.0
++        assert summary["flagged_wrong_rows"] == 0
++        assert summary["abstention_ok"] == 2
++        assert summary["abstention_unexpected"] == 0
++        assert summary["abstention_missing"] == 0
++        assert summary["census_ok"] == 14
++        assert summary["census_unknown"] == 0
++        assert summary["census_mismatch"] == 0
++        assert summary["oracle_checked"] == 14
++        assert summary["oracle_mismatch"] == 0
++        assert summary["state_counts"] == B1_STATE_COUNTS
++        assert summary["failure_counts"] == B1_FAILURE_COUNTS
++        assert summary["cause_counts"] == {}
++
++        docs = all_producers_report["producers"][name]["documents"]
++        assert list(docs) == EXPECTED_IDS
++        for doc in synthetic_corpus.documents:
++            result = docs[doc.id]
++            if doc.id in ("headerless_ambiguous", "scanned_empty"):
++                expected_code = (
++                    "LAYOUT_UNRESOLVED" if doc.id == "headerless_ambiguous"
++                    else "NO_TEXT_LAYER")
++                assert result["outcome"] == "abstained"
++                assert result["failure_code"] == expected_code
++                assert result["codes"] == {expected_code: 1}
++                assert result["producer"] == name
++                assert result["state_counts"] == ALL_STATES
++                continue
++            expected_rows = len(doc.labels.rows)
++            assert result["outcome"] == "rows"
++            assert result["failure_code"] is None
++            assert result["codes"] == {}
++            assert result["causes"] == {}
++            assert result["label_rows"] == expected_rows
++            assert result["extracted_rows"] == expected_rows
++            assert result["paired"] == expected_rows
++            assert result["correct_rows"] == expected_rows
++            assert result["recall"] == 1.0
++            assert result["precision"] == 1.0
++            assert result["row_accuracy"] == 1.0
++            assert result["silent_wrong_rows"] == 0
++            assert result["flagged_wrong_rows"] == 0
++            assert result["oracle_reported"] == doc.labels.oracle
++            if name == "template":
++                assert result["producer"] == f"template:{TEMPLATE_FOR_DOC[doc.id]}"
++            else:
++                assert result["producer"] == "positional"
++            if doc.id == "generic_credit_card_mismatch":
++                assert result["state_counts"] == dict(
++                    ALL_STATES, **{"Cannot post": 3})
++
++    def test_auto_aggregate_tuples_and_producer_attribution(
++            self, all_producers_report, synthetic_corpus):
++        summary = all_producers_report["producers"]["auto"]["summary"]
++        assert summary["documents"] == 16
++        assert summary["attempted_docs"] == 14
++        assert summary["abstained_docs"] == 2
++        assert summary["label_rows"] == 397
++        assert summary["extracted_rows"] == 397
++        assert summary["paired"] == 397
++        assert summary["missed"] == 0
++        assert summary["extra"] == 0
++        assert summary["correct_rows"] == 397
++        assert summary["recall"] == 1.0
++        assert summary["precision"] == 1.0
++        assert summary["f1"] == 1.0
++        assert summary["row_accuracy"] == 1.0
++        assert summary["row_accuracy_min_doc"] == 1.0
++        assert summary["silent_wrong_rows"] == 0
++        assert summary["silent_wrong_docs"] == 0
++        assert summary["silent_wrong_rate"] == 0.0
++        assert summary["flagged_wrong_rows"] == 0
++        assert summary["abstention_ok"] == 2
++        assert summary["abstention_unexpected"] == 0
++        assert summary["abstention_missing"] == 0
++        # Clean CIBC takes the deterministic path and reports no candidate
++        # count (census unknown); clean Tangerine bank's deterministic census
++        # is 3 of 3; the twelve template documents report the positional
++        # candidate count.
++        assert summary["census_ok"] == 13
++        assert summary["census_unknown"] == 1
++        assert summary["census_mismatch"] == 0
++        assert summary["oracle_checked"] == 14
++        assert summary["oracle_mismatch"] == 0
++        assert summary["state_counts"] == B1_STATE_COUNTS
++        assert summary["failure_counts"] == B1_FAILURE_COUNTS
++        assert summary["cause_counts"] == {}
++
++        docs = all_producers_report["producers"]["auto"]["documents"]
++        assert list(docs) == EXPECTED_IDS
++        for doc in synthetic_corpus.documents:
++            result = docs[doc.id]
++            if doc.id in ("headerless_ambiguous", "scanned_empty"):
++                expected_code = (
++                    "LAYOUT_UNRESOLVED" if doc.id == "headerless_ambiguous"
++                    else "NO_TEXT_LAYER")
++                assert result["outcome"] == "abstained"
++                assert result["failure_code"] == expected_code
++                assert result["codes"] == {expected_code: 1}
++                assert result["producer"] == "auto"
++                continue
++            expected_rows = len(doc.labels.rows)
++            assert result["outcome"] == "rows"
++            assert result["failure_code"] is None
++            assert result["codes"] == {}
++            assert result["paired"] == expected_rows
++            assert result["correct_rows"] == expected_rows
++            assert result["silent_wrong_rows"] == 0
++            assert result["oracle_reported"] == doc.labels.oracle
++            if doc.id in DETERMINISTIC_AUTO_DOCS:
++                assert result["producer"] == "deterministic"
++            else:
++                assert result["producer"] == f"template:{TEMPLATE_FOR_DOC[doc.id]}"
++            if doc.id == "cibc_credit_clean":
++                assert result["census"]["reported"] is None
++                assert result["census"]["status"] == "unknown"
++            elif doc.id == "tangerine_bank_clean":
++                assert result["census"] == {
++                    "expected": 3, "reported": 3, "rows_parsed": 3,
++                    "shortfall": 0, "status": "ok"}
++            else:
++                assert result["census"]["reported"] == expected_rows
++                assert result["census"]["status"] == "ok"
++            if doc.id == "generic_credit_card_mismatch":
++                assert result["state_counts"] == dict(
++                    ALL_STATES, **{"Cannot post": 3})
++
++    def test_deterministic_baseline_is_recorded_unchanged_in_the_2b1_report(
++            self, all_producers_report, baseline_report):
++        # The deterministic baseline is the same in the four-producer run and
++        # in the deterministic-only run (only the per-run performance fields
++        # differ).
++        def normalise_perf(value):
++            if isinstance(value, dict):
++                return {
++                    key: ("<perf>" if key in (
++                        "latency_ms", "peak_python_mb", "total", "median",
++                        "max", "large_doc") else normalise_perf(item))
++                    for key, item in value.items()
++                }
++            return value
++
++        assert normalise_perf(
++            all_producers_report["producers"]["deterministic"]
++        ) == normalise_perf(baseline_report["producers"]["deterministic"])
++        summary = all_producers_report["producers"]["deterministic"]["summary"]
++        for key, expected in VERIFICATION.items():
++            assert summary[key] == expected, key
++        assert summary["state_counts"] == dict(
++            ALL_STATES, **{"Ready": 6, "Unverified": 9})
++        assert summary["failure_counts"] == {
++            "DESCRIPTION_TRUNCATED": 2,
++            "MISSED_ROW": 3,
++            "ORACLE_MISMATCH": 1,
++            "UNSUPPORTED_FORMAT": 10,
++        }
++
++    def test_bar_block_passes_for_the_three_applicable_producers(
++            self, all_producers_report):
++        bar = all_producers_report["bar"]
++        assert bar["applies_to"] == ["template", "positional", "auto"]
++        assert bar["thresholds"] == BAR_THRESHOLDS
++        assert set(bar["producers"]) == {"template", "positional", "auto"}
++        for name in ("template", "positional", "auto"):
++            entry = bar["producers"][name]
++            assert entry["pass"] is True, name
++            checks = entry["checks"]
++            assert set(checks) == set(BAR_THRESHOLDS), name
++            for check_name, check in checks.items():
++                assert check["pass"] is True, (name, check_name, check)
++            assert checks["silent_wrong_rows"]["value"] == 0
++            assert checks["silent_wrong_docs"]["value"] == 0
++            assert checks["row_accuracy_min_doc"]["value"] == 1.0
++            assert checks["recall"]["value"] == 1.0
++            assert checks["precision"]["value"] == 1.0
++            assert checks["abstention_ok"]["value"] == 2
++            assert checks["abstention_ok"]["threshold"] == "expected_abstain_docs"
++            assert checks["abstention_unexpected"]["value"] == 0
++            assert checks["abstention_missing"]["value"] == 0
++            assert checks["state_counts"]["value"] == B1_STATE_COUNTS
++            assert checks["state_counts"]["threshold"] == {
++                "Ready": 376, "Unverified": 18, "Cannot post": 3}
++            assert checks["forbidden_codes"]["value"] == []
++        assert bar["pass"] is True
++
++    def test_bar_pass_is_null_when_only_non_applicable_producers_are_registered(
++            self, tmp_path):
++        labels = _labels(_label())
++        root = tmp_path / "bar_null_corpus"
++        doc = _make_doc(root, labels, doc_id="bar_null_doc")
++        source = _Source(rows=[_raw_row()])
++        corpus = Corpus(root=root, id="bar_null_corpus", documents=[doc],
++                        digest="bar-null-digest")
++        report = evaluate_corpus(
++            corpus, ["scripted"], producers={"scripted": lambda: source})
++        assert list(report["producers"]) == ["scripted"]
++        assert report["bar"]["producers"] == {}
++        assert report["bar"]["pass"] is None
++        assert report["templates_digest"] == templates_digest() != ""
++
++
++class TestCompensatingErrorProducer:
++    def _run(self, tmp_path):
++        """Two wrong rows off by +10.00 / -10.00: their sum equals the printed
++        total, so the file is not refused and both rows stay default-postable
++        Unverified -- silent-wrong even though the total check passes."""
++        labels = _labels(
++            _label(date="2025-11-05", description="COFFEE SHOP",
++                   amount="20.00", direction="outflow", contra="Credit Card"),
++            _label(date="2025-11-08", description="GROCERY STORE",
++                   amount="40.00", direction="outflow", contra="Credit Card"),
++            oracle="statement_total",
++        )
++        root = tmp_path / "compensating_corpus"
++        doc = _make_doc(
++            root, labels, doc_id="compensating", statement_type="credit_card",
++            currency="CAD", bank=None)
++        # Mis-read amounts: the 20.00 row is read as 30.00 (+10.00) and the
++        # 40.00 row as 30.00 (-10.00); the sum is still 60.00 and the printed
++        # total is 60.00.  The amounts (30.00/30.00) do not collide with any
++        # label amount, so the pairs form by date+description and are wrong
++        # only in the amount.
++        rows = [
++            _raw_row(date="2025-11-05", description="COFFEE SHOP", amount=30.00,
++                     direction="outflow", contra="Credit Card"),
++            _raw_row(date="2025-11-08", description="GROCERY STORE", amount=30.00,
++                     direction="outflow", contra="Credit Card"),
++        ]
++        diagnostics = {
++            "skipped_lines": [],
++            "balance_mismatches": [],
++            "oracle": "statement_total",
++            "declared_total": "60.00",
++            "rows_on_document": 2,
++        }
++        source = _Source(rows=rows, diagnostics=diagnostics)
++        corpus = Corpus(root=root, id="compensating_corpus", documents=[doc],
++                        digest="compensating-digest")
++        # Registered as "auto" so the bar applies to it.
++        return evaluate_corpus(
++            corpus, ["auto"], producers={"auto": lambda: source})
++
++    def test_a_matching_total_does_not_make_the_wrong_rows_safe(self, tmp_path):
++        report = self._run(tmp_path)
++        result = report["producers"]["auto"]["documents"]["compensating"]
++        summary = report["producers"]["auto"]["summary"]
++
++        # Both rows are paired by description/date and are wrong only in the
++        # amount; the compensating errors sum to the printed total, so the
++        # worksheet neither refuses the file nor makes any row Ready.
++        assert result["outcome"] == "rows"
++        assert result["failure_code"] is None
++        assert result["paired"] == 2
++        assert result["correct_rows"] == 0
++        assert result["recall"] == 1.0
++        assert result["precision"] == 1.0
++        assert result["row_accuracy"] == 0.0
++        assert result["codes"] == {"AMOUNT_MISMATCH": 2}
++        assert result["causes"] == {}
++        assert result["oracle_expected"] == "statement_total"
++        assert result["oracle_reported"] == "statement_total"
++        assert result["state_counts"] == dict(ALL_STATES, **{"Unverified": 2})
++        assert result["state_counts"]["Ready"] == 0
++        assert result["state_counts"]["Cannot post"] == 0
++        assert len(result["mismatches"]) == 2
++        for mismatch in result["mismatches"]:
++            assert mismatch["codes"] == ["AMOUNT_MISMATCH"]
++            assert mismatch["silent"] is True
++            assert mismatch["state"] == "Unverified"
++            assert "label_description" not in mismatch
++
++        # Silent-wrong is counted even though the whole-file total matched.
++        assert summary["silent_wrong_rows"] == 2
++        assert summary["silent_wrong_docs"] == 1
++        assert summary["silent_wrong_rate"] == 1.0
++        assert summary["flagged_wrong_rows"] == 0
++        assert summary["oracle_mismatch"] == 0
++        assert summary["census_mismatch"] == 0
++        assert summary["census_ok"] == 1
++
++        # The bar catches it: silent-wrong rows/docs, per-document accuracy and
++        # the expected state counts all fail; the bar overall fails.
++        bar = report["bar"]
++        checks = bar["producers"]["auto"]["checks"]
++        assert bar["producers"]["auto"]["pass"] is False
++        assert bar["pass"] is False
++        assert checks["silent_wrong_rows"]["value"] == 2
++        assert checks["silent_wrong_rows"]["pass"] is False
++        assert checks["silent_wrong_docs"]["value"] == 1
++        assert checks["silent_wrong_docs"]["pass"] is False
++        assert checks["row_accuracy_min_doc"]["value"] == 0.0
++        assert checks["row_accuracy_min_doc"]["pass"] is False
++        assert checks["state_counts"]["pass"] is False
++        # No forbidden code fired: the failure is the silent-wrong count, not
++        # a taxonomy code.
++        assert checks["forbidden_codes"]["value"] == []
++        assert checks["forbidden_codes"]["pass"] is True
++
++
++# ===========================================================================
+ # Qt-free import (the harness never imports Qt) and PRODUCERS registry
+@@ -1969,9 +2379,17 @@
+ 
+-def test_producers_registry_contains_only_deterministic_in_2a():
++def test_producers_registry_contains_the_four_2b1_producers():
++    from positional_extract import (
++        AutoRowSource,
++        PositionalRowSource,
++        TemplateRowSource,
++    )
+     from row_source import DeterministicRowSource
+ 
+-    assert list(PRODUCERS) == ["deterministic"]
+-    source = PRODUCERS["deterministic"]()
+-    assert isinstance(source, DeterministicRowSource)
+-    assert hasattr(source, "parse")
++    assert list(PRODUCERS) == ["deterministic", "template", "positional", "auto"]
++    assert isinstance(PRODUCERS["deterministic"](), DeterministicRowSource)
++    assert isinstance(PRODUCERS["template"](), TemplateRowSource)
++    assert isinstance(PRODUCERS["positional"](), PositionalRowSource)
++    assert isinstance(PRODUCERS["auto"](), AutoRowSource)
++    for factory in PRODUCERS.values():
++        assert callable(getattr(factory(), "parse", None))
+ 
+@@ -1982,3 +2400,4 @@
+         "sys.path.insert(0, r'" + str(PROJECT_ROOT) + "')\n"
+-        "import statement_corpus, statement_eval\n"
++        "import statement_corpus, statement_eval, positional_extract, "
++        "statement_templates\n"
+         "bad = [name for name in sys.modules "

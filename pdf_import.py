@@ -35,6 +35,7 @@ from ofx_import import (
     record_merchant_learning_for_last_transaction,
 )
 from parser_integration import parse_statement_to_transactions
+from positional_extract import AutoRowSource
 from row_source import DeterministicRowSource, RowSource
 from worksheet import (
     POSSIBLE_MATCH,
@@ -99,7 +100,11 @@ class PdfWorksheetThread(QThread):
         self.bank = bank
         self.statement_type = statement_type
         if row_source is None:
-            row_source = _default_row_source()
+            row_source = AutoRowSource(
+                parser=lambda path, ledger, bank=None, statement_type="auto":
+                    parse_statement_to_transactions(
+                        path, ledger, bank=bank,
+                        statement_type=statement_type))
         elif not callable(getattr(row_source, "parse", None)):
             raise TypeError(
                 "row_source must provide a callable parse(...) method")

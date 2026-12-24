@@ -1,0 +1,1215 @@
+"""Local AI Slice 2b-1/2b-2: the automatic row-source chain and app default.
+
+Covers ``AutoRowSource`` (2b-1): deterministic accepted for clean
+CIBC/Tangerine (template/positional not called); escalation on zero rows (the
+``generic_credit_card_cibc_payee`` decoy and a fake zero-row parser), on
+skipped lines (wrapped CIBC/Tangerine; the Tangerine credit-card total line),
+and on a census shortfall/over-count; non-unsupported exceptions propagate;
+all-abstain raises the canonical ``LAYOUT_UNRESOLVED`` message; a scanned PDF
+with a bank selected raises ``NO_TEXT_LAYER``; template/positional zero rows
+on a text PDF raise the canonical ``LAYOUT_UNRESOLVED``; a matched template
+that raises ``LAYOUT_UNRESOLVED`` falls through to the positional engine;
+``match_template`` finds the CIBC/Tangerine templates on the wrapped fixtures
+with ``bank=None`` and with the bank selected; ``UnsupportedStatementError``
+is a ``ValueError`` and the four ``parser_integration`` sites keep their
+messages; ``DeterministicRowSource.producer_name`` and the ``AutoRowSource``
+diagnostics copy; and the per-document rows/states/producers for the ``auto``
+producer on the synthetic corpus (deterministic for ``cibc_credit_clean`` and
+``tangerine_bank_clean``, template for the other twelve expected-rows
+documents).
+
+Covers the 2b-2 default flip: ``PdfWorksheetThread``'s default row source is
+``AutoRowSource`` with the late-bound ``parse_statement_to_transactions``
+seam, while the compatibility ``PDFImportThread`` and ``_default_row_source``
+stay deterministic. The app-default cases drive synthetic PDFs through
+``PdfWorksheetThread``'s default path into ``prepare_worksheet`` and assert
+the rows, states, coverage, census, oracle, posting and refusal behaviour for
+CUJ 3-9 and CUJ 11 (a parser ``RuntimeError`` still fails the file).
+"""
+from __future__ import annotations
+
+from decimal import Decimal as D
+
+import pytest
+
+import parser_integration
+import pdf_import
+import positional_extract as pe
+from import_worksheet_dialog import census_text, coverage_text
+from ledger import GeneralLedger
+from parser_integration import UnsupportedStatementError
+from positional_extract import (
+    LAYOUT_UNRESOLVED_MESSAGE,
+    NO_TEXT_LAYER_MESSAGE,
+    AutoRowSource,
+    PositionalRowSource,
+    TemplateRowSource,
+    read_text_sample,
+)
+from row_source import DeterministicRowSource
+from statement_corpus import generate_synthetic_corpus, load_corpus
+from statement_templates import match_template
+from worksheet import (
+    ALREADY_IMPORTED,
+    READY,
+    REJECTED,
+    UNVERIFIED,
+    apply_amount_edit,
+    default_selected_keys,
+    post_worksheet_rows,
+    postable_keys,
+    prepare_worksheet,
+    primary_action,
+    recompute_statement_total,
+    validate_after_edit,
+)
+
+AUTO_TEMPLATE_IDS = {
+    "cibc_credit_clean": "cibc_credit_card",
+    "cibc_credit_wrapped": "cibc_credit_card",
+    "tangerine_bank_clean": "tangerine_bank",
+    "tangerine_bank_wrapped": "tangerine_bank",
+    "tangerine_credit_total": "tangerine_credit_card",
+    "generic_bank_columns": "generic_bank_columns",
+    "generic_bank_multipage": "generic_bank_columns",
+    "generic_bank_large": "generic_bank_columns",
+    "generic_bank_jitter": "generic_bank_columns",
+    "european_comma_bank": "european_comma_bank",
+    "cr_dr_bank": "cr_dr_bank",
+    "generic_credit_card_columns": "generic_credit_card_columns",
+    "generic_credit_card_mismatch": "generic_credit_card_columns",
+    "generic_credit_card_cibc_payee": "generic_credit_card_columns",
+}
+DETERMINISTIC_DOCS = {"cibc_credit_clean", "tangerine_bank_clean"}
+BALANCE_CHAIN_DOCS = {
+    "tangerine_bank_clean", "tangerine_bank_wrapped", "generic_bank_columns",
+    "generic_bank_multipage", "generic_bank_large", "generic_bank_jitter",
+    "european_comma_bank",
+}
+STATEMENT_TOTAL_DOCS = {
+    "tangerine_credit_total": "120.00",
+    "generic_credit_card_columns": "120.00",
+    "generic_credit_card_cibc_payee": "120.00",
+    "generic_credit_card_mismatch": "121.00",
+}
+TOTAL_121 = (
+    "Statement total does not match the rows read: printed 121.00, "
+    "rows sum to 120.00."
+)
+TOTAL_MATCHED_COVERAGE = (
+    "Statement total matched all 3 rows. The total checks the sum only; "
+    "rows are unverified."
+)
+TOTAL_MISMATCH_COVERAGE = (
+    "Statement total did not match the rows read; nothing from the affected "
+    "file can be posted."
+)
+GUARD_EUR_CAD = (
+    "This statement is in EUR, but the ledger's base currency is CAD. "
+    "Posting would label the amounts with the wrong currency."
+)
+NO_INDEPENDENT_CHECK = (
+    "No independent balance check; rows are postable but unverified."
+)
+
+
+@pytest.fixture(scope="session")
+def corpus(tmp_path_factory):
+    root = tmp_path_factory.mktemp("auto_corpus")
+    generate_synthetic_corpus(root)
+    return load_corpus(root)
+
+
+def _doc(corpus, doc_id):
+    return next(doc for doc in corpus.documents if doc.id == doc_id)
+
+
+def _pdf(corpus, doc_id):
+    return str(corpus.root / _doc(corpus, doc_id).file)
+
+
+def _ledger(tmp_path, name, currency="CAD"):
+    gl = GeneralLedger(str(tmp_path / f"{name}.db"), "00" * 32)
+    assert gl.set_base_currency(currency)[0]
+    return gl
+
+
+def _prepare(corpus, doc_id, source, tmp_path, currency=None):
+    doc = _doc(corpus, doc_id)
+    gl = _ledger(tmp_path, doc_id, currency or doc.currency)
+    try:
+        return prepare_worksheet(
+            [_pdf(corpus, doc_id)], gl, row_source=source,
+            bank=doc.bank, statement_type=doc.statement_type)
+    finally:
+        gl.close()
+
+
+class _NoRules:
+    """A ledger double for direct ``AutoRowSource.parse`` calls: the category
+    rule engine has no rules, so ``raw_rows_to_import_lines`` builds the rows."""
+
+    def apply_category_rules(self, description):
+        return None
+
+
+def _fake_row(description="FAKE ROW", amount=-20.00, date="2025-11-05",
+              contras=("Checking Account",)):
+    value = abs(D(str(amount)))
+    if amount >= 0:
+        lines = [("Checking Account", value, D("0.00")),
+                 ("Uncategorized Income", D("0.00"), value)]
+        direction = "inflow"
+    else:
+        lines = [("Uncategorized Expense", value, D("0.00")),
+                 ("Checking Account", D("0.00"), value)]
+        direction = "outflow"
+    return {
+        "date": date,
+        "description": description,
+        "amount": D(str(amount)),
+        "lines": lines,
+        "contra_account": "Checking Account",
+        "direction": direction,
+        "statement_currency": "CAD",
+    }
+
+
+def _write_pdf(path, lines):
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(path), pagesize=(612, 792), invariant=1)
+    c.setFont("Helvetica", 9)
+    y = 792 - 40 - 9
+    for cells in lines:
+        for x, text in cells:
+            c.drawString(x, y, text)
+        y -= 12
+    c.showPage()
+    c.save()
+    return str(path)
+
+
+def _zero_row_parser(calls):
+    def parser(path, ledger, bank=None, statement_type="auto"):
+        calls.append((bank, statement_type))
+        return [], {"skipped_lines": [], "balance_mismatches": [],
+                    "oracle": "none", "rows_on_document": 0}
+    return parser
+
+
+def _boom(*args, **kwargs):
+    raise AssertionError("template/positional must not be called here")
+
+
+# ===========================================================================
+# per-document rows / states / producers / census for the auto chain
+# ===========================================================================
+
+@pytest.mark.parametrize("doc_id", list(AUTO_TEMPLATE_IDS))
+def test_auto_per_document_rows_states_producer_oracle_and_census(
+        corpus, tmp_path, doc_id):
+    doc = _doc(corpus, doc_id)
+    expected_rows = len(doc.labels.rows)
+    data = _prepare(corpus, doc_id, AutoRowSource(), tmp_path)
+    record = data.files[0]
+    rows = data.rows
+
+    assert record.failure_code is None
+    assert record.error is None
+    assert record.rows_parsed == expected_rows
+    assert record.lines_skipped == 0
+    assert len(rows) == expected_rows
+    assert data.skipped_lines == []
+
+    # Producer attribution: deterministic for clean CIBC and Tangerine bank;
+    # template for the other twelve expected-rows documents.
+    if doc_id in DETERMINISTIC_DOCS:
+        assert record.producer == "deterministic"
+    else:
+        assert record.producer == f"template:{AUTO_TEMPLATE_IDS[doc_id]}"
+        assert record.rows_on_document == expected_rows
+        assert record.shortfall == 0
+
+    # Census: clean CIBC is unknown (deterministic path reports no count);
+    # clean Tangerine bank's deterministic census is 3 of 3; template docs
+    # report the positional candidate count.
+    if doc_id == "cibc_credit_clean":
+        assert record.rows_on_document is None
+        assert record.shortfall is None
+    elif doc_id == "tangerine_bank_clean":
+        assert record.rows_on_document == 3
+        assert record.shortfall == 0
+    else:
+        assert record.rows_on_document == expected_rows
+        assert record.shortfall == 0
+
+    if doc_id in DETERMINISTIC_DOCS:
+        # The deterministic source reports no rows_on_document for CIBC; the
+        # Tangerine bank census is the deterministic count of 3.
+        assert record.rows_on_document == (
+            None if doc_id == "cibc_credit_clean" else 3)
+
+    # States.
+    state_counts = {
+        READY: sum(1 for row in rows if row.state == READY),
+        UNVERIFIED: sum(1 for row in rows if row.state == UNVERIFIED),
+        REJECTED: sum(1 for row in rows if row.state == REJECTED),
+    }
+    if doc_id == "generic_credit_card_mismatch":
+        assert state_counts == {READY: 0, UNVERIFIED: 0, REJECTED: expected_rows}
+        assert all(row.reasons == (TOTAL_121,) for row in rows)
+        assert all(row.total_rejected for row in rows)
+    elif doc_id in BALANCE_CHAIN_DOCS:
+        assert state_counts == {READY: expected_rows, UNVERIFIED: 0, REJECTED: 0}
+        assert all(row.tx["balance_check"] == "ok" for row in rows)
+    else:
+        assert state_counts == {READY: 0, UNVERIFIED: expected_rows, REJECTED: 0}
+
+    # Oracle and total fields.
+    if doc_id in BALANCE_CHAIN_DOCS:
+        assert record.oracle == "balance_chain"
+        assert record.declared_total is None
+        assert record.statement_total_ok is None
+    elif doc_id in STATEMENT_TOTAL_DOCS:
+        matched = doc_id != "generic_credit_card_mismatch"
+        assert record.oracle == "statement_total"
+        assert record.declared_total == D(STATEMENT_TOTAL_DOCS[doc_id])
+        assert record.rows_total == D("120.00")
+        assert record.statement_total_ok is matched
+    else:
+        assert record.oracle == "none"
+        assert record.declared_total is None
+        assert record.statement_total_ok is None
+
+    expected_currency = "EUR" if doc_id == "european_comma_bank" else "CAD"
+    assert all(row.tx["statement_currency"] == expected_currency for row in rows)
+
+
+@pytest.mark.parametrize("doc_id", ["headerless_ambiguous", "scanned_empty"])
+def test_auto_abstentions_use_the_canonical_messages(corpus, tmp_path, doc_id):
+    data = _prepare(corpus, doc_id, AutoRowSource(), tmp_path)
+    record = data.files[0]
+    assert data.rows == []
+    assert record.rows_parsed == 0
+    if doc_id == "headerless_ambiguous":
+        assert record.failure_code == "LAYOUT_UNRESOLVED"
+        assert record.error == (
+            "Unrecognised statement layout. The PDF was not imported.")
+        assert record.error == LAYOUT_UNRESOLVED_MESSAGE
+    else:
+        assert record.failure_code == "NO_TEXT_LAYER"
+        assert record.error == NO_TEXT_LAYER_MESSAGE
+
+
+def test_auto_clean_cibc_and_tangerine_are_deterministic_and_keep_their_states(
+        corpus, tmp_path):
+    cibc = _prepare(corpus, "cibc_credit_clean", AutoRowSource(), tmp_path)
+    assert cibc.files[0].producer == "deterministic"
+    assert cibc.files[0].oracle == "none"
+    assert cibc.files[0].rows_on_document is None
+    assert [row.state for row in cibc.rows] == [UNVERIFIED] * 3
+    assert [row.tx["description"] for row in cibc.rows] == [
+        "COFFEE", "GROCERY", "TRANSIT"]
+    assert [row.tx["contra_account"] for row in cibc.rows] == ["Credit Card"] * 3
+
+    bank = _prepare(corpus, "tangerine_bank_clean", AutoRowSource(), tmp_path)
+    assert bank.files[0].producer == "deterministic"
+    assert bank.files[0].oracle == "balance_chain"
+    assert bank.files[0].rows_on_document == 3
+    assert [row.state for row in bank.rows] == [READY] * 3
+    assert [row.tx["description"] for row in bank.rows] == [
+        "COFFEE SHOP", "BILL PAYMENT", "PAYROLL DEPOSIT"]
+    assert [row.tx["amount"] for row in bank.rows] == [
+        D("-20.00"), D("-45.00"), D("30.00")]
+
+
+def test_auto_wrapped_fixtures_escalate_to_the_template_and_join_descriptions(
+        corpus, tmp_path):
+    cibc = _prepare(corpus, "cibc_credit_wrapped", AutoRowSource(), tmp_path)
+    assert cibc.files[0].producer == "template:cibc_credit_card"
+    assert cibc.files[0].failure_code is None
+    assert cibc.skipped_lines == []
+    assert cibc.files[0].lines_skipped == 0
+    assert cibc.files[0].rows_on_document == 3
+    assert [row.tx["description"] for row in cibc.rows] == [
+        "COFFEE", "AMAZON ORDER 5678", "TRANSIT"]
+    assert [row.state for row in cibc.rows] == [UNVERIFIED] * 3
+
+    bank = _prepare(corpus, "tangerine_bank_wrapped", AutoRowSource(), tmp_path)
+    assert bank.files[0].producer == "template:tangerine_bank"
+    assert bank.skipped_lines == []
+    assert bank.files[0].rows_on_document == 3
+    assert [row.tx["description"] for row in bank.rows] == [
+        "COFFEE SHOP", "AMAZON MARKETPLACE ORDER 5678", "PAYROLL DEPOSIT"]
+    assert [row.state for row in bank.rows] == [READY] * 3
+
+
+def test_auto_tangerine_credit_total_escalates_and_carries_the_total(
+        corpus, tmp_path):
+    data = _prepare(corpus, "tangerine_credit_total", AutoRowSource(), tmp_path)
+    record = data.files[0]
+    assert record.producer == "template:tangerine_credit_card"
+    assert record.oracle == "statement_total"
+    assert record.declared_total == D("120.00")
+    assert record.rows_total == D("120.00")
+    assert record.statement_total_ok is True
+    assert record.rows_on_document == 3
+    assert record.shortfall == 0
+    assert [row.tx["description"] for row in data.rows] == [
+        "COFFEE SHOP", "GROCERY STORE", "TRANSIT PASS"]
+    assert [row.tx["amount"] for row in data.rows] == [
+        D("20.00"), D("30.00"), D("70.00")]
+    assert [row.state for row in data.rows] == [UNVERIFIED] * 3
+    assert default_selected_keys(data) == ["0:0", "0:1", "0:2"]
+
+
+def test_auto_cibc_payee_decoy_escalates_on_zero_rows_to_the_generic_template(
+        corpus, tmp_path):
+    data = _prepare(
+        corpus, "generic_credit_card_cibc_payee", AutoRowSource(), tmp_path)
+    record = data.files[0]
+    assert record.producer == "template:generic_credit_card_columns"
+    assert record.oracle == "statement_total"
+    assert record.declared_total == D("120.00")
+    assert record.statement_total_ok is True
+    assert record.rows_on_document == 3
+    assert [row.tx["description"] for row in data.rows] == [
+        "COFFEE SHOP", "CIBC VISA PAYMENT", "TRANSIT PASS"]
+    assert [row.state for row in data.rows] == [UNVERIFIED] * 3
+
+
+# ===========================================================================
+# escalation rules with scripted deterministic parsers
+# ===========================================================================
+
+def test_clean_deterministic_result_does_not_call_template_or_positional(
+        corpus, monkeypatch):
+    # If the template/positional steps were reached, these would explode.
+    monkeypatch.setattr(pe, "match_template", _boom)
+    monkeypatch.setattr(pe, "extract_statement", _boom)
+    for doc_id in ("cibc_credit_clean", "tangerine_bank_clean"):
+        doc = _doc(corpus, doc_id)
+        rows, diagnostics = AutoRowSource().parse(
+            _pdf(corpus, doc_id), _NoRules(), bank=doc.bank,
+            statement_type=doc.statement_type)
+        assert len(rows) == 3
+        assert diagnostics["producer"] == "deterministic"
+
+
+def test_escalation_on_zero_rows_from_a_fake_parser(corpus, monkeypatch):
+    calls = []
+    source = AutoRowSource(parser=_zero_row_parser(calls))
+    rows, diagnostics = source.parse(
+        _pdf(corpus, "cibc_credit_clean"), _NoRules(),
+        bank="cibc", statement_type="credit_card")
+    assert calls == [("cibc", "credit_card")]  # the deterministic step ran
+    assert diagnostics["producer"] == "template:cibc_credit_card"
+    assert len(rows) == 3
+    assert [row["description"] for row in rows] == [
+        "COFFEE", "GROCERY", "TRANSIT"]
+
+
+def test_escalation_on_skipped_lines_from_a_fake_parser(corpus):
+    one_row = _fake_row("ONLY ROW")
+    skipped_diag = {
+        "skipped_lines": [{"line": "ORDER 5678", "code": "WRAPPED_LINE",
+                           "reason": "continuation"}],
+        "balance_mismatches": [], "oracle": "none",
+        "rows_on_document": None,
+    }
+
+    def parser(path, ledger, bank=None, statement_type="auto"):
+        return [dict(one_row)], dict(skipped_diag)
+
+    rows, diagnostics = AutoRowSource(parser=parser).parse(
+        _pdf(corpus, "cibc_credit_clean"), _NoRules(), bank="cibc",
+        statement_type="credit_card")
+    # The deterministic result has one row and no shortfall, but skipped
+    # lines make it incomplete, so the template is tried.
+    assert diagnostics["producer"] == "template:cibc_credit_card"
+    assert [row["description"] for row in rows] == [
+        "COFFEE", "GROCERY", "TRANSIT"]
+
+
+def test_escalation_on_a_census_shortfall_or_overcount(corpus):
+    one_row = _fake_row("ONLY ROW")
+    two_rows = [_fake_row("ROW ONE"), _fake_row("ROW TWO", -10.00)]
+
+    for rows, on_document in (
+        ([dict(one_row)], 3),        # shortfall: 1 parsed of 3 candidates
+        ([dict(row) for row in two_rows], 1),  # over-count: 2 parsed of 1
+    ):
+        def parser(path, ledger, bank=None, statement_type="auto",
+                   _rows=rows, _on_document=on_document):
+            return [dict(row) for row in _rows], {
+                "skipped_lines": [], "balance_mismatches": [],
+                "oracle": "none", "rows_on_document": _on_document,
+            }
+
+        rows_out, diagnostics = AutoRowSource(parser=parser).parse(
+            _pdf(corpus, "cibc_credit_clean"), _NoRules(), bank="cibc",
+            statement_type="credit_card")
+        assert diagnostics["producer"] == "template:cibc_credit_card"
+        assert len(rows_out) == 3
+
+
+def test_a_complete_deterministic_result_is_accepted_with_or_without_a_count(
+        corpus):
+    row = _fake_row("FAKE ROW")
+    for on_document in (None, 1):
+        def parser(path, ledger, bank=None, statement_type="auto",
+                   _on_document=on_document):
+            return [dict(row)], {
+                "skipped_lines": [], "balance_mismatches": [],
+                "oracle": "none", "rows_on_document": _on_document,
+            }
+
+        rows, diagnostics = AutoRowSource(parser=parser).parse(
+            _pdf(corpus, "cibc_credit_clean"), _NoRules(), bank="cibc",
+            statement_type="credit_card")
+        assert diagnostics["producer"] == "deterministic"
+        assert [r["description"] for r in rows] == ["FAKE ROW"]
+
+
+def test_non_unsupported_exception_propagates_without_fallback(corpus, monkeypatch):
+    monkeypatch.setattr(pe, "match_template", _boom)
+    monkeypatch.setattr(pe, "extract_statement", _boom)
+
+    def exploding(path, ledger, bank=None, statement_type="auto"):
+        raise RuntimeError("parser exploded")
+
+    with pytest.raises(RuntimeError, match="parser exploded"):
+        AutoRowSource(parser=exploding).parse(
+            _pdf(corpus, "cibc_credit_clean"), _NoRules(), bank="cibc",
+            statement_type="credit_card")
+
+
+def test_all_abstain_raises_the_canonical_layout_unresolved_message(corpus):
+    source = AutoRowSource()
+    with pytest.raises(UnsupportedStatementError) as caught:
+        source.parse(_pdf(corpus, "headerless_ambiguous"), _NoRules(),
+                     bank=None, statement_type="bank")
+    assert isinstance(caught.value, ValueError)
+    assert caught.value.code == "LAYOUT_UNRESOLVED"
+    assert str(caught.value) == (
+        "Unrecognised statement layout. The PDF was not imported.")
+    assert str(caught.value) == LAYOUT_UNRESOLVED_MESSAGE
+
+
+def test_scanned_pdf_with_a_bank_selected_raises_no_text_layer(corpus):
+    source = AutoRowSource()
+    for bank, statement_type in ((None, "bank"), ("cibc", "bank"),
+                                 ("tangerine", "credit_card")):
+        with pytest.raises(UnsupportedStatementError) as caught:
+            source.parse(_pdf(corpus, "scanned_empty"), _NoRules(),
+                         bank=bank, statement_type=statement_type)
+        assert caught.value.code == "NO_TEXT_LAYER"
+        assert str(caught.value) == NO_TEXT_LAYER_MESSAGE
+
+
+def test_template_and_positional_zero_rows_on_a_text_pdf_raise_layout_unresolved(
+        tmp_path):
+    # A text PDF that matches a template (title/header/date condition) but has
+    # no parseable row: the date-shaped line has no amount, so both the
+    # template extraction and the positional engine yield zero rows.
+    path = _write_pdf(tmp_path / "no_rows.pdf", [
+        [(52, "Credit Card Statement")],
+        [(54, "Date"), (238, "Description"), (400, "Amount")],
+        [(54, "2025-11-05"), (238, "COFFEE SHOP")],  # no amount
+        [(530, "Page 1 of 1")],
+    ])
+    sample = read_text_sample(path)
+    template = match_template(sample)
+    assert template is not None
+    assert template.id == "generic_credit_card_columns"
+
+    # The template extraction itself returns zero rows with a skipped line...
+    rows, diagnostics = pe.extract_statement(
+        path, _NoRules(), template=template, statement_type="credit_card")
+    assert rows == []
+    assert diagnostics["rows_on_document"] == 1
+    assert [entry["code"] for entry in diagnostics["skipped_lines"]] == [
+        "AMOUNT_UNPARSEABLE"]
+    # ...and the positional engine (no template) yields zero rows too.
+    rows, diagnostics = pe.extract_statement(
+        path, _NoRules(), template=None, statement_type="credit_card")
+    assert rows == []
+    assert diagnostics["rows_on_document"] == 1
+
+    # Auto abstains with the canonical message, posting nothing.
+    with pytest.raises(UnsupportedStatementError) as caught:
+        AutoRowSource().parse(path, _NoRules(), bank=None,
+                              statement_type="credit_card")
+    assert caught.value.code == "LAYOUT_UNRESOLVED"
+    assert str(caught.value) == LAYOUT_UNRESOLVED_MESSAGE
+
+
+def test_matched_template_raising_layout_unresolved_falls_through_to_positional(
+        corpus, monkeypatch):
+    position = _fake_row("POSITIONAL ROW")
+    calls = []
+
+    def fake_extract(path, ledger, template=None, statement_type="auto",
+                     bank=None):
+        calls.append(template)
+        if template is not None:
+            raise UnsupportedStatementError(
+                "Layout could not be resolved", code="LAYOUT_UNRESOLVED")
+        return [dict(position)], {
+            "producer": "positional", "rows_on_document": 1,
+            "oracle": "none", "skipped_lines": [], "balance_mismatches": [],
+        }
+
+    monkeypatch.setattr(pe, "extract_statement", fake_extract)
+    rows, diagnostics = AutoRowSource(parser=_zero_row_parser([])).parse(
+        _pdf(corpus, "cibc_credit_clean"), _NoRules(), bank="cibc",
+        statement_type="credit_card")
+    # Step 2 got the matched CIBC template, raised LAYOUT_UNRESOLVED, and the
+    # chain fell through to step 3 (template None).
+    assert len(calls) == 2
+    assert calls[0] is not None and calls[0].id == "cibc_credit_card"
+    assert calls[1] is None
+    assert diagnostics["producer"] == "positional"
+    assert [row["description"] for row in rows] == ["POSITIONAL ROW"]
+
+
+# ===========================================================================
+# template matching on the wrapped fixtures, bank filter and Auto Detect
+# ===========================================================================
+
+@pytest.mark.parametrize(
+    "doc_id, expected_id, bank, statement_type",
+    [
+        ("cibc_credit_wrapped", "cibc_credit_card", None, "auto"),
+        ("cibc_credit_wrapped", "cibc_credit_card", None, "credit_card"),
+        ("cibc_credit_wrapped", "cibc_credit_card", "cibc", "auto"),
+        ("cibc_credit_wrapped", "cibc_credit_card", "cibc", "credit_card"),
+        ("tangerine_bank_wrapped", "tangerine_bank", None, "auto"),
+        ("tangerine_bank_wrapped", "tangerine_bank", None, "bank"),
+        ("tangerine_bank_wrapped", "tangerine_bank", "tangerine", "auto"),
+        ("tangerine_credit_total", "tangerine_credit_card", None, "auto"),
+        ("tangerine_credit_total", "tangerine_credit_card", "tangerine", "auto"),
+    ],
+)
+def test_match_template_finds_wrapped_fixtures_for_bank_none_and_selected_bank(
+        corpus, doc_id, expected_id, bank, statement_type):
+    sample = read_text_sample(_pdf(corpus, doc_id))
+    template = match_template(sample, bank=bank, statement_type=statement_type)
+    assert template is not None
+    assert template.id == expected_id
+
+
+# ===========================================================================
+# UnsupportedStatementError contract and the four parser_integration sites
+# ===========================================================================
+
+class _FakePage:
+    def __init__(self, text):
+        self._text = text
+
+    def extract_text(self):
+        return self._text
+
+
+class _FakePdf:
+    def __init__(self, text):
+        self.pages = [_FakePage(text)]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+
+class _LedgerDouble:
+    def apply_category_rules(self, description):
+        return None
+
+
+def test_unsupported_statement_error_is_a_value_error_and_four_sites_unchanged(
+        monkeypatch):
+    assert issubclass(UnsupportedStatementError, ValueError)
+
+    def fake_open(text):
+        monkeypatch.setattr(
+            parser_integration.pdfplumber, "open",
+            lambda *args, **kwargs: _FakePdf(text))
+
+    cases = [
+        # (text, kwargs, expected message)
+        ("Hello world, nothing relevant here.", {},
+         "Unable to detect bank. Please choose the bank manually."),
+        ("CIBC", {},
+         "Unable to detect statement type. "
+         "Please choose Bank Account or Credit Card manually."),
+        ("CIBC", {"bank": "cibc", "statement_type": "bank"},
+         "CIBC bank statement parser not implemented yet."),
+        ("Some statement text", {"bank": "rbc", "statement_type": "bank"},
+         "Unsupported bank: rbc"),
+    ]
+    for text, kwargs, expected in cases:
+        fake_open(text)
+        with pytest.raises(UnsupportedStatementError) as caught:
+            parser_integration.parse_statement_to_transactions(
+                "x.pdf", _LedgerDouble(), **kwargs)
+        assert str(caught.value) == expected
+        assert caught.value.code == "UNSUPPORTED_FORMAT"
+        assert isinstance(caught.value, ValueError)
+
+
+# ===========================================================================
+# producer identity and the deterministic source's identity contract
+# ===========================================================================
+
+def test_deterministic_row_source_producer_name_and_identity():
+    row = _fake_row("IDENTITY ROW")
+    rows_object = [row]
+    diagnostics_object = {"skipped_lines": [], "balance_mismatches": [],
+                          "oracle": "none", "rows_on_document": None}
+
+    def parser(path, ledger, bank=None, statement_type="auto"):
+        return rows_object, diagnostics_object
+
+    source = DeterministicRowSource(parser=parser)
+    assert source.producer_name == "deterministic"
+    rows, diagnostics = source.parse("x.pdf", _NoRules(), bank="cibc",
+                                     statement_type="credit_card")
+    # The parser's objects are returned unchanged (identity, no copy).
+    assert rows is rows_object
+    assert diagnostics is diagnostics_object
+    assert "producer" not in diagnostics_object
+
+
+def test_auto_row_source_copies_the_deterministic_diagnostics_before_stamping(
+        corpus):
+    row = _fake_row("COPY ROW")
+    rows_object = [row]
+    diagnostics_object = {"skipped_lines": [], "balance_mismatches": [],
+                          "oracle": "none", "rows_on_document": None}
+
+    def parser(path, ledger, bank=None, statement_type="auto"):
+        return rows_object, diagnostics_object
+
+    rows, diagnostics = AutoRowSource(parser=parser).parse(
+        _pdf(corpus, "cibc_credit_clean"), _NoRules(), bank="cibc",
+        statement_type="credit_card")
+    assert rows is rows_object
+    assert diagnostics is not diagnostics_object
+    # The parser's dict was not mutated; the copy carries the producer.
+    assert "producer" not in diagnostics_object
+    assert diagnostics["producer"] == "deterministic"
+    assert diagnostics["oracle"] == "none"
+
+
+def test_worksheet_records_the_producer_for_deterministic_and_auto(corpus, tmp_path):
+    row = _fake_row("FAKE ROW")
+    for source, expected in (
+        (DeterministicRowSource(parser=lambda *a, **k: ([dict(row)], {
+            "skipped_lines": [], "balance_mismatches": [], "oracle": "none"})),
+         "deterministic"),
+        (AutoRowSource(parser=lambda *a, **k: ([dict(row)], {
+            "skipped_lines": [], "balance_mismatches": [], "oracle": "none"})),
+         "deterministic"),
+    ):
+        gl = _ledger(tmp_path, "producer", "CAD")
+        try:
+            data = prepare_worksheet(
+                [_pdf(corpus, "cibc_credit_clean")], gl, row_source=source,
+                bank="cibc", statement_type="credit_card")
+        finally:
+            gl.close()
+        assert data.files[0].producer == expected
+        assert data.files[0].failure_code is None
+        assert [staged.state for staged in data.rows] == [UNVERIFIED]
+
+
+# ===========================================================================
+# scope: 2b-2 switches the app default to the automatic chain
+# ===========================================================================
+
+def test_pdf_worksheet_thread_default_row_source_is_auto():
+    thread = pdf_import.PdfWorksheetThread([], None)
+    assert isinstance(thread.row_source, AutoRowSource)
+    assert thread.row_source.producer_name == "auto"
+    assert not isinstance(thread.row_source, DeterministicRowSource)
+    assert not isinstance(thread.row_source, TemplateRowSource)
+    assert not isinstance(thread.row_source, PositionalRowSource)
+    # The compatibility thread and the default factory stay deterministic.
+    compatibility = pdf_import.PDFImportThread([], None)
+    assert isinstance(compatibility.row_source, DeterministicRowSource)
+    default = pdf_import._default_row_source()
+    assert isinstance(default, DeterministicRowSource)
+    assert default.producer_name == "deterministic"
+
+
+def test_auto_default_keeps_the_late_bound_parser_seam(monkeypatch):
+    thread = pdf_import.PdfWorksheetThread([], None)
+    calls = []
+
+    def patched(path, ledger, bank=None, statement_type="auto"):
+        calls.append((path, bank, statement_type))
+        return ([{"description": "PATCHED"}], {"oracle": "none",
+                                               "rows_on_document": None,
+                                               "skipped_lines": [],
+                                               "balance_mismatches": []})
+
+    monkeypatch.setattr(pdf_import, "parse_statement_to_transactions", patched)
+    rows, diagnostics = thread.row_source.parse(
+        "x.pdf", None, bank="cibc", statement_type="credit_card")
+    assert calls == [("x.pdf", "cibc", "credit_card")]
+    assert rows == [{"description": "PATCHED"}]
+    # AutoRowSource copies the parser's diagnostics and stamps the producer.
+    assert diagnostics["producer"] == "deterministic"
+
+
+# ===========================================================================
+# 2b-2 app-default path: PdfWorksheetThread default -> prepare_worksheet
+# ===========================================================================
+
+def _run_default_thread(files, gl, *, bank=None, statement_type="auto"):
+    """Run ``PdfWorksheetThread`` with its default (AutoRowSource) row source."""
+    thread = pdf_import.PdfWorksheetThread(
+        [str(path) for path in files], gl, bank=bank,
+        statement_type=statement_type)
+    out = {"finished": [], "errors": [], "progress": []}
+    thread.progress_signal.connect(
+        lambda percent, message: out["progress"].append((percent, message)))
+    thread.finished_signal.connect(
+        lambda data: out["finished"].append(data))
+    thread.error_signal.connect(lambda message: out["errors"].append(message))
+    thread.run()
+    return out
+
+
+def _run_default_doc(corpus, doc_id, gl, *, bank=None, statement_type="auto"):
+    """One synthetic PDF through the default thread; returns its WorksheetData."""
+    out = _run_default_thread(
+        [_pdf(corpus, doc_id)], gl, bank=bank, statement_type=statement_type)
+    assert out["errors"] == [], out["errors"]
+    assert len(out["finished"]) == 1
+    return out["finished"][0]
+
+
+def _default_data(corpus, doc_id, tmp_path, *, bank=None,
+                  statement_type="auto", currency=None):
+    doc = _doc(corpus, doc_id)
+    gl = _ledger(tmp_path, f"default_{doc_id}", currency or doc.currency)
+    try:
+        return _run_default_doc(
+            corpus, doc_id, gl, bank=bank, statement_type=statement_type)
+    finally:
+        gl.close()
+
+
+def _posted_lines(tx):
+    return [(line.account_name, line.dr, line.cr) for line in tx.lines]
+
+
+def test_app_default_generic_bank_is_template_ready_and_posts_cuj3(
+        corpus, tmp_path):
+    """CUJ 3: generic bank through the default -> Ready, coverage, census,
+    checked by default, one transaction per row; re-import is Already imported."""
+    gl = _ledger(tmp_path, "app_generic_bank", "CAD")
+    try:
+        data = _run_default_doc(corpus, "generic_bank_columns", gl)
+        record = data.files[0]
+        assert record.failure_code is None
+        assert record.error is None
+        assert record.producer == "template:generic_bank_columns"
+        assert record.oracle == "balance_chain"
+        assert record.declared_total is None
+        assert record.rows_total is None
+        assert record.statement_total_ok is None
+        assert record.rows_parsed == 4
+        assert record.rows_on_document == 4
+        assert record.shortfall == 0
+        assert [row.state for row in data.rows] == [READY] * 4
+        assert all(row.tx["balance_check"] == "ok" for row in data.rows)
+        assert [row.tx["description"] for row in data.rows] == [
+            "COFFEE SHOP", "GROCERY STORE", "PAYROLL DEPOSIT", "TRANSIT PASS"]
+        assert coverage_text(data) == "Balance check passed for all 4 rows."
+        assert census_text(data) == "4 of 4 rows on the document were read."
+        assert default_selected_keys(data) == ["0:0", "0:1", "0:2", "0:3"]
+        assert postable_keys(data) == ["0:0", "0:1", "0:2", "0:3"]
+        assert gl.transactions == [], "prepare wrote to the ledger"
+
+        post = post_worksheet_rows(data, default_selected_keys(data), gl)
+        assert (post.accepted, post.imported, post.refused) == (4, 4, [])
+        assert [tx.description for tx in gl.transactions] == [
+            "COFFEE SHOP", "GROCERY STORE", "PAYROLL DEPOSIT", "TRANSIT PASS"]
+        assert [_posted_lines(tx) for tx in gl.transactions] == [
+            [("Uncategorized Expense", D("20.00"), D("0.00")),
+             ("Checking Account", D("0.00"), D("20.00"))],
+            [("Uncategorized Expense", D("45.00"), D("0.00")),
+             ("Checking Account", D("0.00"), D("45.00"))],
+            [("Checking Account", D("30.00"), D("0.00")),
+             ("Uncategorized Income", D("0.00"), D("30.00"))],
+            [("Uncategorized Expense", D("15.00"), D("0.00")),
+             ("Checking Account", D("0.00"), D("15.00"))],
+        ]
+
+        # Re-importing the same PDF: the posted rows are matched by the
+        # statement id (once reconciled, so the duplicate matcher steps aside,
+        # as in the Slice 1 re-import test) and nothing posts again.
+        for tx in gl.transactions:
+            gl.mark_reconciled(tx.id, True)
+        again = _run_default_doc(corpus, "generic_bank_columns", gl)
+        assert [row.state for row in again.rows] == [ALREADY_IMPORTED] * 4
+        assert [row.imported_id for row in again.rows] == [
+            row.imported_id for row in data.rows]
+        assert default_selected_keys(again) == []
+        assert postable_keys(again) == []
+        repost = post_worksheet_rows(again, default_selected_keys(again), gl)
+        assert (repost.accepted, repost.imported, repost.refused) == (0, 0, [])
+        assert len(gl.transactions) == 4
+    finally:
+        gl.close()
+
+
+def test_app_default_clean_cibc_and_tangerine_stay_deterministic_cuj9(
+        corpus, tmp_path):
+    """CUJ 9: clean CIBC/Tangerine keep the deterministic producer and states."""
+    cibc = _default_data(corpus, "cibc_credit_clean", tmp_path)
+    record = cibc.files[0]
+    assert record.failure_code is None
+    assert record.error is None
+    assert record.producer == "deterministic"
+    assert record.oracle == "none"
+    assert record.rows_on_document is None
+    assert [row.state for row in cibc.rows] == [UNVERIFIED] * 3
+    assert [row.tx["description"] for row in cibc.rows] == [
+        "COFFEE", "GROCERY", "TRANSIT"]
+    assert [row.tx["contra_account"] for row in cibc.rows] == ["Credit Card"] * 3
+    assert coverage_text(cibc) == NO_INDEPENDENT_CHECK
+    assert census_text(cibc) == "Completeness cannot be checked for this format."
+    assert default_selected_keys(cibc) == ["0:0", "0:1", "0:2"]
+
+    bank = _default_data(corpus, "tangerine_bank_clean", tmp_path)
+    record = bank.files[0]
+    assert record.failure_code is None
+    assert record.error is None
+    assert record.producer == "deterministic"
+    assert record.oracle == "balance_chain"
+    assert record.rows_on_document == 3
+    assert record.shortfall == 0
+    assert [row.state for row in bank.rows] == [READY] * 3
+    assert [row.tx["description"] for row in bank.rows] == [
+        "COFFEE SHOP", "BILL PAYMENT", "PAYROLL DEPOSIT"]
+    assert [row.tx["amount"] for row in bank.rows] == [
+        D("-20.00"), D("-45.00"), D("30.00")]
+    assert coverage_text(bank) == "Balance check passed for all 3 rows."
+    assert census_text(bank) == "3 of 3 rows on the document were read."
+    assert default_selected_keys(bank) == ["0:0", "0:1", "0:2"]
+
+
+@pytest.mark.parametrize(
+    "bank, statement_type",
+    [(None, "auto"), ("cibc", "auto")],
+    ids=["auto_detect", "cibc_preselected"],
+)
+def test_app_default_wrapped_cibc_joins_the_continuation_cuj8(
+        corpus, tmp_path, bank, statement_type):
+    """CUJ 8: the skipped continuation escalates to the CIBC template; the
+    joined description is staged, under Auto Detect and with CIBC selected."""
+    data = _default_data(
+        corpus, "cibc_credit_wrapped", tmp_path, bank=bank,
+        statement_type=statement_type)
+    record = data.files[0]
+    assert record.failure_code is None
+    assert record.error is None
+    assert record.producer == "template:cibc_credit_card"
+    assert record.oracle == "none"
+    assert data.skipped_lines == []
+    assert record.lines_skipped == 0
+    assert record.rows_on_document == 3
+    assert record.shortfall == 0
+    assert [row.tx["description"] for row in data.rows] == [
+        "COFFEE", "AMAZON ORDER 5678", "TRANSIT"]
+    assert "AMAZON ORDER 5678" in [row.tx["description"] for row in data.rows]
+    assert [row.state for row in data.rows] == [UNVERIFIED] * 3
+    assert all(row.reasons == () for row in data.rows)
+    assert coverage_text(data) == NO_INDEPENDENT_CHECK
+    assert census_text(data) == "3 of 3 rows on the document were read."
+    assert default_selected_keys(data) == ["0:0", "0:1", "0:2"]
+
+
+def test_app_default_tangerine_credit_total_matches_and_posts_cuj4(
+        corpus, tmp_path):
+    """CUJ 4: template rows with a matching statement total stay Unverified,
+    the matched coverage sentence shows, and each charge posts as an outflow."""
+    gl = _ledger(tmp_path, "app_tangerine_credit", "CAD")
+    try:
+        data = _run_default_doc(corpus, "tangerine_credit_total", gl)
+        record = data.files[0]
+        assert record.failure_code is None
+        assert record.error is None
+        assert record.producer == "template:tangerine_credit_card"
+        assert record.oracle == "statement_total"
+        assert record.declared_total == D("120.00")
+        assert record.rows_total == D("120.00")
+        assert record.statement_total_ok is True
+        assert record.rows_on_document == 3
+        assert record.shortfall == 0
+        assert [row.state for row in data.rows] == [UNVERIFIED] * 3
+        assert all(row.state != READY for row in data.rows)
+        assert [row.tx["description"] for row in data.rows] == [
+            "COFFEE SHOP", "GROCERY STORE", "TRANSIT PASS"]
+        assert [row.tx["amount"] for row in data.rows] == [
+            D("20.00"), D("30.00"), D("70.00")]
+        assert [row.tx["direction"] for row in data.rows] == ["outflow"] * 3
+        assert [row.tx["contra_account"] for row in data.rows] == [
+            "Credit Card"] * 3
+        assert coverage_text(data) == TOTAL_MATCHED_COVERAGE
+        assert census_text(data) == "3 of 3 rows on the document were read."
+        assert default_selected_keys(data) == ["0:0", "0:1", "0:2"]
+        assert postable_keys(data) == ["0:0", "0:1", "0:2"]
+        assert gl.transactions == []
+
+        post = post_worksheet_rows(data, default_selected_keys(data), gl)
+        assert (post.accepted, post.imported, post.refused) == (3, 3, [])
+        assert [tx.description for tx in gl.transactions] == [
+            "COFFEE SHOP", "GROCERY STORE", "TRANSIT PASS"]
+        assert [_posted_lines(tx) for tx in gl.transactions] == [
+            [("Uncategorized Expense", D("20.00"), D("0.00")),
+             ("Credit Card", D("0.00"), D("20.00"))],
+            [("Uncategorized Expense", D("30.00"), D("0.00")),
+             ("Credit Card", D("0.00"), D("30.00"))],
+            [("Uncategorized Expense", D("70.00"), D("0.00")),
+             ("Credit Card", D("0.00"), D("70.00"))],
+        ]
+    finally:
+        gl.close()
+
+
+def test_app_default_credit_card_total_mismatch_blocks_the_file_cuj5(
+        corpus, tmp_path):
+    """CUJ 5: a mismatched printed total makes every postable row Cannot post,
+    nothing is checked, the primary action is Done and nothing posts; fixing
+    the mis-read row restores Unverified and the matched coverage sentence."""
+    gl = _ledger(tmp_path, "app_total_mismatch", "CAD")
+    try:
+        data = _run_default_doc(corpus, "generic_credit_card_mismatch", gl)
+        record = data.files[0]
+        assert record.failure_code is None
+        assert record.error is None
+        assert record.producer == "template:generic_credit_card_columns"
+        assert record.oracle == "statement_total"
+        assert record.declared_total == D("121.00")
+        assert record.rows_total == D("120.00")
+        assert record.statement_total_ok is False
+        assert [row.state for row in data.rows] == [REJECTED] * 3
+        assert all(row.reasons == (TOTAL_121,) for row in data.rows)
+        assert all(row.total_rejected is True for row in data.rows)
+        assert coverage_text(data) == TOTAL_MISMATCH_COVERAGE
+        assert census_text(data) == "3 of 3 rows on the document were read."
+        assert default_selected_keys(data) == []
+        assert postable_keys(data) == []
+        assert primary_action(data, default_selected_keys(data)) == ("done", [])
+
+        post = post_worksheet_rows(data, default_selected_keys(data), gl)
+        assert (post.accepted, post.imported, post.refused) == (0, 0, [])
+        assert gl.transactions == []
+
+        # Edit the mis-read TRANSIT PASS row from 70.00 to 71.00 so the rows
+        # sum to the printed 121.00: the same amount-edit helper and recompute
+        # the dialog runs make the rows Unverified and checked by default.
+        transit = data.rows[2]
+        edited = apply_amount_edit(transit.tx, "71.00")
+        assert edited["amount"] == D("71.00")
+        state, reasons = validate_after_edit(edited, gl, record)
+        assert (state, reasons) == (UNVERIFIED, ())
+        transit.tx = edited
+        transit.state = state
+        transit.reasons = reasons
+        transit.edited = True
+        assert recompute_statement_total(data, 0) is True
+        assert record.rows_total == D("121.00")
+        assert record.statement_total_ok is True
+        assert [row.state for row in data.rows] == [UNVERIFIED] * 3
+        assert all(row.total_rejected is False for row in data.rows)
+        assert coverage_text(data) == TOTAL_MATCHED_COVERAGE
+        assert default_selected_keys(data) == ["0:0", "0:1", "0:2"]
+
+        post = post_worksheet_rows(data, default_selected_keys(data), gl)
+        assert (post.accepted, post.imported, post.refused) == (3, 3, [])
+        assert [tx.description for tx in gl.transactions] == [
+            "COFFEE SHOP", "GROCERY STORE", "TRANSIT PASS"]
+        assert _posted_lines(gl.transactions[2]) == [
+            ("Uncategorized Expense", D("71.00"), D("0.00")),
+            ("Credit Card", D("0.00"), D("71.00"))]
+    finally:
+        gl.close()
+
+
+def test_app_default_headerless_abstains_with_one_file_error_cuj6(
+        corpus, tmp_path):
+    """CUJ 6: an unresolved layout is one file error with the canonical copy
+    and zero staged rows."""
+    data = _default_data(corpus, "headerless_ambiguous", tmp_path)
+    assert data.files and len(data.files) == 1
+    record = data.files[0]
+    assert record.failure_code == "LAYOUT_UNRESOLVED"
+    assert record.error == (
+        "Unrecognised statement layout. The PDF was not imported.")
+    assert record.error == LAYOUT_UNRESOLVED_MESSAGE
+    assert record.rows_parsed == 0
+    assert record.producer is None
+    assert data.rows == []
+    assert data.skipped_lines == []
+    assert coverage_text(data) == ""
+    assert census_text(data) == ""
+    assert default_selected_keys(data) == []
+    assert postable_keys(data) == []
+    assert primary_action(data, []) == (None, [])
+
+
+def test_app_default_headerless_does_not_block_the_other_files_cuj6(
+        corpus, tmp_path):
+    """CUJ 6: in a multi-file run only the unresolved file errors; the other
+    file is staged, checked and posted normally."""
+    gl = _ledger(tmp_path, "app_headerless_mixed", "CAD")
+    try:
+        out = _run_default_thread(
+            [_pdf(corpus, "headerless_ambiguous"),
+             _pdf(corpus, "generic_bank_columns")], gl)
+        assert out["errors"] == []
+        assert len(out["finished"]) == 1
+        data = out["finished"][0]
+        assert len(data.files) == 2
+        bad, good = data.files
+        assert bad.file_name == "headerless_ambiguous.pdf"
+        assert bad.failure_code == "LAYOUT_UNRESOLVED"
+        assert bad.error == LAYOUT_UNRESOLVED_MESSAGE
+        assert bad.rows_parsed == 0
+        assert [row for row in data.rows if row.file_index == 0] == []
+
+        assert good.file_name == "generic_bank_columns.pdf"
+        assert good.failure_code is None
+        assert good.error is None
+        assert good.producer == "template:generic_bank_columns"
+        assert [row.state for row in data.rows] == [READY] * 4
+        assert all(row.file_index == 1 for row in data.rows)
+        assert [row.tx["description"] for row in data.rows] == [
+            "COFFEE SHOP", "GROCERY STORE", "PAYROLL DEPOSIT", "TRANSIT PASS"]
+        # Mixed oracles: no aggregate line; per-file coverage/census clauses.
+        assert coverage_text(data) == (
+            "headerless_ambiguous.pdf: no independent balance check\n"
+            "generic_bank_columns.pdf: balance check passed for all 4 rows")
+        assert census_text(data) == (
+            "headerless_ambiguous.pdf: completeness cannot be checked "
+            "\u2014 Unrecognised statement layout. The PDF was not imported.\n"
+            "generic_bank_columns.pdf: 4 of 4 rows read")
+        assert default_selected_keys(data) == ["1:0", "1:1", "1:2", "1:3"]
+
+        assert gl.transactions == []
+        post = post_worksheet_rows(data, default_selected_keys(data), gl)
+        assert (post.accepted, post.imported, post.refused) == (4, 4, [])
+        assert [tx.description for tx in gl.transactions] == [
+            "COFFEE SHOP", "GROCERY STORE", "PAYROLL DEPOSIT", "TRANSIT PASS"]
+    finally:
+        gl.close()
+
+
+def test_app_default_scanned_pdf_reports_no_text_layer_cuj7(corpus, tmp_path):
+    """CUJ 7: image-only PDF -> canonical NO_TEXT_LAYER message, no rows."""
+    data = _default_data(corpus, "scanned_empty", tmp_path)
+    assert len(data.files) == 1
+    record = data.files[0]
+    assert record.failure_code == "NO_TEXT_LAYER"
+    assert record.error == (
+        "This PDF has no readable text; it may be a scanned image. "
+        "Nothing was imported.")
+    assert record.error == NO_TEXT_LAYER_MESSAGE
+    assert record.rows_parsed == 0
+    assert data.rows == []
+    assert data.skipped_lines == []
+    assert coverage_text(data) == ""
+    assert census_text(data) == ""
+    assert default_selected_keys(data) == []
+    assert postable_keys(data) == []
+
+
+def test_app_default_cad_ledger_eur_statement_refused_by_currency_guard_cuj11(
+        corpus, tmp_path):
+    """CUJ 11: the EUR statement resolves through the chain, but against a
+    CAD-base ledger every row is Cannot post with the currency-guard reason;
+    coverage/census show the rows were read and nothing can be posted."""
+    gl = _ledger(tmp_path, "app_eur_on_cad", "CAD")
+    try:
+        data = _run_default_doc(corpus, "european_comma_bank", gl)
+        record = data.files[0]
+        assert record.failure_code is None
+        assert record.error is None
+        assert record.producer == "template:european_comma_bank"
+        assert record.oracle == "balance_chain"
+        assert record.rows_parsed == 4
+        assert record.rows_on_document == 4
+        assert record.shortfall == 0
+        assert [row.state for row in data.rows] == [REJECTED] * 4
+        assert all(row.reasons == (GUARD_EUR_CAD,) for row in data.rows)
+        assert all(row.total_rejected is False for row in data.rows)
+        assert all(row.tx["statement_currency"] == "EUR" for row in data.rows)
+        assert all(row.tx["balance_check"] == "ok" for row in data.rows)
+        assert coverage_text(data) == "Balance check passed for 0 of 4 rows."
+        assert census_text(data) == "4 of 4 rows on the document were read."
+        assert default_selected_keys(data) == []
+        assert postable_keys(data) == []
+        assert primary_action(data, default_selected_keys(data)) == ("done", [])
+
+        post = post_worksheet_rows(data, default_selected_keys(data), gl)
+        assert (post.accepted, post.imported, post.refused) == (0, 0, [])
+        assert gl.transactions == []
+    finally:
+        gl.close()
+
+    # The same default path against a EUR-base ledger keeps the rows Ready.
+    gl_eur = _ledger(tmp_path, "app_eur_on_eur", "EUR")
+    try:
+        eur = _run_default_doc(corpus, "european_comma_bank", gl_eur)
+        record = eur.files[0]
+        assert record.failure_code is None
+        assert record.producer == "template:european_comma_bank"
+        assert [row.state for row in eur.rows] == [READY] * 4
+        assert all(row.tx["statement_currency"] == "EUR" for row in eur.rows)
+        assert coverage_text(eur) == "Balance check passed for all 4 rows."
+        assert census_text(eur) == "4 of 4 rows on the document were read."
+        assert default_selected_keys(eur) == ["0:0", "0:1", "0:2", "0:3"]
+    finally:
+        gl_eur.close()
+
+
+def test_app_default_parser_runtime_error_fails_the_file_without_fallback(
+        corpus, tmp_path, monkeypatch):
+    """A non-unsupported parser exception propagates through AutoRowSource and
+    fails the file (PARSE_ERROR); the template/positional fallback must not
+    run, so no rows reach the worksheet."""
+    def exploding(path, ledger, bank=None, statement_type="auto"):
+        raise RuntimeError("statement parser exploded")
+
+    monkeypatch.setattr(pdf_import, "parse_statement_to_transactions", exploding)
+    gl = _ledger(tmp_path, "app_parser_exploded", "CAD")
+    try:
+        out = _run_default_thread(
+            [_pdf(corpus, "generic_bank_columns")], gl)
+        assert out["errors"] == []
+        assert len(out["finished"]) == 1
+        data = out["finished"][0]
+        assert len(data.files) == 1
+        record = data.files[0]
+        assert record.failure_code == "PARSE_ERROR"
+        assert record.error == "statement parser exploded"
+        assert record.rows_parsed == 0
+        assert record.producer is None
+        assert data.rows == []
+        # The generic bank template would have produced 4 rows if the chain
+        # had fallen back after the parser exception.
+        assert coverage_text(data) == ""
+        assert census_text(data) == ""
+        assert default_selected_keys(data) == []
+        assert postable_keys(data) == []
+        assert gl.transactions == []
+        post = post_worksheet_rows(data, default_selected_keys(data), gl)
+        assert (post.accepted, post.imported, post.refused) == (0, 0, [])
+    finally:
+        gl.close()

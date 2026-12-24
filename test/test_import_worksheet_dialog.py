@@ -117,7 +117,8 @@ def _make_row(file_index=0, row_index=0, state=READY, dropped=False,
 
 def _make_file(file_index=0, name=None, rows_parsed=0, rows_on_document=0,
                lines_skipped=0, shortfall=None, oracle="balance_chain",
-               error=None, sha256=None):
+               error=None, sha256=None, failure_code=None, producer=None,
+               declared_total=None, rows_total=None, statement_total_ok=None):
     name = name or ("a.pdf" if file_index == 0 else f"file{file_index}.pdf")
     if shortfall is None and rows_on_document is not None:
         shortfall = max(0, rows_on_document - rows_parsed)
@@ -131,6 +132,11 @@ def _make_file(file_index=0, name=None, rows_parsed=0, rows_on_document=0,
         lines_skipped=lines_skipped,
         shortfall=shortfall,
         oracle=oracle,
+        failure_code=failure_code,
+        producer=producer,
+        declared_total=declared_total,
+        rows_total=rows_total,
+        statement_total_ok=statement_total_ok,
     )
 
 
@@ -311,7 +317,9 @@ def test_single_file_coverage_variants():
     dialog = _dialog(_make_data(rows))
     assert dialog.coverage_label.text() == "Balance check passed for 2 of 3 rows."
 
-    # No oracle: the limit sentence, not a denominator.
+    # No oracle: the limit sentence, not a denominator.  (2b-1: the check is
+    # per file, not per format, so the sentence no longer says "for this
+    # format".)
     rows = [
         _make_row(0, 0, UNVERIFIED, description="unverified 1"),
         _make_row(0, 1, UNVERIFIED, description="unverified 2"),
@@ -320,7 +328,7 @@ def test_single_file_coverage_variants():
         0, "card.pdf", rows_parsed=2, rows_on_document=None, oracle="none")])
     dialog = _dialog(data)
     assert dialog.coverage_label.text() == (
-        "No independent balance check for this format; rows are postable but unverified.")
+        "No independent balance check; rows are postable but unverified.")
 
 
 def test_single_file_census_variants():
@@ -855,10 +863,10 @@ def test_multi_file_mixed_oracle_omits_the_aggregate_lines():
     coverage = dialog.coverage_label.text()
     assert coverage.splitlines() == [
         "a.pdf: balance check passed for all 5 rows",
-        "b.pdf: no independent balance check for this format",
+        "b.pdf: no independent balance check",
     ]
     assert "Balance check passed for all" not in coverage
-    assert "No independent balance check for this format; rows are postable" not in coverage
+    assert "No independent balance check; rows are postable" not in coverage
 
     census = dialog.census_label.text()
     assert census.splitlines() == [
@@ -888,9 +896,9 @@ def test_multi_file_all_no_oracle_and_error_suffix():
     ]
     dialog = _dialog(_make_data(rows, files=files))
     assert dialog.coverage_label.text().splitlines() == [
-        "No independent balance check for this format; rows are postable but unverified.",
-        "a.pdf: no independent balance check for this format",
-        "b.pdf: no independent balance check for this format",
+        "No independent balance check; rows are postable but unverified.",
+        "a.pdf: no independent balance check",
+        "b.pdf: no independent balance check",
     ]
     assert dialog.census_label.text().splitlines() == [
         "a.pdf: completeness cannot be checked",
@@ -911,7 +919,7 @@ def test_multi_file_all_no_oracle_and_error_suffix():
     dialog = _dialog(_make_data(rows, files=files))
     assert dialog.coverage_label.text().splitlines() == [
         "a.pdf: balance check passed for all 5 rows",
-        "bad.pdf: no independent balance check for this format",
+        "bad.pdf: no independent balance check",
     ]
     assert dialog.census_label.text().splitlines() == [
         "a.pdf: 5 of 5 rows read",
@@ -1752,3 +1760,713 @@ def test_drop_recomputes_verdict_coverage_census_and_primary():
     assert dialog.census_label.text() == "3 of 3 rows on the document were read."
     assert dialog.primary_button.text() == "Post 2 rows"
     assert dialog.accepted_keys() == ["0:0", "0:2"]
+
+
+# ===========================================================================
+# Local AI Slice 2b-1: statement-total coverage, recompute on every
+# edit/drop/un-drop/Select all, and the tick-to-restore path
+# ===========================================================================
+
+COVERAGE_MATCHED_3 = (
+    "Statement total matched all 3 rows. The total checks the sum only; "
+    "rows are unverified."
+)
+COVERAGE_MISMATCH = (
+    "Statement total did not match the rows read; nothing from the affected "
+    "file can be posted."
+)
+COVERAGE_UNCHECKABLE = (
+    "Statement total could not be checked because a row could not be read; "
+    "nothing from the affected file can be posted."
+)
+TOTAL_MISMATCH_121 = (
+    "Statement total does not match the rows read: printed 121.00, "
+    "rows sum to 120.00."
+)
+TOTAL_UNCHECKABLE = (
+    "Statement total could not be checked: a row could not be read."
+)
+
+
+def _charge_tx(description="COFFEE SHOP", amount="20.00", date="2025-11-05",
+               **extra):
+    """A credit-card charge row: positive amount, outflow, contra Credit Card.
+
+    ``validate_after_edit`` accepts it against a CAD ledger; a printed
+    purchase total is the sum of these positive amounts.
+    """
+    value = abs(D(str(amount)))
+    tx = {
+        "date": date,
+        "description": description,
+        "amount": value,
+        "lines": [("Groceries", value, D("0.00")),
+                  ("Credit Card", D("0.00"), value)],
+        "contra_account": "Credit Card",
+        "category_account": "Groceries",
+        "direction": "outflow",
+    }
+    tx.update(extra)
+    return tx
+
+
+def _total_row(file_index=0, row_index=0, description="Row", amount="20.00",
+               state=UNVERIFIED, dropped=False, date="2025-11-05", reasons=(),
+               total_rejected=False, **extra):
+    tx = _charge_tx(description, amount, date=date, **extra)
+    row = _make_row(
+        file_index, row_index, state, description=description, amount=amount,
+        tx=tx, dropped=dropped, reasons=reasons)
+    row.total_rejected = total_rejected
+    return row
+
+
+def _total_file(file_index=0, name=None, declared="120.00", rows_total=None,
+                ok=True, rows_parsed=3, rows_on_document=None):
+    name = name or ("a.pdf" if file_index == 0 else f"file{file_index}.pdf")
+    if rows_total is None:
+        rows_total = declared
+    return _make_file(
+        file_index, name, rows_parsed=rows_parsed,
+        rows_on_document=(rows_parsed if rows_on_document is None
+                          else rows_on_document),
+        shortfall=0, oracle="statement_total",
+        declared_total=None if declared is None else D(str(declared)),
+        rows_total=None if rows_total is None else D(str(rows_total)),
+        statement_total_ok=ok)
+
+
+def _three_total_rows():
+    specs = [
+        ("COFFEE SHOP", "20.00", "2025-11-05"),
+        ("GROCERY STORE", "30.00", "2025-11-08"),
+        ("TRANSIT PASS", "70.00", "2025-11-12"),
+    ]
+    return [
+        _total_row(0, index, description, amount, date=date)
+        for index, (description, amount, date) in enumerate(specs)
+    ]
+
+
+def _rejected_total_rows(reason, amounts=("20.00", "30.00", "70.00")):
+    specs = [
+        ("COFFEE SHOP", amounts[0], "2025-11-05"),
+        ("GROCERY STORE", amounts[1], "2025-11-08"),
+        ("TRANSIT PASS", amounts[2], "2025-11-12"),
+    ]
+    return [
+        _total_row(0, index, description, amount, state=REJECTED, date=date,
+                   reasons=(reason,), total_rejected=True)
+        for index, (description, amount, date) in enumerate(specs)
+    ]
+
+
+# --- coverage copy ---------------------------------------------------------
+
+def test_statement_total_matched_single_file_coverage_and_defaults():
+    rows = _three_total_rows()
+    files = [_total_file(0, "card.pdf", declared="120.00", rows_total="120.00")]
+    dialog = _dialog(_make_data(rows, files=files))
+
+    assert dialog.coverage_label.text() == COVERAGE_MATCHED_3
+    assert dialog.count_label.text() == "3 rows read · 3 unverified"
+    # Rows stay Unverified and are checked by default.
+    assert all(_check_state(dialog, d) for d in
+               ("COFFEE SHOP", "GROCERY STORE", "TRANSIT PASS"))
+    assert dialog.accepted_keys() == ["0:0", "0:1", "0:2"]
+    assert dialog.primary_button.text() == "Post 3 rows"
+    assert dialog.primary_button.isEnabled()
+
+
+def test_statement_total_mismatch_single_file_coverage_refuses_the_file():
+    rows = _rejected_total_rows(TOTAL_MISMATCH_121)
+    files = [_total_file(0, "card.pdf", declared="121.00", rows_total="120.00",
+                         ok=False)]
+    dialog = _dialog(_make_data(rows, files=files))
+
+    assert dialog.coverage_label.text() == COVERAGE_MISMATCH
+    assert dialog.count_label.text() == "3 rows read · 3 cannot be posted"
+    assert _state_text(dialog, "COFFEE SHOP") == f"Cannot post\n{TOTAL_MISMATCH_121}"
+    assert not any(_check_state(dialog, d) for d in
+                   ("COFFEE SHOP", "GROCERY STORE", "TRANSIT PASS"))
+    assert dialog.accepted_keys() == []
+    assert dialog.primary_button.text() == "Done"
+    assert dialog.primary_button.isEnabled()
+
+
+def test_statement_total_uncheckable_single_file_coverage():
+    good = _total_row(0, 0, "GOOD ROW", "20.00", state=REJECTED,
+                      reasons=(TOTAL_UNCHECKABLE,), total_rejected=True)
+    bad = _total_row(0, 1, "BAD ROW", "10.00", state=REJECTED,
+                     reasons=("Amount could not be read: 'not-a-number'",))
+    bad.tx["amount"] = "not-a-number"
+    rows = [good, bad]
+    files = [_total_file(0, "card.pdf", declared="30.00", rows_total="20.00",
+                         ok=False, rows_parsed=2)]
+    dialog = _dialog(_make_data(rows, files=files))
+
+    assert dialog.coverage_label.text() == COVERAGE_UNCHECKABLE
+    assert dialog.count_label.text() == "2 rows read · 2 cannot be posted"
+    # The own-rule failure keeps its own reason; only the postable row carries
+    # the total-uncheckable reason.
+    assert _state_text(dialog, "GOOD ROW") == f"Cannot post\n{TOTAL_UNCHECKABLE}"
+    assert _state_text(dialog, "BAD ROW") == (
+        "Cannot post\nAmount could not be read: 'not-a-number'")
+    assert dialog.accepted_keys() == []
+    assert dialog.primary_button.text() == "Done"
+
+
+def test_statement_total_multi_file_all_matched_aggregate_and_clauses():
+    rows = [
+        _total_row(0, 0, "A COFFEE", "20.00"),
+        _total_row(0, 1, "A GROCERY", "30.00"),
+        _total_row(1, 0, "B TRANSIT", "70.00"),
+    ]
+    files = [
+        _total_file(0, "a.pdf", declared="50.00", rows_total="50.00",
+                    rows_parsed=2),
+        _total_file(1, "b.pdf", declared="70.00", rows_total="70.00",
+                    rows_parsed=1),
+    ]
+    dialog = _dialog(_make_data(rows, files=files))
+
+    assert dialog.coverage_label.text().splitlines() == [
+        "Statement total matched all 3 rows. The total checks the sum only; "
+        "rows are unverified.",
+        "a.pdf: statement total matched all 2 rows (sum only; rows are unverified)",
+        "b.pdf: statement total matched all 1 rows (sum only; rows are unverified)",
+    ]
+    assert dialog.accepted_keys() == ["0:0", "0:1", "1:0"]
+    assert dialog.primary_button.text() == "Post 3 rows"
+
+
+def test_statement_total_multi_file_matched_plus_mismatch_clauses():
+    rows = [
+        _total_row(0, 0, "A COFFEE", "20.00"),
+        _total_row(0, 1, "A GROCERY", "30.00"),
+        _total_row(1, 0, "B COFFEE", "20.00", state=REJECTED,
+                   reasons=(TOTAL_MISMATCH_121,), total_rejected=True),
+        _total_row(1, 1, "B GROCERY", "30.00", state=REJECTED,
+                   reasons=(TOTAL_MISMATCH_121,), total_rejected=True),
+        _total_row(1, 2, "B TRANSIT", "70.00", state=REJECTED,
+                   reasons=(TOTAL_MISMATCH_121,), total_rejected=True),
+    ]
+    files = [
+        _total_file(0, "a.pdf", declared="50.00", rows_total="50.00",
+                    rows_parsed=2),
+        _total_file(1, "b.pdf", declared="121.00", rows_total="120.00",
+                    ok=False, rows_parsed=3),
+    ]
+    dialog = _dialog(_make_data(rows, files=files))
+
+    assert dialog.coverage_label.text().splitlines() == [
+        COVERAGE_MISMATCH,
+        "a.pdf: statement total matched all 2 rows (sum only; rows are unverified)",
+        "b.pdf: statement total did not match the rows read "
+        "(printed 121.00, rows sum to 120.00)",
+    ]
+    # Only the matched file's rows are checked/postable.
+    assert dialog.accepted_keys() == ["0:0", "0:1"]
+    assert dialog.primary_button.text() == "Post 2 rows"
+
+
+def test_statement_total_multi_file_mismatch_and_uncheckable_clauses():
+    b_bad = _total_row(1, 1, "B BAD", "10.00", state=REJECTED,
+                       reasons=("Amount could not be read: 'not-a-number'",))
+    b_bad.tx["amount"] = "not-a-number"
+    rows = [
+        _total_row(0, 0, "A COFFEE", "20.00", state=REJECTED,
+                   reasons=("Statement total does not match the rows read: "
+                            "printed 50.00, rows sum to 40.00.",),
+                   total_rejected=True),
+        _total_row(0, 1, "A GROCERY", "20.00", state=REJECTED,
+                   reasons=("Statement total does not match the rows read: "
+                            "printed 50.00, rows sum to 40.00.",),
+                   total_rejected=True),
+        _total_row(1, 0, "B GOOD", "20.00", state=REJECTED,
+                   reasons=(TOTAL_UNCHECKABLE,), total_rejected=True),
+        b_bad,
+    ]
+    files = [
+        _total_file(0, "a.pdf", declared="50.00", rows_total="40.00", ok=False,
+                    rows_parsed=2),
+        _total_file(1, "b.pdf", declared="30.00", rows_total="20.00", ok=False,
+                    rows_parsed=2),
+    ]
+    dialog = _dialog(_make_data(rows, files=files))
+
+    assert dialog.coverage_label.text().splitlines() == [
+        COVERAGE_UNCHECKABLE,
+        "a.pdf: statement total did not match the rows read "
+        "(printed 50.00, rows sum to 40.00)",
+        "b.pdf: statement total could not be checked (a row could not be read)",
+    ]
+    assert dialog.accepted_keys() == []
+    assert dialog.primary_button.text() == "Done"
+
+
+def test_mixed_oracles_statement_total_and_balance_chain_and_none():
+    rows = [
+        _make_row(0, 0, READY, description="A ready 1", amount="-5.00"),
+        _make_row(0, 1, READY, description="A ready 2", amount="-6.00"),
+        _total_row(1, 0, "B COFFEE", "20.00"),
+        _total_row(1, 1, "B GROCERY", "30.00"),
+        _make_row(2, 0, UNVERIFIED, description="C unverified", amount="-7.00"),
+    ]
+    files = [
+        _make_file(0, "a.pdf", rows_parsed=2, rows_on_document=2, shortfall=0,
+                   oracle="balance_chain"),
+        _total_file(1, "b.pdf", declared="50.00", rows_total="50.00",
+                    rows_parsed=2),
+        _make_file(2, "c.pdf", rows_parsed=1, rows_on_document=None,
+                   shortfall=None, oracle="none"),
+    ]
+    dialog = _dialog(_make_data(rows, files=files))
+
+    # Mixed oracles: no aggregate line; each file's clause carries its own
+    # coverage.
+    assert dialog.coverage_label.text().splitlines() == [
+        "a.pdf: balance check passed for all 2 rows",
+        "b.pdf: statement total matched all 2 rows (sum only; rows are unverified)",
+        "c.pdf: no independent balance check",
+    ]
+    assert "Statement total matched all" not in dialog.coverage_label.text().splitlines()[0]
+    assert dialog.accepted_keys() == ["0:0", "0:1", "1:0", "1:1", "2:0"]
+
+
+def test_mixed_oracles_with_an_unmatched_statement_total_file():
+    rows = [
+        _make_row(0, 0, READY, description="A ready", amount="-5.00"),
+        _total_row(1, 0, "B COFFEE", "20.00", state=REJECTED,
+                   reasons=("Statement total does not match the rows read: "
+                            "printed 50.00, rows sum to 40.00.",),
+                   total_rejected=True),
+        _total_row(1, 1, "B GROCERY", "20.00", state=REJECTED,
+                   reasons=("Statement total does not match the rows read: "
+                            "printed 50.00, rows sum to 40.00.",),
+                   total_rejected=True),
+    ]
+    files = [
+        _make_file(0, "a.pdf", rows_parsed=1, rows_on_document=1, shortfall=0,
+                   oracle="balance_chain"),
+        _total_file(1, "b.pdf", declared="50.00", rows_total="40.00", ok=False,
+                    rows_parsed=2),
+    ]
+    dialog = _dialog(_make_data(rows, files=files))
+
+    assert dialog.coverage_label.text().splitlines() == [
+        "a.pdf: balance check passed for all 1 rows",
+        "b.pdf: statement total did not match the rows read "
+        "(printed 50.00, rows sum to 40.00)",
+    ]
+    assert "nothing from the affected file" not in dialog.coverage_label.text()
+    assert dialog.accepted_keys() == ["0:0"]
+    assert dialog.primary_button.text() == "Post 1 row"
+
+
+def test_statement_total_coverage_counts_non_dropped_rows_only():
+    rows = [
+        _total_row(0, 0, "COFFEE SHOP", "20.00"),
+        _total_row(0, 1, "GROCERY STORE", "30.00"),
+        _total_row(0, 2, "EXTRA ROW", "50.00", dropped=True),
+    ]
+    files = [_total_file(0, "card.pdf", declared="50.00", rows_total="50.00")]
+    dialog = _dialog(_make_data(rows, files=files))
+
+    # Two non-dropped rows: the sentence is about the rows the sum covers.
+    assert dialog.coverage_label.text() == (
+        "Statement total matched all 2 rows. The total checks the sum only; "
+        "rows are unverified.")
+    assert dialog.accepted_keys() == ["0:0", "0:1"]
+    assert _state_text(dialog, "EXTRA ROW") == "Dropped"
+
+
+# --- recompute on edit -----------------------------------------------------
+
+def test_edit_row_to_match_the_total_restores_rows_and_checks_them(
+        tmp_path, monkeypatch):
+    gl = _fresh(tmp_path / "total_edit_match.db")
+    rows = _rejected_total_rows(TOTAL_MISMATCH_121)
+    files = [_total_file(0, "card.pdf", declared="121.00", rows_total="120.00",
+                         ok=False)]
+    data = _make_data(rows, files=files)
+    dialog = _dialog(data, ledger=gl)
+
+    assert dialog.coverage_label.text() == COVERAGE_MISMATCH
+    assert dialog.accepted_keys() == []
+    assert dialog.primary_button.text() == "Done"
+
+    target = _staged(dialog, "COFFEE SHOP")
+    edited = apply_amount_edit(target.tx, D("21.00"))
+    _install_edit_dialog(monkeypatch, tx=edited)
+    _select(dialog, "COFFEE SHOP")
+    dialog.edit_button.click()
+
+    # The edited row passes its own rules and the sum now equals 121.00: all
+    # rows become Unverified and are checked by default.
+    assert target.state == UNVERIFIED
+    assert target.reasons == ()
+    assert target.total_rejected is False
+    assert target.tx["amount"] == D("21.00")
+    for row in data.rows:
+        assert row.state == UNVERIFIED
+        assert row.reasons == ()
+        assert row.total_rejected is False
+    assert files[0].rows_total == D("121.00")
+    assert files[0].statement_total_ok is True
+    assert all(_check_state(dialog, d) for d in
+               ("COFFEE SHOP", "GROCERY STORE", "TRANSIT PASS"))
+    assert dialog.accepted_keys() == ["0:0", "0:1", "0:2"]
+    assert dialog.coverage_label.text() == COVERAGE_MATCHED_3
+    assert dialog.count_label.text() == "3 rows read · 3 unverified"
+    assert dialog.primary_button.text() == "Post 3 rows"
+    assert _state_text(dialog, "COFFEE SHOP") == "Unverified"
+
+
+def test_edit_in_a_matched_file_that_breaks_the_sum_flips_every_postable_row(
+        tmp_path, monkeypatch):
+    gl = _fresh(tmp_path / "total_edit_break.db")
+    rows = _three_total_rows()
+    files = [_total_file(0, "card.pdf", declared="120.00", rows_total="120.00")]
+    data = _make_data(rows, files=files)
+    dialog = _dialog(data, ledger=gl)
+    assert dialog.coverage_label.text() == COVERAGE_MATCHED_3
+    assert dialog.accepted_keys() == ["0:0", "0:1", "0:2"]
+
+    target = _staged(dialog, "COFFEE SHOP")
+    edited = apply_amount_edit(target.tx, D("30.00"))
+    _install_edit_dialog(monkeypatch, tx=edited)
+    _select(dialog, "COFFEE SHOP")
+    dialog.edit_button.click()
+
+    reason = (
+        "Statement total does not match the rows read: printed 120.00, "
+        "rows sum to 130.00."
+    )
+    # Every postable row of the file becomes Cannot post, not only the edited
+    # one; no row is checked.
+    for row in data.rows:
+        assert row.state == REJECTED
+        assert row.reasons == (reason,)
+        assert row.total_rejected is True
+    assert files[0].rows_total == D("130.00")
+    assert files[0].statement_total_ok is False
+    assert not any(_check_state(dialog, d) for d in
+                   ("COFFEE SHOP", "GROCERY STORE", "TRANSIT PASS"))
+    assert dialog.accepted_keys() == []
+    assert dialog.coverage_label.text() == COVERAGE_MISMATCH
+    assert dialog.count_label.text() == "3 rows read · 3 cannot be posted"
+    assert dialog.primary_button.text() == "Done"
+    assert _state_text(dialog, "COFFEE SHOP") == f"Cannot post\n{reason}"
+    assert _state_text(dialog, "TRANSIT PASS") == f"Cannot post\n{reason}"
+
+
+def test_edit_a_dropped_row_keeps_it_dropped_and_the_sum_excludes_it(
+        tmp_path, monkeypatch):
+    gl = _fresh(tmp_path / "total_edit_dropped.db")
+    # 20.00 + 30.00 match the printed 50.00; the dropped 50.00 is excluded
+    # from the sum.
+    rows = [
+        _total_row(0, 0, "COFFEE SHOP", "20.00"),
+        _total_row(0, 1, "GROCERY STORE", "30.00"),
+        _total_row(0, 2, "TRANSIT PASS", "50.00", dropped=True),
+    ]
+    files = [_total_file(0, "card.pdf", declared="50.00", rows_total="50.00")]
+    data = _make_data(rows, files=files)
+    dialog = _dialog(data, ledger=gl)
+    assert dialog.accepted_keys() == ["0:0", "0:1"]
+    assert _state_text(dialog, "TRANSIT PASS") == "Dropped"
+    assert dialog.coverage_label.text() == (
+        "Statement total matched all 2 rows. The total checks the sum only; "
+        "rows are unverified.")
+
+    # A description edit on a dropped row keeps it dropped, unchecked and out
+    # of the sum: the matched check is unchanged.
+    target = _staged(dialog, "TRANSIT PASS")
+    renamed = dict(target.tx)
+    renamed["description"] = "TRANSIT RENAMED"
+    _install_edit_dialog(monkeypatch, tx=renamed)
+    dialog.rows_table.selectRow(_table_row(dialog, "TRANSIT PASS"))
+    dialog.edit_button.click()
+
+    assert target.dropped is True
+    assert target.state == UNVERIFIED
+    assert target.total_rejected is False
+    assert target.tx["description"] == "TRANSIT RENAMED"
+    assert _check_state(dialog, "TRANSIT RENAMED") is False
+    assert dialog.accepted_keys() == ["0:0", "0:1"]
+    assert files[0].rows_total == D("50.00")
+    assert files[0].statement_total_ok is True
+    assert dialog.coverage_label.text() == (
+        "Statement total matched all 2 rows. The total checks the sum only; "
+        "rows are unverified.")
+    assert dialog.primary_button.text() == "Post 2 rows"
+
+    # A dropped row edited into an own-rule failure stays dropped with its own
+    # reason; the total remains matched for the non-dropped rows.
+    broken = dict(target.tx)
+    broken["amount"] = "not-a-number"
+    _install_edit_dialog(monkeypatch, tx=broken)
+    dialog.rows_table.selectRow(_table_row(dialog, "TRANSIT RENAMED"))
+    dialog.edit_button.click()
+
+    assert target.dropped is True
+    assert target.state == REJECTED
+    assert target.reasons == ("Amount could not be read: 'not-a-number'",)
+    assert target.total_rejected is False
+    assert _state_text(dialog, "TRANSIT RENAMED") == "Dropped"
+    assert _check_state(dialog, "TRANSIT RENAMED") is False
+    assert dialog.accepted_keys() == ["0:0", "0:1"]
+    assert files[0].rows_total == D("50.00")
+    assert files[0].statement_total_ok is True
+    assert dialog.coverage_label.text() == (
+        "Statement total matched all 2 rows. The total checks the sum only; "
+        "rows are unverified.")
+
+
+# --- recompute on drop / un-drop / tick-to-restore -------------------------
+
+def test_drop_the_extra_row_makes_the_sum_match_and_rows_unverified(tmp_path):
+    gl = _fresh(tmp_path / "total_drop_match.db")
+    reason = (
+        "Statement total does not match the rows read: printed 100.00, "
+        "rows sum to 110.00."
+    )
+    rows = [
+        _total_row(0, 0, "COFFEE SHOP", "20.00", state=REJECTED,
+                   reasons=(reason,), total_rejected=True),
+        _total_row(0, 1, "GROCERY STORE", "30.00", state=REJECTED,
+                   reasons=(reason,), total_rejected=True),
+        _total_row(0, 2, "TRANSIT PASS", "50.00", state=REJECTED,
+                   reasons=(reason,), total_rejected=True),
+        _total_row(0, 3, "EXTRA ROW", "10.00", state=REJECTED,
+                   reasons=(reason,), total_rejected=True),
+    ]
+    files = [_total_file(0, "card.pdf", declared="100.00", rows_total="110.00",
+                         ok=False, rows_parsed=4)]
+    data = _make_data(rows, files=files)
+    dialog = _dialog(data, ledger=gl)
+    assert dialog.coverage_label.text() == COVERAGE_MISMATCH
+    assert dialog.accepted_keys() == []
+
+    # Drop the row that does not belong: the remaining sum equals the total.
+    _select(dialog, "EXTRA ROW")
+    dialog.drop_button.click()
+
+    extra = _staged(dialog, "EXTRA ROW")
+    assert extra.dropped is True
+    assert extra.state == UNVERIFIED
+    assert extra.total_rejected is False
+    assert extra.reasons == ()
+    for row in data.rows[:3]:
+        assert row.state == UNVERIFIED
+        assert row.total_rejected is False
+        assert row.reasons == ()
+    assert files[0].rows_total == D("100.00")
+    assert files[0].statement_total_ok is True
+    assert _state_text(dialog, "EXTRA ROW") == "Dropped"
+    assert _state_text(dialog, "COFFEE SHOP") == "Unverified"
+    assert _check_state(dialog, "EXTRA ROW") is False
+    assert _check_state(dialog, "COFFEE SHOP") is True
+    assert dialog.accepted_keys() == ["0:0", "0:1", "0:2"]
+    assert dialog.coverage_label.text() == COVERAGE_MATCHED_3
+    assert dialog.primary_button.text() == "Post 3 rows"
+
+
+def test_ticking_a_dropped_row_back_on_that_breaks_the_sum_recomputes_and_unchecks(
+        tmp_path):
+    gl = _fresh(tmp_path / "total_tick_break.db")
+    rows = [
+        _total_row(0, 0, "COFFEE SHOP", "20.00"),
+        _total_row(0, 1, "GROCERY STORE", "30.00"),
+        _total_row(0, 2, "TRANSIT PASS", "50.00"),
+        _total_row(0, 3, "EXTRA ROW", "10.00", dropped=True),
+    ]
+    files = [_total_file(0, "card.pdf", declared="100.00", rows_total="100.00",
+                         ok=True, rows_parsed=4)]
+    data = _make_data(rows, files=files)
+    dialog = _dialog(data, ledger=gl)
+    assert dialog.coverage_label.text() == (
+        "Statement total matched all 3 rows. The total checks the sum only; "
+        "rows are unverified.")
+    assert dialog.accepted_keys() == ["0:0", "0:1", "0:2"]
+
+    # Tick the dropped row back on: the sum becomes 110.00, so every postable
+    # row of the file becomes Cannot post and is unchecked immediately.
+    _set_check_state(dialog, "EXTRA ROW", True)
+
+    reason = (
+        "Statement total does not match the rows read: printed 100.00, "
+        "rows sum to 110.00."
+    )
+    extra = _staged(dialog, "EXTRA ROW")
+    assert extra.dropped is False
+    assert extra.state == REJECTED
+    assert extra.reasons == (reason,)
+    assert extra.total_rejected is True
+    for row in data.rows:
+        assert row.state == REJECTED
+        assert row.reasons == (reason,)
+        assert row.total_rejected is True
+    assert files[0].rows_total == D("110.00")
+    assert files[0].statement_total_ok is False
+    # The restored row shows Cannot post with the total reason immediately
+    # (before the deferred table rebuild), and is unchecked; the accepted set
+    # is already empty.
+    assert _state_text(dialog, "EXTRA ROW") == f"Cannot post\n{reason}"
+    assert _check_state(dialog, "EXTRA ROW") is False
+    assert dialog.accepted_keys() == []
+    assert dialog.coverage_label.text() == COVERAGE_MISMATCH
+    assert dialog.count_label.text() == "4 rows read · 4 cannot be posted"
+    assert dialog.primary_button.text() == "Done"
+
+    # The deferred rebuild refreshes the other rows' State cells and check
+    # boxes too.
+    QApplication.processEvents()
+    for description in ("COFFEE SHOP", "GROCERY STORE", "TRANSIT PASS"):
+        assert _state_text(dialog, description) == f"Cannot post\n{reason}"
+    assert all(not _check_state(dialog, d) for d in
+               ("COFFEE SHOP", "GROCERY STORE", "TRANSIT PASS", "EXTRA ROW"))
+    assert dialog.accepted_keys() == []
+
+
+def test_drop_in_a_matched_file_that_breaks_the_sum_flips_every_postable_row(
+        tmp_path):
+    gl = _fresh(tmp_path / "total_drop_break.db")
+    rows = _three_total_rows()
+    files = [_total_file(0, "card.pdf", declared="120.00", rows_total="120.00")]
+    data = _make_data(rows, files=files)
+    dialog = _dialog(data, ledger=gl)
+    assert dialog.coverage_label.text() == COVERAGE_MATCHED_3
+    assert dialog.accepted_keys() == ["0:0", "0:1", "0:2"]
+
+    _select(dialog, "TRANSIT PASS")
+    dialog.drop_button.click()
+
+    reason = (
+        "Statement total does not match the rows read: printed 120.00, "
+        "rows sum to 50.00."
+    )
+    dropped = _staged(dialog, "TRANSIT PASS")
+    # Dropped rows are untouched in the not-matched branch: it stays
+    # Unverified and dropped, excluded from the sum and never posted.
+    assert dropped.dropped is True
+    assert dropped.state == UNVERIFIED
+    assert dropped.total_rejected is False
+    for row in data.rows[:2]:
+        assert row.state == REJECTED
+        assert row.reasons == (reason,)
+        assert row.total_rejected is True
+    assert files[0].rows_total == D("50.00")
+    assert files[0].statement_total_ok is False
+    assert dialog.accepted_keys() == []
+    assert _check_state(dialog, "COFFEE SHOP") is False
+    assert _check_state(dialog, "TRANSIT PASS") is False
+    assert _state_text(dialog, "TRANSIT PASS") == "Dropped"
+    assert _state_text(dialog, "COFFEE SHOP") == f"Cannot post\n{reason}"
+    assert dialog.coverage_label.text() == COVERAGE_MISMATCH
+    assert dialog.primary_button.text() == "Done"
+
+
+def test_select_all_un_drops_and_recomputes_every_statement_total_file(tmp_path):
+    gl = _fresh(tmp_path / "total_select_all.db")
+    rows = [
+        # File a: 20.00 + 30.00 match the printed 50.00; the extra 50.00 is
+        # dropped.
+        _total_row(0, 0, "A COFFEE", "20.00"),
+        _total_row(0, 1, "A GROCERY", "30.00"),
+        _total_row(0, 2, "A EXTRA", "50.00", dropped=True),
+        # File b: 40.00 matches the printed 40.00; the extra 10.00 is dropped.
+        _total_row(1, 0, "B EXTRA", "10.00", dropped=True),
+        _total_row(1, 1, "B GROCERY", "40.00"),
+    ]
+    files = [
+        _total_file(0, "a.pdf", declared="50.00", rows_total="50.00",
+                    rows_parsed=3),
+        _total_file(1, "b.pdf", declared="40.00", rows_total="40.00",
+                    rows_parsed=2),
+    ]
+    data = _make_data(rows, files=files)
+    dialog = _dialog(data, ledger=gl)
+
+    assert dialog.coverage_label.text().splitlines() == [
+        "Statement total matched all 3 rows. The total checks the sum only; "
+        "rows are unverified.",
+        "a.pdf: statement total matched all 2 rows (sum only; rows are unverified)",
+        "b.pdf: statement total matched all 1 rows (sum only; rows are unverified)",
+    ]
+    assert dialog.accepted_keys() == ["0:0", "0:1", "1:1"]
+    # The dropped rows make Select all start unchecked.
+    assert dialog.select_all_checkbox.isChecked() is False
+
+    dialog.select_all_checkbox.setChecked(True)
+
+    # Both files are recomputed: un-dropping both extra rows breaks both sums,
+    # so every row in both files becomes Cannot post and unchecked.
+    assert _staged(dialog, "A EXTRA").dropped is False
+    assert _staged(dialog, "B EXTRA").dropped is False
+    reason_a = (
+        "Statement total does not match the rows read: printed 50.00, "
+        "rows sum to 100.00."
+    )
+    reason_b = (
+        "Statement total does not match the rows read: printed 40.00, "
+        "rows sum to 50.00."
+    )
+    for row in data.rows:
+        assert row.state == REJECTED
+        assert row.total_rejected is True
+    for row in data.rows[:3]:
+        assert row.reasons == (reason_a,)
+    for row in data.rows[3:]:
+        assert row.reasons == (reason_b,)
+    assert files[0].rows_total == D("100.00")
+    assert files[0].statement_total_ok is False
+    assert files[1].rows_total == D("50.00")
+    assert files[1].statement_total_ok is False
+    assert dialog.accepted_keys() == []
+    assert not any(_check_state(dialog, d) for d in
+                   ("A COFFEE", "A GROCERY", "A EXTRA", "B EXTRA", "B GROCERY"))
+    assert dialog.coverage_label.text().splitlines() == [
+        COVERAGE_MISMATCH,
+        "a.pdf: statement total did not match the rows read "
+        "(printed 50.00, rows sum to 100.00)",
+        "b.pdf: statement total did not match the rows read "
+        "(printed 40.00, rows sum to 50.00)",
+    ]
+    assert dialog.count_label.text() == "5 rows read · 5 cannot be posted"
+    assert dialog.primary_button.text() == "Done"
+    assert dialog.select_all_checkbox.isChecked() is False
+
+
+def test_select_all_in_a_matched_file_stays_matched_and_checked(tmp_path):
+    gl = _fresh(tmp_path / "total_select_all_ok.db")
+    rows = [
+        _total_row(0, 0, "COFFEE SHOP", "20.00"),
+        _total_row(0, 1, "GROCERY STORE", "30.00"),
+        _total_row(0, 2, "EXTRA ROW", "10.00", dropped=True),
+    ]
+    # 20.00 + 30.00 cover the printed 50.00; the dropped 10.00 is excluded.
+    files = [_total_file(0, "card.pdf", declared="50.00", rows_total="50.00",
+                         rows_parsed=3)]
+    data = _make_data(rows, files=files)
+    dialog = _dialog(data, ledger=gl)
+    assert dialog.accepted_keys() == ["0:0", "0:1"]
+    assert dialog.select_all_checkbox.isChecked() is False
+
+    # Select all un-drops the extra row and recomputes: the sum is now 60.00,
+    # so all three rows become Cannot post.
+    dialog.select_all_checkbox.setChecked(True)
+
+    reason = (
+        "Statement total does not match the rows read: printed 50.00, "
+        "rows sum to 60.00."
+    )
+    for row in data.rows:
+        assert row.state == REJECTED
+        assert row.reasons == (reason,)
+        assert row.total_rejected is True
+    assert _staged(dialog, "EXTRA ROW").dropped is False
+    assert dialog.accepted_keys() == []
+    assert dialog.coverage_label.text() == COVERAGE_MISMATCH
+    assert dialog.primary_button.text() == "Done"

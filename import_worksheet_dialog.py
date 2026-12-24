@@ -55,6 +55,7 @@ from worksheet import (
     possible_match_count,
     postable_keys,
     primary_action,
+    recompute_statement_total,
     validate_after_edit,
 )
 
@@ -264,8 +265,59 @@ def _coverage_file(proven, total) -> str:
     return f"balance check passed for {proven} of {total} rows"
 
 
+def _money_text(value) -> str:
+    """A Decimal amount as two decimals with no currency symbol."""
+    amount = normalize_amount(value)
+    return "0.00" if amount is None else f"{amount:.2f}"
+
+
+def _total_complete(data, record) -> bool:
+    """True when every non-dropped row of the file has a readable amount.
+
+    Mirrors ``worksheet._statement_total_result``'s ``complete`` rule from the
+    staged rows, so an unreadable amount shows the "could not be checked"
+    coverage sentence rather than a printed-vs-sum mismatch.
+    """
+    for row in data.rows:
+        if row.file_index != record.file_index or row.dropped:
+            continue
+        tx = row.tx if isinstance(row.tx, dict) else {}
+        if normalize_amount(tx.get("amount")) is None:
+            return False
+    return True
+
+
+def _statement_total_clause(data, record) -> str:
+    """The per-file coverage clause for one ``statement_total`` file.
+
+    ``{n}`` is the non-dropped row count (the sentence is about the rows the
+    sum covers, not about postable rows); the mismatch clause uses the
+    record's ``declared_total`` and ``rows_total``.
+    """
+    _proven, total = _coverage_counts(data, record.file_index)
+    if record.statement_total_ok:
+        return (
+            f"{record.file_name}: statement total matched all {total} rows "
+            "(sum only; rows are unverified)")
+    if _total_complete(data, record):
+        return (
+            f"{record.file_name}: statement total did not match the rows read "
+            f"(printed {_money_text(record.declared_total)}, rows sum to "
+            f"{_money_text(record.rows_total)})")
+    return (
+        f"{record.file_name}: statement total could not be checked "
+        "(a row could not be read)")
+
+
 def coverage_text(data) -> str:
-    """The coverage line (or multi-line label): aggregate + per-file clauses."""
+    """The coverage line (or multi-line label): aggregate + per-file clauses.
+
+    Branches (Local AI Slice 2b-1, Component 10): all ``balance_chain`` ->
+    the balance-check aggregate; all ``none`` -> the no-independent-check
+    sentence; all ``statement_total`` -> the matched / did-not-match /
+    could-not-be-checked aggregate; mixed oracles -> no aggregate line, every
+    file carries its own clause (only when there is more than one file).
+    """
     files = data.files
     if not files or not data.rows:
         return ""
@@ -276,20 +328,36 @@ def coverage_text(data) -> str:
         lines.append(_coverage_all(proven, total))
     elif all(oracle == "none" for oracle in oracles):
         lines.append(
-            "No independent balance check for this format; rows are postable "
-            "but unverified.")
+            "No independent balance check; rows are postable but unverified.")
+    elif all(oracle == "statement_total" for oracle in oracles):
+        _proven, total = _coverage_counts(data)
+        unmatched = [
+            record for record in files if not record.statement_total_ok]
+        if not unmatched:
+            lines.append(
+                f"Statement total matched all {total} rows. The total checks "
+                "the sum only; rows are unverified.")
+        elif all(_total_complete(data, record) for record in unmatched):
+            lines.append(
+                "Statement total did not match the rows read; nothing from "
+                "the affected file can be posted.")
+        else:
+            lines.append(
+                "Statement total could not be checked because a row could not "
+                "be read; nothing from the affected file can be posted.")
     # Mixed oracles: the aggregate line is omitted; the per-file clauses carry
-    # the coverage (a no-oracle file cannot share a denominator with a
-    # balance-chain file).
+    # the coverage (a no-oracle or total-checked file cannot share a
+    # denominator with a balance-chain file).
     if len(files) > 1:
         for record in files:
-            proven, total = _coverage_counts(data, record.file_index)
             if record.oracle == "balance_chain":
+                proven, total = _coverage_counts(data, record.file_index)
                 lines.append(
                     f"{record.file_name}: {_coverage_file(proven, total)}")
+            elif record.oracle == "statement_total":
+                lines.append(_statement_total_clause(data, record))
             else:
-                lines.append(
-                    f"{record.file_name}: no independent balance check for this format")
+                lines.append(f"{record.file_name}: no independent balance check")
     return "\n".join(lines)
 
 
@@ -820,6 +888,31 @@ class ImportWorksheetDialog(QDialog):
         finally:
             self._updating = False
 
+    def _apply_total_recompute(self):
+        """Recompute every ``statement_total`` file; sync checked flags.
+
+        Each statement-total file's whole-file check is recomputed from the
+        current rows (Local AI Slice 2b-1, Component 10).  For every row whose
+        state changed, ``_checked[key]`` is assigned
+        ``(row.state in (READY, UNVERIFIED) and not row.dropped)`` -- so a row
+        that became ``Cannot post`` is unchecked, and a row restored to
+        ``Unverified`` (or ``Ready``) is checked.  Callers refresh the table
+        and labels afterwards.
+        """
+        for record in self._data.files:
+            if getattr(record, "oracle", "none") != "statement_total":
+                continue
+            file_rows = [
+                row for row in self._data.rows
+                if row.file_index == record.file_index
+            ]
+            before = {row.row_key: row.state for row in file_rows}
+            recompute_statement_total(self._data, record.file_index)
+            for row in file_rows:
+                if row.state != before[row.row_key]:
+                    self._checked[row.row_key] = (
+                        row.state in (READY, UNVERIFIED) and not row.dropped)
+
     def _on_item_changed(self, item):
         if self._updating or item is None or item.column() != 0:
             return
@@ -850,8 +943,16 @@ class ImportWorksheetDialog(QDialog):
 
         if restored:
             row = self._row_by_key[row_key]
+            # Ticking a dropped row back on can break a statement total.  The
+            # recompute runs BEFORE the State-cell write and the checked sync,
+            # so a row that becomes Cannot post shows the total reason and is
+            # unchecked immediately (the other rows refresh in the deferred
+            # rebuild).
+            self._apply_total_recompute()
             self._updating = True
             try:
+                if not self._checked.get(row_key, False):
+                    item.setCheckState(Qt.CheckState.Unchecked)
                 state_item = self.rows_table.item(item.row(), 1)
                 if state_item is not None:
                     state_item.setText(self._state_text(row))
@@ -893,6 +994,10 @@ class ImportWorksheetDialog(QDialog):
                     self._checked[row.row_key] = False
         finally:
             self._updating = False
+        # Select all un-drops Ready/Unverified rows; recompute every
+        # statement-total file, so un-dropping a row that breaks the sum puts
+        # the postable rows back in Cannot post (and unchecks them).
+        self._apply_total_recompute()
         self._populate_table()
         self._refresh_all()
 
@@ -911,6 +1016,9 @@ class ImportWorksheetDialog(QDialog):
         else:
             row.dropped = True
             self._checked[row.row_key] = False
+        # Drop/un-drop changes the sum: recompute every statement-total file
+        # before the table and labels refresh.
+        self._apply_total_recompute()
         self._populate_table()
         self._select_row(row.row_key)
         self._refresh_all()
@@ -933,9 +1041,18 @@ class ImportWorksheetDialog(QDialog):
         row.state = state
         row.reasons = tuple(reasons)
         row.edited = True
-        # Check the row only when its new state is Ready/Unverified and it is
-        # not dropped; a Needs a check row stays unchecked.
-        if not row.dropped and state in (READY, UNVERIFIED):
+        # The edit re-evaluates the row's own rules.  A previous total
+        # rejection is re-applied by the recompute below when the sum still
+        # does not match; an own-rule failure keeps its own reason and is not
+        # a total rejection.
+        row.total_rejected = False
+        # An amount/date/description edit changes the total: recompute every
+        # statement-total file; rows whose state changed (including the edited
+        # one, when the sum broke) get their checked flag from the recompute.
+        self._apply_total_recompute()
+        # Check the row only when its final state is Ready/Unverified and it
+        # is not dropped; a Needs a check row stays unchecked.
+        if not row.dropped and row.state in (READY, UNVERIFIED):
             self._checked[row.row_key] = True
         else:
             self._checked[row.row_key] = False
