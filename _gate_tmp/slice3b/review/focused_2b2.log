@@ -1,0 +1,46 @@
+﻿........................................................................ [ 39%]
+........................................................................ [ 78%]
+........................................                                 [100%]
+============================== warnings summary ===============================
+test/test_auto_row_source.py: 11 warnings
+  C:\Users\Jeremy\Project\CogniFinance_working\import_rules.py:58: DeprecationWarning: Parsing dates involving a day of month without a year specified is ambiguous
+  and fails to parse leap day. The default behavior will change in Python 3.15
+  to either always raise an exception or to use a different default year (TBD).
+  To avoid trouble, add a specific year to the input & format.
+  See https://github.com/python/cpython/issues/70647.
+    dt = datetime.strptime(value, fmt)
+
+test/test_p1_import_correctness.py::test_ofx_missing_rate_creates_no_accounts
+test/test_p1_import_correctness.py::test_ofx_missing_rate_creates_no_accounts
+test/test_p1_import_correctness.py::test_ofx_partial_failure_reports_committed_rows
+test/test_p1_import_correctness.py::test_ofx_partial_failure_reports_committed_rows
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\ofxparse\ofxparse.py:445: DeprecationWarning: Call to deprecated method findAll. (Replaced by find_all) -- Deprecated since version 4.0.0.
+    stmtrs_ofx = ofx.findAll('stmtrs')
+
+test/test_p1_import_correctness.py::test_ofx_missing_rate_creates_no_accounts
+test/test_p1_import_correctness.py::test_ofx_missing_rate_creates_no_accounts
+test/test_p1_import_correctness.py::test_ofx_partial_failure_reports_committed_rows
+test/test_p1_import_correctness.py::test_ofx_partial_failure_reports_committed_rows
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\ofxparse\ofxparse.py:949: DeprecationWarning: Call to deprecated method findAll. (Replaced by find_all) -- Deprecated since version 4.0.0.
+    for transaction_ofx in stmt_ofx.findAll('stmttrn'):
+
+test/test_p1_import_correctness.py::test_ofx_missing_rate_creates_no_accounts
+test/test_p1_import_correctness.py::test_ofx_missing_rate_creates_no_accounts
+test/test_p1_import_correctness.py::test_ofx_partial_failure_reports_committed_rows
+test/test_p1_import_correctness.py::test_ofx_partial_failure_reports_committed_rows
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\ofxparse\ofxparse.py:449: DeprecationWarning: Call to deprecated method findAll. (Replaced by find_all) -- Deprecated since version 4.0.0.
+    ccstmtrs_ofx = ofx.findAll('ccstmtrs')
+
+test/test_p1_import_correctness.py::test_ofx_missing_rate_creates_no_accounts
+test/test_p1_import_correctness.py::test_ofx_missing_rate_creates_no_accounts
+test/test_p1_import_correctness.py::test_ofx_partial_failure_reports_committed_rows
+test/test_p1_import_correctness.py::test_ofx_partial_failure_reports_committed_rows
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\ofxparse\ofxparse.py:454: DeprecationWarning: Call to deprecated method findAll. (Replaced by find_all) -- Deprecated since version 4.0.0.
+    invstmtrs_ofx = ofx.findAll('invstmtrs')
+
+..\.venv\Lib\site-packages\_pytest\cacheprovider.py:469
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\_pytest\cacheprovider.py:469: PytestCacheWarning: could not create cache path C:\Users\Jeremy\Project\CogniFinance_working\.pytest_cache\v\cache\nodeids: [WinError 183] Cannot create a file when that file already exists: 'C:\\Users\\Jeremy\\Project\\CogniFinance_working\\.pytest_cache\\v\\cache'
+    config.cache.set("cache/nodeids", sorted(self.cached_nodeids))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+184 passed, 28 warnings in 53.47s

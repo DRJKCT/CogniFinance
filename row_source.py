@@ -7,9 +7,14 @@ of calling ``parser_integration.parse_statement_to_transactions`` directly.
 
 The shipped default is :class:`DeterministicRowSource`, which delegates to the
 existing deterministic parser and preserves its ``(rows, diagnostics)``
-contract exactly. :class:`ModelRowSource` is the absent-by-default adapter for
-a future local-model extractor: until one is configured its ``parse`` raises
-:class:`RowSourceNotConfigured` rather than inventing rows.
+contract exactly. :class:`ModelRowSource` is the local-model adapter (Local AI
+Slice 3a): unconfigured (no runtime, no config) its ``parse`` still raises
+:class:`RowSourceNotConfigured` rather than inventing rows; configured it
+lazily builds a :class:`model_runtime.ModelRuntime` and calls
+``model_extract.extract_with_model`` (imported lazily, so the
+``positional_extract`` -> ``row_source`` import order never cycles).
+:func:`build_model_row_source` is the one factory for a configured source
+(``None`` when the config is absent/invalid/disabled).
 
 The :class:`PageText` / :class:`SourceSpan` pair is the span layer a future
 extractor must return: a span selects source *characters*, never money. The
@@ -21,7 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Protocol, runtime_checkable
 
-from parser_integration import parse_statement_to_transactions
+from parser_integration import UnsupportedStatementError, parse_statement_to_transactions
 
 __all__ = [
     "DeterministicRowSource",
@@ -31,6 +36,7 @@ __all__ = [
     "RowSource",
     "RowSourceNotConfigured",
     "SourceSpan",
+    "build_model_row_source",
     "build_row_source",
 ]
 
@@ -187,15 +193,67 @@ class DeterministicRowSource:
 
 
 class ModelRowSource:
-    """Absent-by-default adapter for the deferred local-model extractor.
+    """Local-model row source (Local AI Slice 3a; replaces the Slice 0 placeholder).
 
-    Slice 0 ships the seam only: no model, no weights, no inference. Calling
-    :meth:`parse` therefore raises :class:`RowSourceNotConfigured` with one
-    clear message; it never fabricates rows and never touches the ledger.
+    Unconfigured (no ``runtime`` and no ``config``) it raises
+    :class:`RowSourceNotConfigured` with a message that keeps the Slice 0
+    "not configured" contract, so ``build_row_source("model")`` still returns
+    the absent adapter.  Configured, :meth:`parse` lazily builds a
+    :class:`model_runtime.ModelRuntime` on first use (the child itself starts
+    on the first request), calls
+    :func:`model_extract.extract_with_model`, and maps a
+    :class:`model_runtime.ModelFailure` to
+    ``UnsupportedStatementError(error.message, code=error.code)`` so the
+    chain's per-file failure carries the ``MODEL_*`` code and the one
+    user-visible message; a model failure is never a ``LAYOUT_UNRESOLVED``.
+
+    ``last_diagnostics`` is the ``(rows, diagnostics)`` pair of the last parse
+    (on a failure: ``([], diagnostics)`` with the model timing/memory attached
+    by ``extract_with_model``); the harness is its only reader.  Two
+    consecutive start failures disable the source for the remainder of the run:
+    later ``parse`` calls raise ``MODEL_UNAVAILABLE`` without spawning (a
+    start failure is a runtime failure whose ``last_failure_phase`` is
+    ``"start"``; a request failure or a success resets the counter).  ``close``
+    kills the child and resets the runtime state.
     """
 
-    def __init__(self, model_name: str | None = None):
-        self.model_name = model_name
+    producer_name = "model"
+
+    def __init__(self, runtime=None, config=None, cancel=None, notify=None):
+        self._runtime = runtime
+        self._config = config
+        self._cancel = cancel
+        self._notify = notify
+        self.last_diagnostics: tuple[list[dict], dict] | None = None
+        self.disabled = False
+        self._disabled = False
+        self._start_failures = 0
+        self.model_name = getattr(runtime, "model_id", None) or "local-model"
+
+    @property
+    def runtime(self):
+        """The underlying runtime, built lazily from ``config`` on first use."""
+        return self._runtime
+
+    def _get_runtime(self):
+        if self._runtime is None:
+            if self._config is None:  # pragma: no cover - guarded by parse
+                raise RowSourceNotConfigured(
+                    "Model row source is not configured: no local model "
+                    "runtime or config was supplied.")
+            from model_runtime import ModelRuntime
+
+            self._runtime = ModelRuntime(
+                self._config, cancel=self._cancel, notify=self._notify)
+        return self._runtime
+
+    def _notify_stage(self, message: str) -> None:
+        if self._notify is None:
+            return
+        try:
+            self._notify(message)
+        except Exception:
+            pass
 
     def parse(
         self,
@@ -204,11 +262,80 @@ class ModelRowSource:
         bank: str | None = None,
         statement_type: str = "auto",
     ) -> tuple[list[dict], dict]:
-        raise RowSourceNotConfigured(
-            "Model row source is not configured: this build ships no local "
-            "model, so no extraction can run. Use the deterministic row "
-            "source instead."
-        )
+        self.last_diagnostics = None
+        if self._runtime is None and self._config is None:
+            raise RowSourceNotConfigured(
+                "Model row source is not configured: this build ships no local "
+                "model, so no extraction can run. Use the deterministic row "
+                "source instead."
+            )
+        # Lazy imports: positional_extract imports row_source at module import,
+        # so model_extract/model_runtime are never imported at row_source import
+        # time (no import cycle).
+        import model_extract
+        from model_runtime import MODEL_MESSAGES, ModelFailure
+
+        if self._disabled or self.disabled:
+            raise UnsupportedStatementError(
+                MODEL_MESSAGES["MODEL_UNAVAILABLE"],
+                code="MODEL_UNAVAILABLE")
+        runtime = self._get_runtime()
+        # "Checking local model…" is emitted before a start is needed (the
+        # "Loading local model…" / "Reading <file>…" stages are emitted by the
+        # runtime and extract_with_model).
+        if getattr(runtime, "state", None) != "ready":
+            self._notify_stage("Checking local model…")
+        try:
+            rows, diagnostics = model_extract.extract_with_model(
+                path, ledger, runtime, bank=bank,
+                statement_type=statement_type, cancel=self._cancel,
+                notify=self._notify)
+        except ModelFailure as error:
+            diagnostics = getattr(error, "diagnostics", None)
+            self.last_diagnostics = (
+                ([], diagnostics) if isinstance(diagnostics, dict) else None)
+            phase = getattr(runtime, "last_failure_phase", None)
+            if phase == "start":
+                self._start_failures += 1
+                if self._start_failures >= 2:
+                    self._disabled = True
+                    self.disabled = True
+            elif phase == "request":
+                self._start_failures = 0
+            # phase "cancel": the run is stopping; leave the counter unchanged.
+            message = getattr(error, "message", None) or MODEL_MESSAGES.get(
+                error.code, str(error))
+            raise UnsupportedStatementError(message, code=error.code) from error
+        self._start_failures = 0
+        self.last_diagnostics = (rows, diagnostics)
+        return rows, diagnostics
+
+    def close(self) -> None:
+        """Kill the child and reset the runtime state; idempotent."""
+        runtime = self._runtime
+        self._runtime = None
+        if runtime is not None:
+            close = getattr(runtime, "close", None)
+            if callable(close):
+                close()
+
+
+def build_model_row_source(config_path=None, cancel=None, notify=None):
+    """Build a configured :class:`ModelRowSource`, or ``None`` when disabled.
+
+    The one home of this factory (Local AI Slice 3a, Component 3): reads
+    ``config.LOCAL_AI_CONFIG_PATH`` through the module attribute when
+    ``config_path`` is ``None``; a missing, disabled, unparseable, malformed or
+    in-repo config yields ``None`` (the model is absent and the app behaves as
+    today).  ``model_extract``/``model_runtime`` are imported lazily so the
+    positional/row-source import order never cycles.
+    """
+    from model_runtime import load_local_model_config
+
+    cfg = load_local_model_config(config_path)
+    if cfg is None:
+        return None
+    return ModelRowSource(config=cfg, cancel=cancel, notify=notify)
 
 
 def build_row_source(mode: str = "deterministic") -> RowSource:

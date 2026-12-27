@@ -1,0 +1,26 @@
+{
+  "corpus_id": "real_pending_v1",
+  "documents": [
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/challenge_headerless_bank.pdf",
+      "id": "challenge_headerless_bank",
+      "labels": "labels/challenge_headerless_bank.json",
+      "layout": "headerless",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "09b1090cb1f5e6305ed5bce41a038c189daa3db1ee07638575753216f64e88b2",
+      "statement_type": "bank",
+      "synthetic": false,
+      "tags": [
+        "challenge",
+        "headerless",
+        "balance_chain"
+      ],
+      "truth_rows": 6
+    }
+  ],
+  "schema_version": 1
+}

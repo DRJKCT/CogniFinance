@@ -1,0 +1,38 @@
+﻿Scope check (files modified after 3a review close 2026-12-26 20:20; no usable git in this workspace)
+--- root files:
+pdf_import.py 2026-12-26 20:30:07
+--- test files:
+test/conftest.py 2026-12-26 20:30:12
+test/test_auto_row_source.py 2026-12-26 20:34:37
+--- docs files:
+--- unchanged key files (mtime):
+worksheet.py 2026-12-23 20:10:34
+import_worksheet_dialog.py 2026-12-23 20:12:23
+import_manager.py 2026-12-21 09:50:14
+import_run_log.py 2026-12-21 09:02:52
+parser_integration.py 2026-12-23 20:08:58
+import_rules.py 2026-12-23 20:08:58
+statement_templates.py 2026-12-23 20:08:08
+model_runtime.py 2026-12-26 18:53:19
+model_extract.py 2026-12-26 18:51:19
+row_source.py 2026-12-26 18:55:55
+positional_extract.py 2026-12-26 18:31:55
+statement_eval.py 2026-12-26 18:48:10
+statement_corpus.py 2026-12-26 18:43:01
+statement_challenge.py 2026-12-26 18:43:05
+config.py 2026-12-26 18:29:48
+test/test_worksheet.py 2026-12-23 20:10:50
+test/test_import_worksheet_dialog.py 2026-12-23 20:12:48
+test/test_import_manager_pdf_worksheet.py 2026-12-21 09:16:31
+test/test_row_source.py 2026-12-26 18:54:34
+docs/designs/local_model_extraction.md 2026-12-26 18:21:11
+Changelog.md 2026-12-26 18:55:52
+--- root dirs modified after 20:20:
+test 2026-12-26 20:34:37
+_gate_tmp 2026-12-26 20:37:54
+__pycache__ 2026-12-26 20:30:15
+--- pre-existing stray dirs (not created by 3b):
+statement_corpus_ccqge080 2026-12-26 19:01:11
+statement_corpus_mu5wdqpa 2026-12-26 19:01:12
+cogni_mitm_phase2_hbdrhn78 2026-12-18 22:42:09
+cogni_mitm_sim_rt53ooyl 2026-12-18 22:42:09

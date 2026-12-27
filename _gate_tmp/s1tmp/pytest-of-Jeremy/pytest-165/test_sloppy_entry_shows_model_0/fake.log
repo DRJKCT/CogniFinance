@@ -1,0 +1,16 @@
+{"event": "serve", "mode": "sloppy", "pid": 24896, "port": 64124}
+{"event": "models"}
+{"event": "chat", "lines": 11, "mode": "sloppy", "prompt_chars": 378, "response_format": true}
+{"event": "chat", "lines": 8, "mode": "sloppy", "prompt_chars": 263, "response_format": true}
+{"event": "chat", "lines": 11, "mode": "sloppy", "prompt_chars": 421, "response_format": true}
+{"event": "chat", "lines": 10, "mode": "sloppy", "prompt_chars": 205, "response_format": true}
+{"event": "chat", "lines": 7, "mode": "sloppy", "prompt_chars": 219, "response_format": true}
+{"event": "chat", "lines": 6, "mode": "sloppy", "prompt_chars": 211, "response_format": true}
+{"event": "serve", "mode": "sloppy", "pid": 15672, "port": 64133}
+{"event": "models"}
+{"event": "chat", "lines": 11, "mode": "sloppy", "prompt_chars": 378, "response_format": true}
+{"event": "chat", "lines": 8, "mode": "sloppy", "prompt_chars": 263, "response_format": true}
+{"event": "chat", "lines": 11, "mode": "sloppy", "prompt_chars": 421, "response_format": true}
+{"event": "chat", "lines": 10, "mode": "sloppy", "prompt_chars": 205, "response_format": true}
+{"event": "chat", "lines": 7, "mode": "sloppy", "prompt_chars": 219, "response_format": true}
+{"event": "chat", "lines": 6, "mode": "sloppy", "prompt_chars": 211, "response_format": true}

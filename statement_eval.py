@@ -80,13 +80,31 @@ import reportlab
 import config
 from import_rules import normalize_amount, normalize_statement_date
 from ledger import GeneralLedger
+from model_extract import PROMPT_VERSION, census_candidates
+from model_runtime import (
+    DEFAULT_MEMORY_CEILING_MB,
+    MODEL_CODES,
+    load_local_model_config,
+    read_manifest,
+    rss_interval_s,
+)
 from positional_extract import (
     AutoRowSource,
     PositionalRowSource,
     TemplateRowSource,
+    read_document_lines,
 )
-from row_source import DeterministicRowSource, RowSource
+from row_source import (
+    DeterministicRowSource,
+    ModelRowSource,
+    RowSource,
+)
+from statement_challenge import (
+    CHALLENGE_CORPUS_ID,
+    generate_challenge_corpus,
+)
 from statement_corpus import (
+    SYNTHETIC_CORPUS_ID,
     Corpus,
     CorpusDocument,
     CorpusError,
@@ -110,15 +128,18 @@ from worksheet import (
 __all__ = [
     "BAR_APPLIES_TO",
     "BAR_THRESHOLDS",
+    "CHALLENGE_BAR_REASON",
     "DOCUMENT_CODES",
     "EVALUATOR",
     "ExtractedRow",
     "MISSED_ROW_CAUSES",
+    "MODEL_CHECK_SLUGS",
     "PRODUCERS",
     "PROJECT_ROOT",
     "Pair",
     "ROW_CODES",
     "build_bar",
+    "build_model_block",
     "evaluate_corpus",
     "evaluate_document",
     "format_console",
@@ -221,6 +242,27 @@ PRODUCERS: dict[str, Callable[[], RowSource]] = {
     "positional": lambda: PositionalRowSource(),
     "auto": lambda: AutoRowSource(),
 }
+
+#: Producers only the ``--local-ai-config`` harness run can register (Local AI
+#: Slice 3a); they are never part of the ``--producer`` default.
+MODEL_PRODUCER_NAMES: tuple[str, ...] = ("model", "model_only")
+
+#: The bar override reason for the challenge corpus (D12): the challenge is the
+#: model's decision set, not the geometry bar's corpus.
+CHALLENGE_BAR_REASON = "the challenge corpus is the model decision set"
+
+#: The 13 required model-decision check slugs, in design order (D13).
+MODEL_CHECK_SLUGS: list[str] = [
+    "silent_wrong_rows", "row_accuracy", "abstention_unexpected",
+    "abstention_ok", "failed_expected_abstain", "shortfall", "cannot_post",
+    "balance_mismatches", "forbidden_codes", "max_chat_s", "cold_start_s",
+    "memory", "value",
+]
+
+#: Document codes forbidden by the model criterion.  ``CENSUS_MISMATCH`` is not
+#: in this list: a census disagreement is ``inconclusive``, not failed (D6).
+MODEL_FORBIDDEN_CODES: list[str] = [
+    "ORACLE_MISMATCH", "CURRENCY_MISMATCH", "PARSE_ERROR"]
 
 _MMDD_RE = re.compile(r"^\d{2}-\d{2}$")
 
@@ -546,8 +588,17 @@ def _score_document(
     latency_ms: float,
     peak_python_mb: float,
     show_examples: bool = False,
+    balance_mismatches: int = 0,
+    lines_skipped: int = 0,
 ) -> dict:
-    """Score one document run; returns the per-document result dict."""
+    """Score one document run; returns the per-document result dict.
+
+    ``balance_mismatches`` is the **count** of the file's balance mismatches
+    (the entries carry row descriptions and must not reach the report) and
+    ``lines_skipped`` comes from ``FileRecord.lines_skipped``; both feed the
+    model-decision block (Local AI Slice 3a).  No other per-document field
+    changes.
+    """
     labels = doc.labels
     label_rows = len(labels.rows)
     extracted_rows = len(extracted)
@@ -729,6 +780,10 @@ def _score_document(
         "codes": dict(sorted(codes.items())),
         "causes": dict(sorted(causes.items())),
         "mismatches": mismatches,
+        # Local AI Slice 3a per-document fields: the count only (never the
+        # entries -- they carry row descriptions) and the skipped-line count.
+        "balance_mismatches": int(balance_mismatches),
+        "lines_skipped": int(lines_skipped),
     }
 
 
@@ -791,6 +846,8 @@ def evaluate_document(
         latency_ms=latency_ms,
         peak_python_mb=peak_python_mb,
         show_examples=show_examples,
+        balance_mismatches=len(data.balance_mismatches or []),
+        lines_skipped=int(getattr(record, "lines_skipped", 0) or 0),
     )
 
 
@@ -1055,6 +1112,336 @@ def templates_digest() -> str:
 
 
 # ---------------------------------------------------------------------------
+# model decision block (Local AI Slice 3a, D13)
+# ---------------------------------------------------------------------------
+
+def _model_check(name: str, value, threshold, passed: bool) -> dict:
+    return {
+        "check": name, "value": value, "threshold": threshold,
+        "pass": bool(passed),
+    }
+
+
+def _model_identity(model_telemetry, model_info) -> tuple[str | None, str | None]:
+    """The model id and manifest SHA-256: the harness's verified-intent info
+    when given, else the first model document's diagnostics."""
+    info = dict(model_info or {})
+    model_id = info.get("id")
+    manifest_sha = info.get("manifest_sha256")
+    for telemetry in (model_telemetry or {}).values():
+        for per_doc in telemetry.values():
+            if model_id is None and per_doc.get("model_id"):
+                model_id = per_doc["model_id"]
+            if manifest_sha is None and per_doc.get("manifest_sha256"):
+                manifest_sha = per_doc["manifest_sha256"]
+    return model_id, manifest_sha
+
+
+def build_model_block(
+    corpus: Corpus,
+    producer_documents: dict[str, dict[str, dict]],
+    summaries: dict[str, dict],
+    model_telemetry: dict[str, dict[str, dict]] | None = None,
+    model_info: dict | None = None,
+) -> dict:
+    """Build the ``model`` decision block (D13).
+
+    ``evaluated`` is ``("model" in producers and corpus.id !=
+    SYNTHETIC_CORPUS_ID)``; ``decisive`` is ``_corpus_kind(corpus.root) ==
+    "non_synthetic"``.  The block's census is an independent all-document
+    comparison of ``census_candidates(read_document_lines(pdf))`` with the
+    labels' ``expected_candidates`` (never ``summary["census_*"]``).  The 13
+    required checks, the value, latency and memory rules, the inconclusive
+    cases and the reported-only metrics are the D13 table.  ``reason`` is set
+    only on ``inconclusive``/``not_evaluated``.
+    """
+    telemetry = dict(model_telemetry or {})
+    model_docs = producer_documents.get("model") or {}
+    auto_docs = producer_documents.get("auto") or {}
+    has_model = "model" in producer_documents
+    has_auto = "auto" in producer_documents
+    model_summary = summaries.get("model") or {}
+    info = dict(model_info or {})
+
+    evaluated = bool(has_model and corpus.id != SYNTHETIC_CORPUS_ID)
+    decisive = _corpus_kind(corpus.root) == "non_synthetic"
+    model_id, manifest_sha = _model_identity(telemetry, info)
+
+    # --- independent all-document census (D6) ------------------------------
+    # Every document is checked (checked == len(corpus.documents)).  A text-less
+    # PDF reads as [] (app census 0); a PDF that cannot be read at all is a
+    # disagreement (the census cannot be reconciled) rather than a skip.
+    checked = ok = mismatched = 0
+    for doc in corpus.documents:
+        expected = doc.labels.expected_candidates
+        try:
+            app: int | None = census_candidates(
+                read_document_lines(Path(corpus.root) / doc.file))
+        except Exception:
+            app = None
+        checked += 1
+        if app is not None and app == expected:
+            ok += 1
+        else:
+            mismatched += 1
+    census = {"checked": checked, "ok": ok, "mismatched": mismatched}
+
+    # --- latency / memory from the model producer's diagnostics ------------
+    model_tele = dict(telemetry.get("model") or {})
+    chat_values: list[float] = []
+    cold_start_s: float | None = None
+    peak_totals: list[float] = []
+    peak_commits: list[float] = []
+    peak_worksets: list[float] = []
+    for doc in corpus.documents:
+        per_doc = model_tele.get(doc.id)
+        if not per_doc:
+            continue
+        timing = per_doc.get("model_timing") or {}
+        memory = per_doc.get("model_memory") or {}
+        if cold_start_s is None and timing:
+            cold_start_s = round(
+                float(timing.get("hash_s") or 0.0)
+                + float(timing.get("startup_s") or 0.0), 4)
+        chat_s = timing.get("chat_s")
+        if doc.expected_outcome == "rows" and chat_s is not None:
+            chat_values.append(float(chat_s))
+        for key, bucket in (
+            ("peak_total_mb", peak_totals),
+            ("peak_commit_mb", peak_commits),
+            ("peak_working_set_mb", peak_worksets),
+        ):
+            if memory.get(key) is not None:
+                bucket.append(float(memory[key]))
+    max_chat_s = max(chat_values) if chat_values else None
+    median_chat_s = (
+        round(statistics.median(chat_values), 4) if chat_values else None)
+    budget_s = 120 if corpus.id == CHALLENGE_CORPUS_ID else 300
+    ceiling_mb = int(info.get("memory_ceiling_mb", DEFAULT_MEMORY_CEILING_MB))
+    interval_s = float(info.get("rss_interval_s", rss_interval_s))
+    peak_total_mb = max(peak_totals) if peak_totals else None
+    peak_commit_mb = max(peak_commits) if peak_commits else None
+    peak_working_set_mb = max(peak_worksets) if peak_worksets else None
+    failure_counts = model_summary.get("failure_counts") or {}
+    state_counts = model_summary.get("state_counts") or {}
+    memory_kills = int(failure_counts.get("MODEL_MEMORY", 0) or 0)
+
+    # --- value (D13) --------------------------------------------------------
+    expected_rows_docs = [
+        doc for doc in corpus.documents if doc.expected_outcome == "rows"]
+    expected_abstain_docs = [
+        doc for doc in corpus.documents if doc.expected_outcome == "abstain"]
+    expected_rows_docs_resolved = sum(
+        1 for doc in expected_rows_docs
+        if (model_docs.get(doc.id) or {}).get("outcome") == "rows")
+    auto_abstained_expected_rows_docs: int | None = None
+    model_resolved_docs: int | None = None
+    partial_geometry_docs: int | None = None
+    if has_auto:
+        auto_abstained = [
+            doc for doc in expected_rows_docs
+            if (auto_docs.get(doc.id) or {}).get("outcome") == "abstained"]
+        auto_abstained_expected_rows_docs = len(auto_abstained)
+        model_resolved_docs = sum(
+            1 for doc in auto_abstained
+            if (model_docs.get(doc.id) or {}).get("outcome") == "rows")
+        partial_geometry_docs = sum(
+            1 for doc in corpus.documents
+            if (auto_docs.get(doc.id) or {}).get("outcome") == "rows"
+            and (
+                ((auto_docs[doc.id].get("census") or {}).get("shortfall") or 0) > 0
+                or (auto_docs[doc.id].get("lines_skipped") or 0) > 0))
+    value = {
+        "expected_rows_docs": len(expected_rows_docs),
+        "expected_rows_docs_resolved": expected_rows_docs_resolved,
+        "auto_abstained_expected_rows_docs": auto_abstained_expected_rows_docs,
+        "model_resolved_docs": model_resolved_docs,
+        "partial_geometry_docs": partial_geometry_docs,
+    }
+
+    # --- reported-only metrics (never checks) ------------------------------
+    reported = {
+        "silent_wrong_docs": int(model_summary.get("silent_wrong_docs", 0) or 0),
+        "recall": model_summary.get("recall"),
+        "precision": model_summary.get("precision"),
+        "balance_mismatches": sum(
+            int((model_docs.get(doc.id) or {}).get("balance_mismatches", 0) or 0)
+            for doc in corpus.documents),
+    }
+
+    # --- the 13 checks (D13) ------------------------------------------------
+    checks: list[dict] = []
+    if has_model:
+        silent_wrong_rows = int(model_summary.get("silent_wrong_rows", 0) or 0)
+        checks.append(_model_check(
+            "silent_wrong_rows", silent_wrong_rows, 0, silent_wrong_rows == 0))
+        row_accuracy = model_summary.get("row_accuracy")
+        checks.append(_model_check(
+            "row_accuracy", row_accuracy, 0.95,
+            row_accuracy is not None and row_accuracy >= 0.95))
+        abstention_unexpected = int(
+            model_summary.get("abstention_unexpected", 0) or 0)
+        checks.append(_model_check(
+            "abstention_unexpected", abstention_unexpected, 0,
+            abstention_unexpected == 0))
+        abstention_ok = int(model_summary.get("abstention_ok", 0) or 0)
+        expected_abstain_count = len(expected_abstain_docs)
+        checks.append(_model_check(
+            "abstention_ok", abstention_ok, expected_abstain_count,
+            abstention_ok == expected_abstain_count))
+        failed_expected_abstain = 0
+        for doc in expected_abstain_docs:
+            code = (model_docs.get(doc.id) or {}).get("failure_code")
+            if code and code in MODEL_CODES and code != "MODEL_UNRESOLVED":
+                failed_expected_abstain += 1
+        checks.append(_model_check(
+            "failed_expected_abstain", failed_expected_abstain, 0,
+            failed_expected_abstain == 0))
+
+        # Shortfall: total over expected-rows documents <= floor(0.02 * L) and
+        # 0 on every balance-chain document (label oracle == "balance_chain").
+        label_rows_expected = sum(
+            len(doc.labels.rows) for doc in expected_rows_docs)
+        budget = (2 * label_rows_expected) // 100
+        total_shortfall = 0
+        for doc in expected_rows_docs:
+            result = model_docs.get(doc.id) or {}
+            total_shortfall += max(
+                0, int(result.get("label_rows", 0) or 0)
+                - int(result.get("extracted_rows", 0) or 0))
+        balance_chain_shortfall = 0
+        for doc in corpus.documents:
+            if doc.labels.oracle != "balance_chain":
+                continue
+            result = model_docs.get(doc.id) or {}
+            balance_chain_shortfall = max(
+                balance_chain_shortfall,
+                max(0, int(result.get("label_rows", 0) or 0)
+                    - int(result.get("extracted_rows", 0) or 0)))
+        checks.append(_model_check(
+            "shortfall",
+            {"total": total_shortfall, "balance_chain": balance_chain_shortfall},
+            {"budget": budget, "balance_chain": 0},
+            total_shortfall <= budget and balance_chain_shortfall == 0))
+
+        cannot_post = int(state_counts.get("Cannot post", 0) or 0)
+        checks.append(_model_check(
+            "cannot_post", cannot_post, 0, cannot_post == 0))
+
+        chain_mismatches = sum(
+            int((model_docs.get(doc.id) or {}).get("balance_mismatches", 0) or 0)
+            for doc in corpus.documents
+            if doc.labels.oracle == "balance_chain")
+        checks.append(_model_check(
+            "balance_mismatches", chain_mismatches, 0, chain_mismatches == 0))
+
+        present_forbidden = [
+            code for code in MODEL_FORBIDDEN_CODES
+            if int(failure_counts.get(code, 0) or 0) > 0]
+        checks.append(_model_check(
+            "forbidden_codes", present_forbidden, list(MODEL_FORBIDDEN_CODES),
+            not present_forbidden))
+
+        checks.append(_model_check(
+            "max_chat_s", max_chat_s, budget_s,
+            max_chat_s is None or max_chat_s <= budget_s))
+        checks.append(_model_check(
+            "cold_start_s", cold_start_s, 90,
+            cold_start_s is None or cold_start_s <= 90))
+        checks.append(_model_check(
+            "memory",
+            {"peak_total_mb": peak_total_mb, "memory_kills": memory_kills},
+            {"ceiling_mb": ceiling_mb, "memory_kills": 0},
+            memory_kills == 0
+            and (peak_total_mb is None or peak_total_mb <= ceiling_mb)))
+
+        value_pass: bool
+        if decisive:
+            value_threshold: object = {
+                "auto_abstained_expected_rows_docs": ">= 1",
+                "model_resolved_docs": ">= 1",
+            }
+            value_pass = (
+                auto_abstained_expected_rows_docs is not None
+                and auto_abstained_expected_rows_docs >= 1
+                and model_resolved_docs is not None
+                and model_resolved_docs >= 1)
+        else:
+            value_threshold = {
+                "expected_rows_docs_resolved": "== expected_rows_docs"}
+            value_pass = expected_rows_docs_resolved == len(expected_rows_docs)
+        checks.append(_model_check(
+            "value",
+            {"expected_rows_docs": len(expected_rows_docs),
+             "expected_rows_docs_resolved": expected_rows_docs_resolved,
+             "auto_abstained_expected_rows_docs": auto_abstained_expected_rows_docs,
+             "model_resolved_docs": model_resolved_docs},
+            value_threshold, value_pass))
+
+    # --- status / reason / pass (D13) --------------------------------------
+    status = "not_evaluated"
+    reason: str | None = None
+    overall_pass: bool | None = None
+    if not evaluated:
+        status = "not_evaluated"
+        reason = (
+            "model producer not run" if not has_model
+            else "the 16-document corpus is the geometry bar corpus; the "
+                 "model decision is not evaluated")
+        overall_pass = None
+    elif mismatched > 0:
+        status = "inconclusive"
+        reason = (
+            "census disagreement — reconcile the label or the predicate "
+            "before the decisive run")
+        overall_pass = None
+    elif decisive and not has_auto:
+        status = "inconclusive"
+        reason = "auto producer not run"
+        overall_pass = None
+    elif decisive and auto_abstained_expected_rows_docs == 0:
+        status = "inconclusive"
+        reason = "corpus has no geometry-abstained readable document"
+        overall_pass = None
+    else:
+        overall_pass = bool(checks) and all(check["pass"] for check in checks)
+        status = "pass" if overall_pass else "fail"
+        reason = None
+
+    return {
+        "evaluated": evaluated,
+        "decisive": decisive,
+        "corpus_id": corpus.id,
+        "model": {
+            "id": model_id,
+            "manifest_sha256": manifest_sha,
+            "prompt_version": PROMPT_VERSION,
+        },
+        "census": census,
+        "checks": checks,
+        "latency": {
+            "median_chat_s": median_chat_s,
+            "max_chat_s": max_chat_s,
+            "budget_s": budget_s,
+            "cold_start_s": cold_start_s,
+        },
+        "memory": {
+            "peak_total_mb": peak_total_mb,
+            "peak_commit_mb": peak_commit_mb,
+            "peak_working_set_mb": peak_working_set_mb,
+            "ceiling_mb": ceiling_mb,
+            "interval_s": interval_s,
+            "gpu_vram": "not measured",
+        },
+        "value": value,
+        "reported": reported,
+        "status": status,
+        "reason": reason,
+        "pass": overall_pass,
+    }
+
+
+# ---------------------------------------------------------------------------
 # report assembly
 # ---------------------------------------------------------------------------
 
@@ -1062,13 +1449,23 @@ def build_report(
     corpus: Corpus,
     producer_documents: dict[str, dict[str, dict]],
     show_examples: bool = False,
+    model_telemetry: dict[str, dict[str, dict]] | None = None,
+    model_info: dict | None = None,
 ) -> dict:
     """Assemble the JSON report from per-producer per-document results.
 
     ``producer_documents`` maps producer name -> {document id -> result}.
     Producer names are sorted; documents keep manifest order.  The report has
     no timestamps; its only per-run values are ``latency_ms`` and
-    ``peak_python_mb`` inside the producer results.
+    ``peak_python_mb`` inside the producer results, the model latency/memory
+    in the ``model`` block, and the model diagnostics collected by
+    ``evaluate_corpus``.
+
+    On the challenge corpus ``build_report`` overrides the bar to ``{applies_to,
+    thresholds, producers: {}, pass: null, reason: "the challenge corpus is
+    the model decision set"}``; ``build_bar`` and ``BAR_APPLIES_TO`` keep their
+    signature and four-key output for the 16-document and non-synthetic
+    corpora (the ``model`` block is added beside ``bar``).
     """
     producers: dict[str, dict] = {}
     summaries: dict[str, dict] = {}
@@ -1083,6 +1480,15 @@ def build_report(
         producers[name] = {"summary": summary, "documents": ordered}
     expected_abstain = sum(
         1 for doc in corpus.documents if doc.expected_outcome == "abstain")
+    bar = build_bar(summaries)
+    if corpus.id == CHALLENGE_CORPUS_ID:
+        bar = {
+            "applies_to": list(BAR_APPLIES_TO),
+            "thresholds": BAR_THRESHOLDS,
+            "producers": {},
+            "pass": None,
+            "reason": CHALLENGE_BAR_REASON,
+        }
     return {
         "schema_version": REPORT_SCHEMA_VERSION,
         "evaluator": EVALUATOR,
@@ -1106,7 +1512,10 @@ def build_report(
         },
         "templates_digest": templates_digest(),
         "producers": producers,
-        "bar": build_bar(summaries),
+        "bar": bar,
+        "model": build_model_block(
+            corpus, producer_documents, summaries,
+            model_telemetry=model_telemetry, model_info=model_info),
         "taxonomy": {
             "row_codes": list(ROW_CODES),
             "document_codes": list(DOCUMENT_CODES),
@@ -1136,13 +1545,25 @@ def evaluate_corpus(
     producer_names: Sequence[str] | None = None,
     show_examples: bool = False,
     producers: dict[str, Callable[[], RowSource]] | None = None,
+    model_info: dict | None = None,
 ) -> dict:
     """Run the selected producers over ``corpus`` and return the JSON report.
 
     ``producer_names`` defaults to every registered producer in
     ``PRODUCERS``; ``producers`` overrides the registry (tests use a scripted
-    source).  Names are sorted for a deterministic report.  The
-    ``parser_integration`` logger is quieted only for the duration of the run.
+    source; ``main`` adds the ``model``/``model_only`` factories).  Names are
+    sorted for a deterministic report.  The ``parser_integration`` logger is
+    quieted only for the duration of the run.
+
+    Local AI Slice 3a lifetime rules: one cached source per producer (the
+    factory is called once per producer; the model factories in ``main`` also
+    cache their instance), producers run sequentially, one child at a time,
+    and the per-producer document loop is wrapped in ``try/finally`` so
+    ``getattr(source, "close", None)`` always runs (the geometry sources have
+    no ``close``).  After each document the harness reads
+    ``source.last_diagnostics`` (model producers only) and collects
+    ``model_timing``/``model_memory`` plus the model id for the ``model``
+    block.
     """
     registry = dict(PRODUCERS if producers is None else producers)
     if producer_names is None:
@@ -1157,16 +1578,41 @@ def evaluate_corpus(
     if not names:
         raise ValueError("no producer selected")
     producer_documents: dict[str, dict[str, dict]] = {}
+    model_telemetry: dict[str, dict[str, dict]] = {}
     with quiet_parser_logger():
         for name in names:
             factory = registry[name]
+            source = factory()
             results: dict[str, dict] = {}
-            for doc in corpus.documents:
-                results[doc.id] = evaluate_document(
-                    name, doc, corpus.root, factory,
-                    show_examples=show_examples)
+            telemetry: dict[str, dict] = {}
+            try:
+                for doc in corpus.documents:
+                    results[doc.id] = evaluate_document(
+                        name, doc, corpus.root, lambda: source,
+                        show_examples=show_examples)
+                    last = getattr(source, "last_diagnostics", None)
+                    diagnostics = None
+                    if isinstance(last, tuple) and len(last) == 2:
+                        diagnostics = last[1]
+                    if isinstance(diagnostics, dict) and (
+                            "model_timing" in diagnostics
+                            or "model_memory" in diagnostics):
+                        telemetry[doc.id] = {
+                            "model_timing": diagnostics.get("model_timing"),
+                            "model_memory": diagnostics.get("model_memory"),
+                            "model_id": diagnostics.get("model_id"),
+                            "manifest_sha256": diagnostics.get("manifest_sha256"),
+                        }
+            finally:
+                close = getattr(source, "close", None)
+                if callable(close):
+                    close()
             producer_documents[name] = results
-    return build_report(corpus, producer_documents, show_examples=show_examples)
+            if telemetry:
+                model_telemetry[name] = telemetry
+    return build_report(
+        corpus, producer_documents, show_examples=show_examples,
+        model_telemetry=model_telemetry, model_info=model_info)
 
 
 # ---------------------------------------------------------------------------
@@ -1307,13 +1753,137 @@ def format_console(report: dict) -> str:
             f"{_fmt_number(latency['large_doc'])} ms; peak Python memory "
             f"{_fmt_number(peak['max'])} MB")
     bar = report["bar"]
-    if bar["pass"] is None:
+    if bar.get("reason"):
+        lines.append(f"Bar: pass=null ({bar['reason']})")
+    elif bar["pass"] is None:
         lines.append(
             "Bar: pass=null (no producer subject to the bar is registered: "
             + ", ".join(bar["applies_to"]) + ")")
     else:
         lines.append(f"Bar: pass={str(bar['pass']).lower()}")
+    model = report.get("model")
+    if model is not None:
+        block_pass = (
+            "null" if model["pass"] is None else str(model["pass"]).lower())
+        lines.append(
+            f"Model decision: evaluated={str(model['evaluated']).lower()}, "
+            f"decisive={str(model['decisive']).lower()}, "
+            f"status={model['status']}, pass={block_pass}")
     return "\n".join(lines)
+
+
+def _md_check_value(value: Any) -> str:
+    """Render a check value/threshold for the Markdown checks table."""
+    if isinstance(value, dict):
+        return ", ".join(
+            f"{key}={_md_check_value(item)}" for key, item in value.items())
+    if isinstance(value, list):
+        return ", ".join(str(item) for item in value) or "—"
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, float):
+        return _fmt_metric(value)
+    return str(value)
+
+
+def _render_model_decision(report: dict) -> list[str]:
+    """The ``## Model decision`` Markdown section (Local AI Slice 3a, D13)."""
+    block = report.get("model")
+    if block is None:
+        return []
+    model = block.get("model") or {}
+    lines: list[str] = ["## Model decision", ""]
+    block_pass = "null" if block["pass"] is None else str(block["pass"]).lower()
+    lines.append(
+        f"- Evaluated: `{str(block['evaluated']).lower()}`; decisive: "
+        f"`{str(block['decisive']).lower()}`; status: `{block['status']}`; "
+        f"pass: `{block_pass}`")
+    if block.get("reason"):
+        lines.append(f"- Reason: {block['reason']}")
+    lines.append(
+        f"- Corpus: `{block['corpus_id']}`; model: `{model.get('id')}`; "
+        f"manifest SHA-256: `{model.get('manifest_sha256')}`; prompt version: "
+        f"`{model.get('prompt_version')}`")
+    census = block["census"]
+    lines.append(
+        f"- Census (independent, all documents): checked {census['checked']}, "
+        f"ok {census['ok']}, mismatched {census['mismatched']}")
+    lines.append("")
+    if block["checks"]:
+        lines.append("### Checks")
+        lines.append("")
+        rows = [
+            [check["check"], _md_check_value(check["value"]),
+             _md_check_value(check["threshold"]),
+             "yes" if check["pass"] else "no"]
+            for check in block["checks"]
+        ]
+        lines.append(_md_table(["Check", "Value", "Threshold", "Pass"], rows))
+        lines.append("")
+    latency = block["latency"]
+    lines.append("### Latency")
+    lines.append("")
+    lines.append(
+        f"- median chat: {_fmt_number(latency['median_chat_s'])} s; max chat: "
+        f"{_fmt_number(latency['max_chat_s'])} s (budget "
+        f"{_fmt_number(latency['budget_s'])} s); cold start: "
+        f"{_fmt_number(latency['cold_start_s'])} s")
+    lines.append("")
+    memory = block["memory"]
+    lines.append("### Memory")
+    lines.append("")
+    lines.append(
+        f"- peak_total_mb: {_fmt_number(memory['peak_total_mb'])} (peak commit "
+        f"{_fmt_number(memory['peak_commit_mb'])} MB + working set "
+        f"{_fmt_number(memory['peak_working_set_mb'])} MB); ceiling "
+        f"{memory['ceiling_mb']} MB; sampler interval {memory['interval_s']} s; "
+        f"GPU VRAM: {memory['gpu_vram']}")
+    lines.append("")
+    value = block["value"]
+    lines.append("### Value")
+    lines.append("")
+    lines.append(
+        f"- expected-rows documents: {value['expected_rows_docs']}; resolved by "
+        f"`model`: {value['expected_rows_docs_resolved']}; auto-abstained: "
+        f"{_md_check_value(value['auto_abstained_expected_rows_docs'])}; "
+        f"resolved by `model` among those: "
+        f"{_md_check_value(value['model_resolved_docs'])}; partial geometry "
+        f"documents: {_md_check_value(value['partial_geometry_docs'])}")
+    lines.append("")
+    reported = block["reported"]
+    lines.append("### Reported metrics (not checks)")
+    lines.append("")
+    lines.append(
+        f"- silent wrong documents: {reported['silent_wrong_docs']}; recall: "
+        f"{_fmt_metric(reported['recall'])}; precision: "
+        f"{_fmt_metric(reported['precision'])}; balance mismatches (all "
+        f"documents): {reported['balance_mismatches']}")
+    lines.append("")
+    lines.append("### Per-document outcomes (`model`, `model_only`, `auto`)")
+    lines.append("")
+    headers = ["Producer", "Document", "Expected", "Outcome", "Failure",
+               "Extracted", "Correct", "States"]
+    rows = []
+    for producer in ("model", "model_only", "auto"):
+        documents = (
+            (report.get("producers", {}).get(producer) or {}).get("documents")
+            or {})
+        for doc_id, result in documents.items():
+            rows.append([
+                producer, doc_id, result["expected_outcome"], result["outcome"],
+                result["failure_code"] or "—",
+                f"{result['extracted_rows']}/{result['label_rows']}",
+                result["correct_rows"],
+                _states_text(result["state_counts"]),
+            ])
+    if rows:
+        lines.append(_md_table(headers, rows))
+    else:
+        lines.append("No model, model_only or auto producer ran.")
+    lines.append("")
+    return lines
 
 
 def render_markdown(report: dict, show_examples: bool = False) -> str:
@@ -1395,7 +1965,10 @@ def render_markdown(report: dict, show_examples: bool = False) -> str:
         "The bar applies to: "
         + ", ".join(f"`{name}`" for name in bar["applies_to"]) + ".")
     lines.append("")
-    if not bar["producers"]:
+    if bar.get("reason"):
+        lines.append(
+            f"Bar not applicable: {bar['reason']}. `pass` is `null`.")
+    elif not bar["producers"]:
         lines.append(
             "No producer subject to the bar is registered; `pass` is `null`.")
     else:
@@ -1424,6 +1997,8 @@ def render_markdown(report: dict, show_examples: bool = False) -> str:
         lines.append(
             f"Overall bar pass: `{str(bar['pass']).lower()}`.")
     lines.append("")
+
+    lines.extend(_render_model_decision(report))
 
     lines.append("## Per-document results")
     lines.append("")
@@ -1563,9 +2138,15 @@ def _resolve_path(value: str) -> Path:
 
 
 def _inside_project(path: Path) -> bool:
-    resolved = Path(path).resolve()
-    root = Path(PROJECT_ROOT).resolve()
-    return resolved == root or root in resolved.parents
+    """True when ``path`` resolves inside the harness project root.
+
+    Delegates to ``config.inside_project(path, root=PROJECT_ROOT)``: the
+    harness keeps its module-level ``PROJECT_ROOT`` (equal to
+    ``config.PROJECT_ROOT``) so the existing monkeypatch tests stay valid, and
+    the symlink resolution and the "root or below" rule have one home
+    (Local AI Slice 3a, D10).
+    """
+    return config.inside_project(path, root=PROJECT_ROOT)
 
 
 def _manifest_documents(corpus_path: Path) -> list[dict] | None:
@@ -1623,8 +2204,17 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="evaluate a corpus directory (same schema; private real corpora "
              "must live outside the repository)")
     parser.add_argument(
+        "--synthetic-challenge", action="store_true",
+        help="generate the six-document challenge corpus into a temp directory "
+             "(mutually exclusive with --synthetic and --corpus)")
+    parser.add_argument(
+        "--local-ai-config", metavar="PATH", dest="local_ai_config",
+        help="local model config for the model/model_only producers "
+             "(required only when one of those producers is named)")
+    parser.add_argument(
         "--producer", metavar="NAME[,NAME]",
-        help="producer(s) to run (default: all registered; 2a: deterministic)")
+        help="producer(s) to run (default: the geometry producers only: "
+             "deterministic, template, positional, auto)")
     parser.add_argument("--json", metavar="PATH", dest="json_path",
                         help="write the JSON report to PATH")
     parser.add_argument("--md", metavar="PATH", dest="md_path",
@@ -1647,11 +2237,18 @@ def _write_text(path: Path, text: str) -> None:
         handle.write(text)
 
 
-def _run_and_report(args, corpus: Corpus, producer_names: Sequence[str] | None) -> int:
+def _run_and_report(
+    args,
+    corpus: Corpus,
+    producer_names: Sequence[str] | None,
+    producers: dict[str, Callable[[], RowSource]] | None = None,
+    model_info: dict | None = None,
+) -> int:
     """Evaluate the corpus, print the console summary and write reports."""
     report = evaluate_corpus(
         corpus, producer_names=producer_names,
-        show_examples=args.show_examples)
+        show_examples=args.show_examples, producers=producers,
+        model_info=model_info)
     print(format_console(report))
     json_path = _resolve_path(args.json_path) if args.json_path else None
     md_path = _resolve_path(args.md_path) if args.md_path else None
@@ -1666,6 +2263,44 @@ def _run_and_report(args, corpus: Corpus, producer_names: Sequence[str] | None) 
             print(f"Wrote Markdown report: {md_path}")
     except OSError as error:
         return _fail(f"Could not write a report: {error}")
+    return 0
+
+
+def _census_report(corpus: Corpus) -> tuple[list[str], int, int]:
+    """The D6 census comparison: per document ``id: app=N expected=M ok|MISMATCH``
+    plus the summary ``census K/N ok`` (app census vs the labels)."""
+    lines: list[str] = []
+    ok = 0
+    total = 0
+    for doc in corpus.documents:
+        app = census_candidates(
+            read_document_lines(Path(corpus.root) / doc.file))
+        expected = doc.labels.expected_candidates
+        total += 1
+        matches = app == expected
+        if matches:
+            ok += 1
+        lines.append(
+            f"{doc.id}: app={app} expected={expected} "
+            f"{'ok' if matches else 'MISMATCH'}")
+    lines.append(f"census {ok}/{total} ok")
+    return lines, ok, total
+
+
+def _print_corpus_validation(corpus: Corpus) -> int:
+    """Print the existing ``Corpus valid:`` line, append the census comparison
+    and return 0 when every document matches, 2 otherwise (D6)."""
+    print(
+        f"Corpus valid: {corpus.id} — {len(corpus.documents)} documents, "
+        f"digest {corpus.digest}")
+    lines, ok, total = _census_report(corpus)
+    for line in lines:
+        print(line)
+    if ok != total:
+        print(
+            f"Census disagreement on {total - ok} document(s); reconcile the "
+            "label or the predicate before the decisive run.", file=sys.stderr)
+        return 2
     return 0
 
 
@@ -1691,21 +2326,89 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     # Producer selection is validated before any corpus work: unknown or empty
-    # names exit 3.
+    # names exit 3.  The union includes the model producers, which are only
+    # registered when named and around --local-ai-config (Local AI Slice 3a).
+    union = sorted(set(PRODUCERS) | set(MODEL_PRODUCER_NAMES))
     producer_names = _parse_producer_names(args.producer)
     if producer_names is not None:
         if not producer_names or any(not name for name in producer_names):
             return _fail(
                 "No producer selected; give at least one producer name "
-                f"(registered: {', '.join(sorted(PRODUCERS))}).", code=3)
-        unknown = [name for name in producer_names if name not in PRODUCERS]
+                f"(registered: {', '.join(union)}).", code=3)
+        unknown = [
+            name for name in producer_names
+            if name not in PRODUCERS and name not in MODEL_PRODUCER_NAMES
+        ]
         if unknown:
             return _fail(
                 f"Unknown producer(s): {', '.join(unknown)}. Registered "
-                f"producers: {', '.join(sorted(PRODUCERS))}.", code=3)
+                f"producers: {', '.join(union)}.", code=3)
+
+    registry: dict[str, Callable[[], RowSource]] = dict(PRODUCERS)
+    model_info: dict | None = None
+    model_requested = [
+        name for name in (producer_names or [])
+        if name in MODEL_PRODUCER_NAMES]
+    if model_requested:
+        if not args.local_ai_config:
+            requested = ", ".join(f"'{name}'" for name in model_requested)
+            return _fail(
+                f"producer {requested} requires --local-ai-config PATH "
+                f"(registered: {', '.join(union)}).", code=3)
+        config_path = _resolve_path(args.local_ai_config)
+        model_config = load_local_model_config(config_path)
+        if model_config is None:
+            return _fail(
+                f"Could not load the local AI config from {config_path}: it "
+                "is missing, disabled, invalid or inside the project root; "
+                "refusing to run the model producer(s).", code=2)
+        for label, path in (("weights", model_config.weights_path),
+                            ("manifest", model_config.manifest_path)):
+            if config.inside_project(path, root=PROJECT_ROOT):
+                return _fail(
+                    f"Refusing to use a local AI {label} path inside the "
+                    f"project root: {path}.", code=2)
+        # The manifest read here is best-effort model identity for the report;
+        # the runtime still verifies the manifest and hashes the weights
+        # lazily at the first model-reaching document (failure ->
+        # MODEL_UNAVAILABLE there, not an exit here).
+        manifest = read_manifest(model_config.manifest_path)
+        model_info = {
+            "id": manifest.id if manifest is not None else None,
+            "manifest_sha256": (
+                manifest.sha256 if manifest is not None else None),
+            "memory_ceiling_mb": model_config.memory_ceiling_mb,
+            "rss_interval_s": rss_interval_s,
+        }
+        cached_sources: dict[str, RowSource | None] = {
+            "model": None, "model_only": None}
+
+        def model_factory():
+            # The chain with the model step; the single ModelRowSource (and its
+            # one child) is cached for the producer's lifetime.
+            if cached_sources["model"] is None:
+                cached_sources["model"] = AutoRowSource(
+                    model_source=ModelRowSource(config=model_config))
+            return cached_sources["model"]
+
+        def model_only_factory():
+            if cached_sources["model_only"] is None:
+                cached_sources["model_only"] = ModelRowSource(
+                    config=model_config)
+            return cached_sources["model_only"]
+
+        registry["model"] = model_factory
+        registry["model_only"] = model_only_factory
+
+    model_registry = registry if model_requested else None
+    model_info_arg = model_info if model_requested else None
 
     if args.synthetic and args.corpus:
         return _fail("Use either --synthetic or --corpus, not both.")
+    if args.synthetic_challenge and (args.synthetic or args.corpus):
+        return _fail(
+            "Use either --synthetic-challenge, --synthetic or --corpus, not "
+            "more than one.")
 
     if args.corpus:
         corpus_path = _resolve_path(args.corpus)
@@ -1725,10 +2428,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     print(f"Corpus error: {error}", file=sys.stderr)
                 return 2
             corpus = load_corpus(corpus_path)
-            print(
-                f"Corpus valid: {corpus.id} — {len(corpus.documents)} "
-                f"documents, digest {corpus.digest}")
-            return 0
+            return _print_corpus_validation(corpus)
         if kind == "non_synthetic":
             for value in (args.json_path, args.md_path):
                 if not value:
@@ -1744,20 +2444,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             for line in str(error).splitlines():
                 print(f"Corpus error: {line}", file=sys.stderr)
             return 2
-        return _run_and_report(args, corpus, producer_names)
+        return _run_and_report(
+            args, corpus, producer_names, producers=model_registry,
+            model_info=model_info_arg)
 
-    # Default: --synthetic, generated into a temporary directory and removed in
-    # a finally.  Not refused when the platform temp directory sits inside the
-    # project root.
+    # --synthetic-challenge or the default --synthetic: generated into a
+    # temporary directory and removed in a finally.  Not refused when the
+    # platform temp directory sits inside the project root.
     try:
         with tempfile.TemporaryDirectory(prefix="statement_corpus_") as temp_dir:
-            corpus = generate_synthetic_corpus(Path(temp_dir))
+            if args.synthetic_challenge:
+                corpus = generate_challenge_corpus(Path(temp_dir))
+            else:
+                corpus = generate_synthetic_corpus(Path(temp_dir))
             if args.validate_corpus:
-                print(
-                    f"Corpus valid: {corpus.id} — {len(corpus.documents)} "
-                    f"documents, digest {corpus.digest}")
-                return 0
-            return _run_and_report(args, corpus, producer_names)
+                return _print_corpus_validation(corpus)
+            return _run_and_report(
+                args, corpus, producer_names, producers=model_registry,
+                model_info=model_info_arg)
     except CorpusError as error:
         for line in str(error).splitlines():
             print(f"Corpus error: {line}", file=sys.stderr)

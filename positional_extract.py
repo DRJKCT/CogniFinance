@@ -76,12 +76,16 @@ __all__ = [
     "PositionalRowSource",
     "TemplateRowSource",
     "cluster_lines",
+    "cr_dr_marker",
     "extract_statement",
     "infer_account_type",
     "infer_currency",
     "infer_sign_rule",
+    "money_tokens_in_line",
     "parse_amount",
+    "parse_amount_with_marker",
     "parse_date",
+    "read_document_lines",
     "read_text_sample",
 ]
 
@@ -226,6 +230,25 @@ def read_text_sample(pdf_path) -> str:
     return "\n".join(
         line["text"] for page in pages for line in page["lines"]
     )
+
+
+def read_document_lines(pdf_path) -> list[dict]:
+    """The document's clustered lines in reading order, as plain line dicts.
+
+    Local AI Slice 3a public wrapper over :func:`_read_pages`: flattened
+    ``[{"page": int, "text": str, "words": [...]}]`` in reading order (page
+    order, then clustered line order).  ``words`` is the exact list
+    :func:`cluster_lines` produced -- **passed through unchanged** (never
+    re-tokenised), so ``len(line["words"])`` is the single word list for the
+    model prompt, the role-length validator and the parser.  A text-less PDF
+    returns ``[]`` (no error); an empty list is the ``NO_TEXT_LAYER``
+    condition.
+    """
+    pages = _read_pages(pdf_path)
+    return [
+        {"page": line["page"], "text": line["text"], "words": line["words"]}
+        for page in pages for line in page["lines"]
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -388,6 +411,19 @@ def parse_amount(text: Any, style: dict | None = None) -> Decimal | None:
     return _parse_amount_with_marker(text, style)[0]
 
 
+def parse_amount_with_marker(
+    text: Any, style: dict | None = None,
+) -> tuple[Decimal | None, str | None]:
+    """Public wrapper over :func:`_parse_amount_with_marker`.
+
+    Returns ``(signed Decimal | None, CR/DR marker | None)``: the engine's
+    amount parse with the marker that produced the sign.  Local AI Slice 3a
+    exposes it so the model extractor parses amounts and balances with the
+    existing money code without importing a private name.
+    """
+    return _parse_amount_with_marker(text, style)
+
+
 def _money_tokens(line: dict) -> list[str]:
     """Words of a line that are money-shaped (candidate/total amount scan)."""
     return [
@@ -396,11 +432,27 @@ def _money_tokens(line: dict) -> list[str]:
     ]
 
 
+def money_tokens_in_line(line: dict) -> list[str]:
+    """Public wrapper over :func:`_money_tokens`: the line's money-shaped words."""
+    return _money_tokens(line)
+
+
 def _has_cr_dr(cell_text: str) -> bool:
     text = str(cell_text or "").strip()
     if not text:
         return False
     return bool(_CR_DR_SUFFIX_RE.search(text) or _CR_DR_PREFIX_RE.match(text))
+
+
+def cr_dr_marker(word: Any) -> bool:
+    """True when ``word`` is a CR/DR-shaped token (the engine's marker predicate).
+
+    Local AI Slice 3a public wrapper over :func:`_has_cr_dr` (the same
+    ``_CR_DR_SUFFIX_RE`` / ``_CR_DR_PREFIX_RE`` rules the positional engine and
+    :func:`infer_sign_rule` use): ``DR``/``CR`` alone or as a suffix/prefix of
+    an amount cell (``"20.00 DR"``, ``"DR 20.00"``).
+    """
+    return _has_cr_dr(str(word or ""))
 
 
 # ---------------------------------------------------------------------------
@@ -984,11 +1036,15 @@ class TemplateRowSource:
 
 
 class AutoRowSource:
-    """The automatic chain: deterministic -> matching template -> positional.
+    """The automatic chain: deterministic -> matching template -> positional
+    -> local model (Local AI Slice 3a; only when a ``model_source`` is given).
 
     ``parser`` is injectable for tests (the app passes a lambda bound to
     ``pdf_import.parse_statement_to_transactions``; the harness's ``auto``
-    uses the default :class:`DeterministicRowSource`).
+    uses the default :class:`DeterministicRowSource`).  ``model_source`` is an
+    optional model row source (the app's :class:`row_source.ModelRowSource`
+    or the harness's ``model`` producer); with ``None`` the chain behaves
+    exactly as it did before Slice 3a and abstains with ``LAYOUT_UNRESOLVED``.
 
     1. Deterministic parser.  A result is accepted only when it is complete:
        at least one row, ``skipped_lines`` empty, and ``rows_on_document`` is
@@ -1004,16 +1060,43 @@ class AutoRowSource:
        match, or a matched template that raises ``LAYOUT_UNRESOLVED`` falls
        through to step 3.
     3. Positional engine.  At least one row is returned as-is (shortfall
-       carried).  Zero rows or an unresolved layout raises the canonical
-       ``LAYOUT_UNRESOLVED`` message
-       (``"Unrecognised statement layout. The PDF was not imported."``); a
-       ``NO_TEXT_LAYER`` keeps its own message.
+       carried).  Zero rows or an unresolved layout falls through to step 4; a
+       ``NO_TEXT_LAYER`` keeps its own message and never reaches the model.
+    4. Local model step (Local AI Slice 3a, D4).  Runs only when steps 1-3
+       produced no rows, ``model_source is not None`` and the document was not
+       text-less (a partial pre-model read is never retried).  The model
+       source's rows and diagnostics are returned (its diagnostics already say
+       ``producer: "model"``); an ``UnsupportedStatementError`` from it
+       propagates with its own code (a model ``MODEL_UNRESOLVED`` replaces the
+       generic layout abstention, ``MODEL_UNAVAILABLE`` from a disabled
+       runtime propagates).  A model source that returns no rows falls through
+       to the canonical abstention.
+    5. Abstain: ``LAYOUT_UNRESOLVED`` with the canonical message.
+
+    ``last_diagnostics`` forwards the model source's last diagnostics (the
+    harness reads it after each document for ``model_timing``/``model_memory``
+    and the model id); it is ``None`` when the model step did not run for the
+    last document.  ``close()`` forwards to the model source.
     """
 
     producer_name = "auto"
 
-    def __init__(self, parser=None):
+    def __init__(self, parser=None, model_source=None):
         self._parser = parser
+        self._model_source = model_source
+        self._last_model_diagnostics = None
+
+    @property
+    def last_diagnostics(self):
+        """The model source's ``(rows, diagnostics)`` from the last parse, or
+        ``None`` when the model step did not run."""
+        return self._last_model_diagnostics
+
+    def close(self) -> None:
+        """Close the model source (kill its child); a no-op without one."""
+        close = getattr(self._model_source, "close", None)
+        if callable(close):
+            close()
 
     def _deterministic(self) -> DeterministicRowSource:
         return DeterministicRowSource(parser=self._parser)
@@ -1036,6 +1119,11 @@ class AutoRowSource:
         bank: str | None = None,
         statement_type: str = "auto",
     ) -> tuple[list[dict], dict]:
+        # The model diagnostics belong to this parse only: a document that
+        # resolves before the model step must not leave a previous document's
+        # timing/memory behind for the harness to read.
+        self._last_model_diagnostics = None
+
         # --- step 1: deterministic parser ---------------------------------
         try:
             rows, diagnostics = self._deterministic().parse(
@@ -1076,10 +1164,20 @@ class AutoRowSource:
         except UnsupportedStatementError as error:
             if error.code == "NO_TEXT_LAYER":
                 raise
-            raise UnsupportedStatementError(
-                LAYOUT_UNRESOLVED_MESSAGE,
-                code="LAYOUT_UNRESOLVED") from error
+            rows, diagnostics = None, None
         if rows:
             return rows, diagnostics
+
+        # --- step 4: local model (only on geometry abstention, with text) --
+        if self._model_source is not None:
+            try:
+                model_rows, model_diagnostics = self._model_source.parse(
+                    path, ledger, bank=bank, statement_type=statement_type)
+            finally:
+                self._last_model_diagnostics = getattr(
+                    self._model_source, "last_diagnostics", None)
+            if model_rows:
+                return model_rows, model_diagnostics
+
         raise UnsupportedStatementError(
             LAYOUT_UNRESOLVED_MESSAGE, code="LAYOUT_UNRESOLVED")

@@ -36,7 +36,11 @@ from ofx_import import (
 )
 from parser_integration import parse_statement_to_transactions
 from positional_extract import AutoRowSource
-from row_source import DeterministicRowSource, RowSource
+from row_source import (
+    DeterministicRowSource,
+    RowSource,
+    build_model_row_source,
+)
 from worksheet import (
     POSSIBLE_MATCH,
     build_review_dict,
@@ -99,24 +103,49 @@ class PdfWorksheetThread(QThread):
         self.gl = ledger
         self.bank = bank
         self.statement_type = statement_type
+        self._cancelled = False
+        #: The per-file fraction last reported by ``prepare_worksheet``; the
+        #: model stage messages reuse it so the percentage is frozen during a
+        #: model read (Local AI Slice 3b, D17).
+        self._last_fraction = 0.0
         if row_source is None:
+            # Local AI Slice 3b: the automatic chain's last step is the local
+            # model.  ``build_model_row_source`` returns ``None`` when the
+            # config is absent/invalid/disabled or in-repo, and the chain then
+            # behaves exactly as it did in Slice 2b-2 (never a spawn).  The
+            # model source reads the worker's cancel flag and reports its stage
+            # messages on the existing progress signal.
+            model_source = build_model_row_source(
+                cancel=lambda: self._cancelled, notify=self._activity)
             row_source = AutoRowSource(
                 parser=lambda path, ledger, bank=None, statement_type="auto":
                     parse_statement_to_transactions(
                         path, ledger, bank=bank,
-                        statement_type=statement_type))
+                        statement_type=statement_type),
+                model_source=model_source)
         elif not callable(getattr(row_source, "parse", None)):
             raise TypeError(
                 "row_source must provide a callable parse(...) method")
         self.row_source = row_source
-        self._cancelled = False
 
     def request_cancel(self):
         """Ask the worker to stop before the next file."""
         self._cancelled = True
 
     def _progress(self, fraction, message):
+        self._last_fraction = fraction
         self.progress_signal.emit(int(fraction * 100), message)
+
+    def _activity(self, message):
+        """Emit a local-model stage message at the current per-file fraction.
+
+        Passed to ``build_model_row_source(notify=...)``; the three stage
+        messages are emitted at their pinned points (``Checking local model…``
+        in ``ModelRowSource.parse``, ``Loading local model…`` in
+        ``ModelRuntime.start``, ``Reading <file> with the local model…`` in
+        ``extract_with_model``) and arrive on the existing progress signal.
+        """
+        self.progress_signal.emit(int(self._last_fraction * 100), message)
 
     def run(self):
         try:
@@ -133,6 +162,18 @@ class PdfWorksheetThread(QThread):
         except Exception as error:
             logger.exception("PDF Import: worksheet preparation failed")
             self.error_signal.emit(str(error))
+        finally:
+            # A live model child is killed when the run ends (D9): the row
+            # source's close() forwards to the model source, whose close()
+            # kills the child and resets the runtime; a no-op for the plain
+            # deterministic/AutoRowSource without a model.
+            close = getattr(self.row_source, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    logger.exception(
+                        "PDF Import: closing the row source failed")
 
 
 class PdfPostThread(QThread):

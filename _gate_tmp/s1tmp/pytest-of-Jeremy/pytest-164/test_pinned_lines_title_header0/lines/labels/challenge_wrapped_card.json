@@ -1,0 +1,46 @@
+{
+  "closing_balance": null,
+  "document_id": "challenge_wrapped_card",
+  "expected_candidates": 4,
+  "opening_balance": null,
+  "oracle": "none",
+  "rows": [
+    {
+      "amount": "20.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "2025-11-05",
+      "description": "AMAZON ORDER 5678",
+      "direction": "outflow",
+      "index": 0
+    },
+    {
+      "amount": "15.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "2025-11-08",
+      "description": "COFFEE SHOP 1234",
+      "direction": "outflow",
+      "index": 1
+    },
+    {
+      "amount": "30.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "2025-11-12",
+      "description": "TRANSIT PASS 4321",
+      "direction": "outflow",
+      "index": 2
+    },
+    {
+      "amount": "25.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "2025-11-15",
+      "description": "BOOKS STORE 8765",
+      "direction": "outflow",
+      "index": 3
+    }
+  ],
+  "schema_version": 1
+}

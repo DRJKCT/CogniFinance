@@ -1,0 +1,9 @@
+{
+  "closing_balance": null,
+  "document_id": "challenge_expected_abstain",
+  "expected_candidates": 0,
+  "opening_balance": null,
+  "oracle": "none",
+  "rows": [],
+  "schema_version": 1
+}

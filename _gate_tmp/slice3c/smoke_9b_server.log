@@ -1,0 +1,19 @@
+0.00.800.962 W Setting 'enable_thinking' via --chat-template-kwargs is deprecated. Use --reasoning on / --reasoning off instead.
+0.00.801.154 I srv  llama_server: initializing ...
+0.00.801.162 I cmn  common_param: common_params_print_info: verbosity = 3 (adjust with the `-lv N` CLI arg)
+0.00.887.522 W srv  server_setup: security: no API key is set and CORS allows all origins (see https://github.com/ggml-org/llama.cpp/pull/25655)
+0.00.910.371 I srv    load_model: loading model 'C:\Users\Jeremy\AI\local_model\weights\Qwen3.5-9B-Q4_K_M.gguf'
+0.01.991.865 W common_fit_params: failed to fit params to free device memory: n_gpu_layers already set by user to 99, abort
+0.04.220.543 I cmn          init: llama threadpool init, n_threads = 18
+0.04.400.621 I srv    load_model: initializing, n_slots = 4, n_ctx_slot = 32768, kv_unified = 'true'
+0.04.400.720 I srv    load_model: prompt sharing between slots is enabled (copy at the end of the shared tokens only)
+0.04.404.666 I srv  server_run_i: model loaded
+0.04.404.779 I srv  server_on_li: listening on http://localhost:58622
+0.04.687.262 I slot       select: id  0 | task -1 | selected slot by LRU, n_tokens = 0, t_last = -1
+0.04.687.816 I slot launch_slot_: id  0 | task 0 | processing task, is_child = 0
+0.04.901.274 I slot print_timing: id  0 | task 0 | prompt eval time =     123.99 ms /    45 tokens (    2.76 ms per token,   362.93 tokens per second)
+0.04.901.293 I slot print_timing: id  0 | task 0 |        eval time =      89.41 ms /     6 tokens (   17.88 ms per token,    55.92 tokens per second)
+0.04.901.295 I slot print_timing: id  0 | task 0 |       total time =     213.40 ms /    51 tokens
+0.04.901.297 I slot print_timing: id  0 | task 0 |    graphs reused =          5
+0.04.901.298 I slot print_timing: id  0 | task 0 |   graph reallocs =          0    /     0        (same size) / (changed size)
+0.04.901.367 I slot      release: id  0 | task 0 | stop processing: n_tokens = 50, truncated = 0

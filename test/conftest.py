@@ -112,3 +112,22 @@ def sandbox_security_dir(monkeypatch):
         monkeypatch.setattr(desktop_sync_server, "DEFAULT_TRUST_STORE_PATH", d / ".cognifinance_trusted_devices.json")
 
         yield
+
+
+@pytest.fixture(autouse=True)
+def isolate_local_ai_config(monkeypatch):
+    """Keep the default local-model config path non-existent for every test.
+
+    Local AI Slice 3b: the default ``PdfWorksheetThread`` builds its model
+    source from ``config.LOCAL_AI_CONFIG_PATH`` at construction time.  Slice 3c
+    writes the owner's real config to ``STATE_DIR/local_ai.json`` outside the
+    repo; without this fixture every suite that constructs the default thread
+    (or calls ``build_model_row_source``) would silently pick up that real
+    config.  Point the path at a non-existent file in a per-test temp directory
+    (restored by ``monkeypatch``); a test that wants a model config monkeypatches
+    ``config.LOCAL_AI_CONFIG_PATH`` explicitly afterwards.
+    """
+    with tempfile.TemporaryDirectory() as tmpdir:
+        monkeypatch.setattr(
+            config, "LOCAL_AI_CONFIG_PATH", Path(tmpdir) / "local_ai.json")
+        yield

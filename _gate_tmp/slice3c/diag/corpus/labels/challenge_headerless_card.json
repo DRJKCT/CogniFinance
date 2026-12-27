@@ -1,0 +1,55 @@
+{
+  "closing_balance": null,
+  "document_id": "challenge_headerless_card",
+  "expected_candidates": 5,
+  "opening_balance": null,
+  "oracle": "none",
+  "rows": [
+    {
+      "amount": "20.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "2025-11-05",
+      "description": "COFFEE SHOP",
+      "direction": "outflow",
+      "index": 0
+    },
+    {
+      "amount": "45.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "2025-11-08",
+      "description": "GROCERY STORE",
+      "direction": "outflow",
+      "index": 1
+    },
+    {
+      "amount": "10.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "2025-11-10",
+      "description": "FARM MARKET",
+      "direction": "outflow",
+      "index": 2
+    },
+    {
+      "amount": "30.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "2025-11-12",
+      "description": "TRANSIT PASS",
+      "direction": "outflow",
+      "index": 3
+    },
+    {
+      "amount": "15.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "2025-11-15",
+      "description": "BOOK STORE",
+      "direction": "outflow",
+      "index": 4
+    }
+  ],
+  "schema_version": 1
+}

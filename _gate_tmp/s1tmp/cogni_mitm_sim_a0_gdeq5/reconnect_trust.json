@@ -1,0 +1,12 @@
+{
+  "8d3dca8c09530062": {
+    "public_key": "ywfgt-WC_UCGE6_V7BcGGfo14JRs2h1EyRHV2tH7OMg=",
+    "label": "desktop",
+    "pinned_at": "2026-12-27T02:52:30.074561+00:00"
+  },
+  "eb89451bf2bb2b4e": {
+    "public_key": "0uOfjclCAolxdZ8eh-XWNNysJdMcYdwHNJcx_lRHtEQ=",
+    "label": "phone",
+    "pinned_at": "2026-12-27T02:52:30.079419+00:00"
+  }
+}

@@ -1,0 +1,8 @@
+﻿Corpus valid: cognifinance_statements_challenge_v1 � 6 documents, digest 789d633ac00866b1f8e3141d42bbdc271b30dce50a8e3072c7559bd9f954b9b4
+challenge_headerless_bank: app=6 expected=6 ok
+challenge_headerless_card: app=5 expected=5 ok
+challenge_odd_headers: app=6 expected=6 ok
+challenge_wrapped_card: app=4 expected=4 ok
+challenge_cr_dr_bank: app=5 expected=5 ok
+challenge_expected_abstain: app=0 expected=0 ok
+census 6/6 ok

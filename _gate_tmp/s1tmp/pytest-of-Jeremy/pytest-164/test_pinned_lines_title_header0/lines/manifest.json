@@ -1,0 +1,125 @@
+{
+  "corpus_id": "cognifinance_statements_challenge_v1",
+  "documents": [
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/challenge_headerless_bank.pdf",
+      "id": "challenge_headerless_bank",
+      "labels": "labels/challenge_headerless_bank.json",
+      "layout": "headerless",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "09b1090cb1f5e6305ed5bce41a038c189daa3db1ee07638575753216f64e88b2",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "challenge",
+        "headerless",
+        "balance_chain"
+      ],
+      "truth_rows": 6
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/challenge_headerless_card.pdf",
+      "id": "challenge_headerless_card",
+      "labels": "labels/challenge_headerless_card.json",
+      "layout": "headerless",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "de4df41d7df30ced3389d68ddc7f195ec043abed60a39a9df90cce48c6e44148",
+      "statement_type": "credit_card",
+      "synthetic": true,
+      "tags": [
+        "challenge",
+        "headerless",
+        "credit_card"
+      ],
+      "truth_rows": 5
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/challenge_odd_headers.pdf",
+      "id": "challenge_odd_headers",
+      "labels": "labels/challenge_odd_headers.json",
+      "layout": "odd_headers",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "e1803dd3bfaceb6245d79ed30eeef32426bc40105c1574490e753469a0d222bc",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "challenge",
+        "odd_headers",
+        "balance_chain"
+      ],
+      "truth_rows": 6
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/challenge_wrapped_card.pdf",
+      "id": "challenge_wrapped_card",
+      "labels": "labels/challenge_wrapped_card.json",
+      "layout": "headerless",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "ccf4e977f053da5e401e3abfe5cd30bd7df8173803808260af258d1cc933fb9a",
+      "statement_type": "credit_card",
+      "synthetic": true,
+      "tags": [
+        "challenge",
+        "wrapped",
+        "credit_card"
+      ],
+      "truth_rows": 4
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/challenge_cr_dr_bank.pdf",
+      "id": "challenge_cr_dr_bank",
+      "labels": "labels/challenge_cr_dr_bank.json",
+      "layout": "headerless",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "0829208547b519810170d21c7fb1644ea05742ced4171ba6cfd28f81f053a44a",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "challenge",
+        "cr_dr",
+        "no_balance"
+      ],
+      "truth_rows": 5
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "abstain",
+      "file": "documents/challenge_expected_abstain.pdf",
+      "id": "challenge_expected_abstain",
+      "labels": "labels/challenge_expected_abstain.json",
+      "layout": "headerless",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "70e8cebc54754922f4aa3993818f79d241cf0ff32cc414e42ecf37598a69ef4b",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "challenge",
+        "abstain"
+      ],
+      "truth_rows": 0
+    }
+  ],
+  "schema_version": 1
+}

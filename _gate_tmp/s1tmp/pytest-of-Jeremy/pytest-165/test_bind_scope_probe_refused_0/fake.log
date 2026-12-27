@@ -1,0 +1,5 @@
+{"event": "serve", "mode": "normal", "pid": 28632, "port": 62736}
+{"event": "models"}
+{"event": "chat", "lines": 0, "mode": "normal", "prompt_chars": 1, "response_format": true}
+{"event": "serve", "mode": "normal", "pid": 23704, "port": 62739}
+{"event": "models"}

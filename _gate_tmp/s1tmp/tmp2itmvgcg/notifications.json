@@ -1,0 +1,12 @@
+[
+  {
+    "id": "cbd87ec6-b856-4916-81f1-cf541d033639",
+    "severity": "info",
+    "title": "Running Background Integrity Checks",
+    "message": "CogniFinance is verifying your ledger's math and security in the background. Program might experience slow down during tests.",
+    "source": "integrity_check_running",
+    "timestamp": "2026-12-27T01:50:38.621865+00:00",
+    "read": false,
+    "resolved": false
+  }
+]

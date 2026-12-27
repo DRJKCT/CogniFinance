@@ -1,0 +1,26 @@
+{
+  "corpus_id": "textless_corpus",
+  "documents": [
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "abstain",
+      "file": "documents/scanned_empty.pdf",
+      "id": "scanned_empty",
+      "labels": "labels/scanned_empty.json",
+      "layout": "scanned",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "60b33d8bc10a1b0e41191691ed1821b9bdd3e8cb1eb4f4b0e12515424ee146c6",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "generic",
+        "scanned",
+        "no_text"
+      ],
+      "truth_rows": 0
+    }
+  ],
+  "schema_version": 1
+}

@@ -1,0 +1,25 @@
+﻿........................................................................ [ 12%]
+........................................................................ [ 25%]
+........................................................................ [ 37%]
+........................................................................ [ 50%]
+........................................................................ [ 63%]
+........................................................................ [ 75%]
+........................................................................ [ 88%]
+...........................................
+--- UI gap report ---
+On Pro, missing from Simple (0):
+On Simple, missing from Pro (0): none
+Engine features with no screen on either shell (2): ['investment.get_corporate_actions', 'investment.rename_investment_account']
+......................        [100%]
+============================== warnings summary ===============================
+test/ui/test_slide_cards.py::test_clicking_the_dimmed_area_closes_but_clicking_the_panel_does_not
+test/ui/test_slide_cards.py::test_clicking_the_dimmed_area_closes_but_clicking_the_panel_does_not
+  C:\Users\Jeremy\Project\CogniFinance_working\test\ui\test_slide_cards.py:45: DeprecationWarning: Function: 'QMouseEvent.QMouseEvent(QEvent.Type type, const QPointF &localPos, Qt.MouseButton button, QFlags<Qt.MouseButton> buttons, QFlags<Qt.KeyboardModifier> modifiers, const QPointingDevice *device)' is marked as deprecated, please check the documentation for more information.
+    event = QMouseEvent(QMouseEvent.Type.MouseButtonPress, QPointF(x, y), Qt.MouseButton.LeftButton,
+
+..\.venv\Lib\site-packages\_pytest\cacheprovider.py:469
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\_pytest\cacheprovider.py:469: PytestCacheWarning: could not create cache path C:\Users\Jeremy\Project\CogniFinance_working\.pytest_cache\v\cache\nodeids: [WinError 183] Cannot create a file when that file already exists: 'C:\\Users\\Jeremy\\Project\\CogniFinance_working\\.pytest_cache\\v\\cache'
+    config.cache.set("cache/nodeids", sorted(self.cached_nodeids))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+569 passed, 3 warnings in 380.39s (0:06:20)

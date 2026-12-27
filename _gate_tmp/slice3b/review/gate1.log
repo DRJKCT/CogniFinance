@@ -1,0 +1,118 @@
+﻿......................................................s................. [  3%]
+........................................................................ [  6%]
+.............................................................sssssssssss [  9%]
+ss...................................................................... [ 13%]
+........................................................................ [ 16%]
+........................................................................ [ 19%]
+........................................................................ [ 22%]
+........................................................................ [ 26%]
+........................................................................ [ 29%]
+........................................................................ [ 32%]
+........................................................................ [ 36%]
+........................................................................ [ 39%]
+........................................................................ [ 42%]
+........................................................................ [ 45%]
+...........................................s............................ [ 49%]
+........................................................................ [ 52%]
+...............s........................................................ [ 55%]
+........................................................................ [ 58%]
+........................................................................ [ 62%]
+........................................................................ [ 65%]
+.....s.................................................................. [ 68%]
+........................................................................ [ 72%]
+........................................................................ [ 75%]
+........................................................................ [ 78%]
+........................................................................ [ 81%]
+........................................................................ [ 85%]
+........................................................................ [ 88%]
+.................................................................... [ 91%]
+............sssssss..................................................... [ 94%]
+........................................................................ [ 98%]
+.........................................                                [100%]
+============================== warnings summary ===============================
+TestRunnerManager.py:18
+  C:\Users\Jeremy\Project\CogniFinance_working\TestRunnerManager.py:18: PytestCollectionWarning: cannot collect test class 'TestRunnerManager' because it has a __init__ constructor (from: test/test_p0_dek_cleanup.py)
+    class TestRunnerManager(QObject):
+
+test/test_auto_row_source.py: 11 warnings
+test/test_core_finance.py: 2 warnings
+test/test_import_worksheet_dialog.py: 1 warning
+test/test_parsers.py: 1 warning
+test/test_positional_extract.py: 8 warnings
+test/test_statement_challenge.py: 4 warnings
+test/test_statement_eval.py: 28 warnings
+test/test_worksheet.py: 2 warnings
+  C:\Users\Jeremy\Project\CogniFinance_working\import_rules.py:58: DeprecationWarning: Parsing dates involving a day of month without a year specified is ambiguous
+  and fails to parse leap day. The default behavior will change in Python 3.15
+  to either always raise an exception or to use a different default year (TBD).
+  To avoid trouble, add a specific year to the input & format.
+  See https://github.com/python/cpython/issues/70647.
+    dt = datetime.strptime(value, fmt)
+
+test/test_edit_merge_reconcile.py: 10 warnings
+test/test_import_identity_hardening.py: 10 warnings
+test/test_merchant_learning_line_index.py: 6 warnings
+test/test_ofx_clearing_review_text.py: 3 warnings
+test/test_ofx_creditline_and_reconcile_sign.py: 7 warnings
+test/test_ofx_import_legacy_port.py: 12 warnings
+test/test_ofx_investment_rejection.py: 5 warnings
+test/test_ofx_liability_direction.py: 11 warnings
+test/test_p1_import_correctness.py: 4 warnings
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\ofxparse\ofxparse.py:445: DeprecationWarning: Call to deprecated method findAll. (Replaced by find_all) -- Deprecated since version 4.0.0.
+    stmtrs_ofx = ofx.findAll('stmtrs')
+
+test/test_edit_merge_reconcile.py: 10 warnings
+test/test_import_identity_hardening.py: 10 warnings
+test/test_merchant_learning_line_index.py: 6 warnings
+test/test_ofx_clearing_review_text.py: 3 warnings
+test/test_ofx_creditline_and_reconcile_sign.py: 7 warnings
+test/test_ofx_import_legacy_port.py: 12 warnings
+test/test_ofx_investment_rejection.py: 3 warnings
+test/test_ofx_liability_direction.py: 11 warnings
+test/test_p1_import_correctness.py: 4 warnings
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\ofxparse\ofxparse.py:949: DeprecationWarning: Call to deprecated method findAll. (Replaced by find_all) -- Deprecated since version 4.0.0.
+    for transaction_ofx in stmt_ofx.findAll('stmttrn'):
+
+test/test_edit_merge_reconcile.py: 10 warnings
+test/test_import_identity_hardening.py: 10 warnings
+test/test_merchant_learning_line_index.py: 6 warnings
+test/test_ofx_clearing_review_text.py: 3 warnings
+test/test_ofx_creditline_and_reconcile_sign.py: 7 warnings
+test/test_ofx_import_legacy_port.py: 12 warnings
+test/test_ofx_investment_rejection.py: 5 warnings
+test/test_ofx_liability_direction.py: 11 warnings
+test/test_p1_import_correctness.py: 4 warnings
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\ofxparse\ofxparse.py:449: DeprecationWarning: Call to deprecated method findAll. (Replaced by find_all) -- Deprecated since version 4.0.0.
+    ccstmtrs_ofx = ofx.findAll('ccstmtrs')
+
+test/test_edit_merge_reconcile.py: 10 warnings
+test/test_import_identity_hardening.py: 10 warnings
+test/test_merchant_learning_line_index.py: 6 warnings
+test/test_ofx_clearing_review_text.py: 3 warnings
+test/test_ofx_creditline_and_reconcile_sign.py: 7 warnings
+test/test_ofx_import_legacy_port.py: 12 warnings
+test/test_ofx_investment_rejection.py: 5 warnings
+test/test_ofx_liability_direction.py: 11 warnings
+test/test_p1_import_correctness.py: 4 warnings
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\ofxparse\ofxparse.py:454: DeprecationWarning: Call to deprecated method findAll. (Replaced by find_all) -- Deprecated since version 4.0.0.
+    invstmtrs_ofx = ofx.findAll('invstmtrs')
+
+test/test_ofx_investment_rejection.py: 10 warnings
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\ofxparse\ofxparse.py:712: DeprecationWarning: Call to deprecated method findAll. (Replaced by find_all) -- Deprecated since version 4.0.0.
+    for investment_ofx in invstmtrs_ofx.findAll(transaction_type):
+
+test/test_ofx_investment_rejection.py: 40 warnings
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\ofxparse\ofxparse.py:727: DeprecationWarning: Call to deprecated method findAll. (Replaced by find_all) -- Deprecated since version 4.0.0.
+    for investment_ofx in invstmtrs_ofx.findAll(transaction_type):
+
+test/test_ofx_investment_rejection.py::test_investment_ofx_is_refused_without_creating_an_account
+test/test_ofx_investment_rejection.py::test_investment_ofx_reports_itself_as_investment
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\ofxparse\ofxparse.py:739: DeprecationWarning: Call to deprecated method findAll. (Replaced by find_all) -- Deprecated since version 4.0.0.
+    for transaction_ofx in invstmtrs_ofx.findAll('invbanktran'):
+
+..\.venv\Lib\site-packages\_pytest\cacheprovider.py:469
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\_pytest\cacheprovider.py:469: PytestCacheWarning: could not create cache path C:\Users\Jeremy\Project\CogniFinance_working\.pytest_cache\v\cache\nodeids: [WinError 183] Cannot create a file when that file already exists: 'C:\\Users\\Jeremy\\Project\\CogniFinance_working\\.pytest_cache\\v\\cache'
+    config.cache.set("cache/nodeids", sorted(self.cached_nodeids))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2173 passed, 35 skipped, 381 warnings, 4 subtests passed in 539.75s (0:08:59)

@@ -1,0 +1,19 @@
+{
+  "closing_balance": null,
+  "document_id": "helper_doc",
+  "expected_candidates": 1,
+  "opening_balance": null,
+  "oracle": "none",
+  "rows": [
+    {
+      "amount": "-20.00",
+      "balance": "980.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-05",
+      "description": "COFFEE SHOP",
+      "direction": "outflow",
+      "index": 0
+    }
+  ],
+  "schema_version": 1
+}

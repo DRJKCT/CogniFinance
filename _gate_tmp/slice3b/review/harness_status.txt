@@ -1,0 +1,6 @@
+﻿START harness 2026-12-26 21:25:46
+fake cfg: C:\Users\Jeremy\AppData\Local\Temp\dsh-0nOsME\rev_slice3b_fake\local_ai.json
+fake cfg inside repo? False
+validate_16 exit=0
+regression_run exit=0
+ALL DONE 2026-12-26 21:26:21

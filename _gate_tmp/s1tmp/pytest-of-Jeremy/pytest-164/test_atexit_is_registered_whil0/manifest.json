@@ -1,0 +1,1 @@
+{"id": "fake-model", "family": "fake", "revision": "fake/model@0000000", "quantisation": "Q4_K_M", "sha256": "c4af2f25785c584cd318442f045695fc3e5b950e684a99ddf2ff46a36c929f4d", "size_bytes": 912, "license_spdx": "Apache-2.0", "commercial_ok": true, "context_tokens": 24096}

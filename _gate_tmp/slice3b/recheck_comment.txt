@@ -1,0 +1,6 @@
+Post-submit green-gate evidence (impl-slice3b): no implementation/test file changed after the submitted runs — pdf_import.py mtime 20:30:07, test/conftest.py 20:30:12, test/test_auto_row_source.py 20:34:37; the focused runs (20:37–20:47) and gates (20:47–21:03) were already after those edits. To put a fresh full-suite pass on record after submission, both gates were re-run on the unchanged tree on 2026-12-26 21:06–21:22:
+
+- `pytest test -q --ignore=test/ui`: 2173 passed, 35 skipped, 381 warnings, 4 subtests passed in 555.16 s, exit 0; log _gate_tmp/slice3b/gate1_recheck.log
+- `pytest test/ui -q`: 569 passed, 3 warnings in 405.01 s, exit 0; log _gate_tmp/slice3b/gate2_recheck.log
+
+Same counts as the submitted gate runs; status timeline in _gate_tmp/slice3b/status.txt (RECHECK START 21:06:06; gate1 exit 0 21:15:25; gate2 exit 0 21:22:16). _gate_tmp/slice3b/verification_summary.md updated with this section. No changes to the submitted handoff/artifacts beyond this comment and the two recheck logs; card not approved by me.

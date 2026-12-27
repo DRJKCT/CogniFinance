@@ -1,0 +1,338 @@
+{
+  "corpus_id": "cognifinance_statements_synthetic_v1",
+  "documents": [
+    {
+      "bank": "cibc",
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/cibc_credit_clean.pdf",
+      "id": "cibc_credit_clean",
+      "labels": "labels/cibc_credit_clean.json",
+      "layout": "cibc_credit_card",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "ac8c4be4cc694b1e71175d28c777bdb4c238228112b1d658654fffde1d0620f9",
+      "statement_type": "credit_card",
+      "synthetic": true,
+      "tags": [
+        "cibc",
+        "credit_card",
+        "clean"
+      ],
+      "truth_rows": 3
+    },
+    {
+      "bank": "cibc",
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/cibc_credit_wrapped.pdf",
+      "id": "cibc_credit_wrapped",
+      "labels": "labels/cibc_credit_wrapped.json",
+      "layout": "cibc_credit_card",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "7e1a3a877cdb5105390a5bc46088977f19460eb054d56d665c41f0d3b14a0848",
+      "statement_type": "credit_card",
+      "synthetic": true,
+      "tags": [
+        "cibc",
+        "credit_card",
+        "wrapped"
+      ],
+      "truth_rows": 3
+    },
+    {
+      "bank": "tangerine",
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/tangerine_bank_clean.pdf",
+      "id": "tangerine_bank_clean",
+      "labels": "labels/tangerine_bank_clean.json",
+      "layout": "tangerine_bank",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "f0bb8dd66cd4475927f46200385ef725a5233f43007b71f388efa7660afbd05a",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "tangerine",
+        "bank",
+        "clean",
+        "balance_chain"
+      ],
+      "truth_rows": 3
+    },
+    {
+      "bank": "tangerine",
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/tangerine_bank_wrapped.pdf",
+      "id": "tangerine_bank_wrapped",
+      "labels": "labels/tangerine_bank_wrapped.json",
+      "layout": "tangerine_bank",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "320ff9bdb76ff0c4cba49f8f09ec1de3e2a825f7b8f606ee3cc9924a87c370c8",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "tangerine",
+        "bank",
+        "wrapped",
+        "balance_chain"
+      ],
+      "truth_rows": 3
+    },
+    {
+      "bank": "tangerine",
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/tangerine_credit_total.pdf",
+      "id": "tangerine_credit_total",
+      "labels": "labels/tangerine_credit_total.json",
+      "layout": "tangerine_credit_card",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "7e1f8cd49302f0293e7e252af70faf762e4e7073b63af5b022a2852987d4aa04",
+      "statement_type": "credit_card",
+      "synthetic": true,
+      "tags": [
+        "tangerine",
+        "credit_card",
+        "total",
+        "statement_total"
+      ],
+      "truth_rows": 3
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/generic_bank_columns.pdf",
+      "id": "generic_bank_columns",
+      "labels": "labels/generic_bank_columns.json",
+      "layout": "generic_bank_columns",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "df4f35e4ba14b50ea74d0eed164cdfe6d4e3809d83a1879011755216aae4c6ce",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "generic",
+        "bank",
+        "balance_chain"
+      ],
+      "truth_rows": 4
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/generic_bank_multipage.pdf",
+      "id": "generic_bank_multipage",
+      "labels": "labels/generic_bank_multipage.json",
+      "layout": "generic_bank_columns",
+      "locale": "en-CA",
+      "pages": 3,
+      "sha256": "0255f10dd52c2b75bbcc0fd50af0d3d808886964b994bf2a5eb85248b5a9975d",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "generic",
+        "bank",
+        "multi_page",
+        "balance_chain"
+      ],
+      "truth_rows": 8
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/generic_bank_large.pdf",
+      "id": "generic_bank_large",
+      "labels": "labels/generic_bank_large.json",
+      "layout": "generic_bank_columns",
+      "locale": "en-CA",
+      "pages": 10,
+      "sha256": "cdcc957afea3a16ebdfc8124edb6f6cfdabe9f32b245ab98cb474ebb34363fed",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "generic",
+        "bank",
+        "large",
+        "balance_chain"
+      ],
+      "truth_rows": 350
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/generic_bank_jitter.pdf",
+      "id": "generic_bank_jitter",
+      "labels": "labels/generic_bank_jitter.json",
+      "layout": "generic_bank_columns",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "a147280ae4c4e64acf1e12d395c10dc0d6f0cbb5e3463c7f01c8d88d40b86da7",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "generic",
+        "bank",
+        "jitter",
+        "balance_chain"
+      ],
+      "truth_rows": 4
+    },
+    {
+      "bank": null,
+      "currency": "EUR",
+      "expected_outcome": "rows",
+      "file": "documents/european_comma_bank.pdf",
+      "id": "european_comma_bank",
+      "labels": "labels/european_comma_bank.json",
+      "layout": "european_comma_bank",
+      "locale": "de-DE",
+      "pages": 1,
+      "sha256": "75daeee02cbf7be7329ab8bf525c82cb9041faa5b034ffd88346fa11a4093ec2",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "generic",
+        "bank",
+        "comma_decimal",
+        "eur",
+        "balance_chain"
+      ],
+      "truth_rows": 4
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/cr_dr_bank.pdf",
+      "id": "cr_dr_bank",
+      "labels": "labels/cr_dr_bank.json",
+      "layout": "cr_dr_bank",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "33411e4938bb551f78f81ee19ad9f04ea4b69c51b660ed1e543c4d38f9a2e8cf",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "generic",
+        "bank",
+        "cr_dr",
+        "no_balance"
+      ],
+      "truth_rows": 3
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/generic_credit_card_columns.pdf",
+      "id": "generic_credit_card_columns",
+      "labels": "labels/generic_credit_card_columns.json",
+      "layout": "generic_credit_card_columns",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "5773badb96b7c93f036e33005dd234fdbb27542ee461f848a2fd0530bf96923f",
+      "statement_type": "credit_card",
+      "synthetic": true,
+      "tags": [
+        "generic",
+        "credit_card",
+        "statement_total"
+      ],
+      "truth_rows": 3
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/generic_credit_card_mismatch.pdf",
+      "id": "generic_credit_card_mismatch",
+      "labels": "labels/generic_credit_card_mismatch.json",
+      "layout": "generic_credit_card_columns",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "833ae9fcff3f79ab930e2d512087b6bb58442c8758e7ce51636181908d617042",
+      "statement_type": "credit_card",
+      "synthetic": true,
+      "tags": [
+        "generic",
+        "credit_card",
+        "statement_total",
+        "total_mismatch"
+      ],
+      "truth_rows": 3
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/generic_credit_card_cibc_payee.pdf",
+      "id": "generic_credit_card_cibc_payee",
+      "labels": "labels/generic_credit_card_cibc_payee.json",
+      "layout": "generic_credit_card_columns",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "308bd0640894a2c7e268dc7a70aad8173ea8a4c968e26873dd0225e489fc0d47",
+      "statement_type": "credit_card",
+      "synthetic": true,
+      "tags": [
+        "generic",
+        "credit_card",
+        "cibc_payee",
+        "decoy",
+        "statement_total"
+      ],
+      "truth_rows": 3
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "abstain",
+      "file": "documents/headerless_ambiguous.pdf",
+      "id": "headerless_ambiguous",
+      "labels": "labels/headerless_ambiguous.json",
+      "layout": "headerless",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "5907334431d68c9ecd7c8f01e5e92a87c68fcdd3f91bdfb4d732ae0ba80b06eb",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "generic",
+        "ambiguous",
+        "headerless"
+      ],
+      "truth_rows": 3
+    },
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "abstain",
+      "file": "documents/scanned_empty.pdf",
+      "id": "scanned_empty",
+      "labels": "labels/scanned_empty.json",
+      "layout": "scanned",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "60b33d8bc10a1b0e41191691ed1821b9bdd3e8cb1eb4f4b0e12515424ee146c6",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "generic",
+        "scanned",
+        "no_text"
+      ],
+      "truth_rows": 0
+    }
+  ],
+  "schema_version": 1
+}

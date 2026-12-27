@@ -1,0 +1,3 @@
+{"event": "serve", "mode": "crash", "pid": 13384, "port": 53811}
+{"event": "models"}
+{"event": "chat", "lines": 11, "mode": "crash", "prompt_chars": 378, "response_format": true}

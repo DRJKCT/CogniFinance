@@ -1,0 +1,301 @@
+﻿python.exe : PDF Import: headerless_ambiguous.pdf failed: Unrecognised statement layout. The PDF was not imported.
+At C:\Users\Jeremy\Project\CogniFinance_working\_gate_tmp\slice3a\review\run_harness.ps1:32 char:1
++ & $py statement_eval.py --synthetic --producer deterministic,template ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (PDF Import: hea...s not imported.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1182, in parse
+    raise UnsupportedStatementError(
+        LAYOUT_UNRESOLVED_MESSAGE, code="LAYOUT_UNRESOLVED")
+parser_integration.UnsupportedStatementError: Unrecognised statement layout. The PDF was not imported.
+PDF Import: scanned_empty.pdf failed: This PDF has no readable text; it may be a scanned image. Nothing was imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1144, in parse
+    raise UnsupportedStatementError(
+        NO_TEXT_LAYER_MESSAGE, code="NO_TEXT_LAYER")
+parser_integration.UnsupportedStatementError: This PDF has no readable text; it may be a scanned image. Nothing was 
+imported.
+PDF Import: generic_bank_columns.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 190, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 701, in 
+parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: generic_bank_multipage.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 190, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 701, in 
+parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: generic_bank_large.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 190, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 701, in 
+parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: generic_bank_jitter.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 190, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 701, in 
+parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: european_comma_bank.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 190, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 701, in 
+parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: cr_dr_bank.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 190, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 701, in 
+parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: generic_credit_card_columns.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 190, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 701, in 
+parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: generic_credit_card_mismatch.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 190, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 701, in 
+parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: headerless_ambiguous.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 190, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 701, in 
+parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: scanned_empty.pdf failed: Unable to detect bank. Please choose the bank manually.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 190, in parse
+    rows, diagnostics = self.parser(
+                        ~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\parser_integration.py", line 701, in 
+parse_statement_to_transactions
+    raise UnsupportedStatementError(
+    ...<2 lines>...
+    )
+parser_integration.UnsupportedStatementError: Unable to detect bank. Please choose the bank manually.
+PDF Import: scanned_empty.pdf failed: This PDF has no readable text; it may be a scanned image. Nothing was imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1144, in parse
+    raise UnsupportedStatementError(
+        NO_TEXT_LAYER_MESSAGE, code="NO_TEXT_LAYER")
+parser_integration.UnsupportedStatementError: This PDF has no readable text; it may be a scanned image. Nothing was 
+imported.
+PDF Import: headerless_ambiguous.pdf failed: Layout could not be resolved
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1002, in parse
+    return extract_statement(
+        path, ledger, template=None, statement_type=statement_type,
+        bank=bank)
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 756, in extract_statement
+    raise UnsupportedStatementError(
+        LAYOUT_INTERNAL_MESSAGE, code="LAYOUT_UNRESOLVED")
+parser_integration.UnsupportedStatementError: Layout could not be resolved
+PDF Import: scanned_empty.pdf failed: This PDF has no readable text; it may be a scanned image. Nothing was imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1002, in parse
+    return extract_statement(
+        path, ledger, template=None, statement_type=statement_type,
+        bank=bank)
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 747, in extract_statement
+    raise UnsupportedStatementError(NO_TEXT_LAYER_MESSAGE, code="NO_TEXT_LAYER")
+parser_integration.UnsupportedStatementError: This PDF has no readable text; it may be a scanned image. Nothing was 
+imported.
+PDF Import: headerless_ambiguous.pdf failed: No template matched this statement
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1031, in parse
+    raise UnsupportedStatementError(
+        NO_TEMPLATE_INTERNAL_MESSAGE, code="LAYOUT_UNRESOLVED")
+parser_integration.UnsupportedStatementError: No template matched this statement
+PDF Import: scanned_empty.pdf failed: This PDF has no readable text; it may be a scanned image. Nothing was imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1027, in parse
+    raise UnsupportedStatementError(
+        NO_TEXT_LAYER_MESSAGE, code="NO_TEXT_LAYER")
+parser_integration.UnsupportedStatementError: This PDF has no readable text; it may be a scanned image. Nothing was 
+imported.
+Statement measurement report � corpus cognifinance_statements_synthetic_v1 (digest 36c40f7e8409e44e04c6e49f35ff7953e6a8357688167c41e178c2c2fc4fcf12)
+16 documents: 14 expected rows, 2 expected abstain
+templates digest: fb60415d7833a73d69d7e90a9e43c966d5cedf8bfdb533dff70a3c83ba065fb1; tools: reportlab 5.0.1, pdfplumber 0.11.10
+
+Producer summary
+Producer       Attempted  Label  Extracted  Paired  Correct  Recall  Precision  RowAcc  SilentWrong  SilentDocs  Flagged  AbstainOK  AbstainUnexp  AbstainMissing  CensusOK  CensusUnknown  OracleChecked  OracleMismatch  Ready  Unverified  CannotPost
+-------------  ---------  -----  ---------  ------  -------  ------  ---------  ------  -----------  ----------  -------  ---------  ------------  --------------  --------  -------------  -------------  --------------  -----  ----------  ----------
+auto           14         397    397        397     397      1.0     1.0        1.0     0            0           0        2          0             0               13        1              14             0               376    18          3
+deterministic  6          18     15         15      13       0.833   1.0        0.722   2            2           0        2          8             0               2         4              5              1               6      9           0
+model          15         400    400        400     398      1.0     1.0        0.995   2            1           0        1          0             1               14        1              15             0               376    21          3
+positional     14         397    397        397     397      1.0     1.0        1.0     0            0           0        2          0             0               14        0              14             0               376    18          3
+template       14         397    397        397     397      1.0     1.0        1.0     0            0           0        2          0             0               14        0              14             0               376    18          3
+
+auto: failure counts: LAYOUT_UNRESOLVED=1, NO_TEXT_LAYER=1; missed-row causes: none
+auto: latency total 4590.51 ms, max 3483.51 ms, large doc 3483.51 ms; peak Python memory 35.58 MB
+deterministic: failure counts: DESCRIPTION_TRUNCATED=2, MISSED_ROW=3, ORACLE_MISMATCH=1, UNSUPPORTED_FORMAT=10; missed-row causes: UNMATCHED_LINES=3
+deterministic: latency total 700.24 ms, max 280.69 ms, large doc 280.69 ms; peak Python memory 6.22 MB
+model: failure counts: AMOUNT_SIGN=2, DIRECTION_MISMATCH=2, NO_TEXT_LAYER=1; missed-row causes: none
+model: latency total 5471.48 ms, max 3423.06 ms, large doc 3423.06 ms; peak Python memory 42.79 MB
+positional: failure counts: LAYOUT_UNRESOLVED=1, NO_TEXT_LAYER=1; missed-row causes: none
+positional: latency total 2428.37 ms, max 2029.13 ms, large doc 2029.13 ms; peak Python memory 21.56 MB
+template: failure counts: LAYOUT_UNRESOLVED=1, NO_TEXT_LAYER=1; missed-row causes: none
+template: latency total 4561.44 ms, max 3766.04 ms, large doc 3766.04 ms; peak Python memory 42.77 MB
+Bar: pass=true
+Model decision: evaluated=false, decisive=false, status=not_evaluated, pass=null
+Wrote JSON report: C:\Users\Jeremy\Project\CogniFinance_working\_gate_tmp\slice3a\review\regression_report.json
+Wrote Markdown report: C:\Users\Jeremy\Project\CogniFinance_working\_gate_tmp\slice3a\review\regression_report.md

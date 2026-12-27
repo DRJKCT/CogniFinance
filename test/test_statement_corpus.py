@@ -866,6 +866,100 @@ def test_generate_into_nested_directory(tiny_corpus, tmp_path):
     assert validate_corpus(target) == []
 
 
+# ===========================================================================
+# Local AI Slice 3a: helpers/aliases, the odd_headers layout and the unchanged
+# 16-document corpus
+# ===========================================================================
+
+def test_generate_corpus_helpers_and_public_aliases(tmp_path):
+    from statement_corpus import (
+        bank_truth,
+        credit_truth,
+        generate_corpus,
+        make_spec,
+        render_document,
+        write_json,
+    )
+
+    for name in ("make_spec", "bank_truth", "credit_truth", "render_document",
+                 "write_json", "generate_corpus"):
+        assert callable(getattr(statement_corpus, name)), name
+    spec = make_spec(
+        id="helper_doc",
+        layout="headerless",
+        bank=None,
+        statement_type="bank",
+        title=("Helper Bank",),
+        header=(),
+        body=(({"date": "2025-11-05", "description": "COFFEE SHOP",
+                "amount": "20.00", "balance": "980.00"},),),
+        row_texts=("2025-11-05 COFFEE SHOP 20.00 980.00",),
+        rows=(bank_truth("2025-11-05", "COFFEE SHOP", "-20.00", "980.00",
+                         "outflow"),),
+        oracle="none",
+    )
+    assert spec["id"] == "helper_doc"
+    assert spec["expected_candidates"] == 1
+    root = tmp_path / "helper_corpus"
+    corpus = generate_corpus(root, [spec], "helper_corpus_v1")
+    assert corpus.id == "helper_corpus_v1"
+    assert [doc.id for doc in corpus.documents] == ["helper_doc"]
+    assert validate_corpus(root) == []
+    assert corpus_digest(root) == corpus_digest(root)
+
+    # render_document and write_json are the public drawing/writing helpers.
+    rendered = tmp_path / "rendered.pdf"
+    render_document(spec, rendered)
+    assert rendered.read_bytes().startswith(b"%PDF")
+    json_path = tmp_path / "out.json"
+    write_json(json_path, {"b": 1, "a": 2})
+    assert json_path.read_text(encoding="utf-8") == '{\n  "a": 2,\n  "b": 1\n}\n'
+    # credit_truth builds the credit-card truth row.
+    credit = credit_truth("2025-11-05", "COFFEE SHOP", "20.00")
+    assert credit["direction"] == "outflow"
+    assert credit["contra_account"] == "Credit Card"
+    assert credit["amount"] == Decimal("20.00")
+    assert credit["balance"] is None
+
+
+def test_odd_headers_layout_entry_is_derived_into_layout_columns():
+    from statement_corpus import _LAYOUTS
+    from statement_templates import DEFAULT_COLUMNS, load_templates
+
+    entry = _LAYOUTS["odd_headers"]
+    assert entry["column_order"] == (
+        "when", "narrative", "ref", "money", "running")
+    assert tuple(entry["columns"]) == (
+        "when", "narrative", "ref", "money", "running")
+    assert entry["columns"] == {
+        "when": 54.0, "narrative": 150.0, "ref": 340.0,
+        "money": 400.0, "running": 470.0,
+    }
+    # LAYOUT_COLUMNS is derived from _LAYOUTS, only _LAYOUTS is edited.
+    assert LAYOUT_COLUMNS["odd_headers"] == entry["column_order"]
+    assert LAYOUT_COLUMNS == {
+        name: layout["column_order"] for name, layout in _LAYOUTS.items()}
+    # None of the five keys is in the default header vocabulary or in any
+    # shipped template, so the positional engine can never bind the header.
+    vocabulary = set(DEFAULT_COLUMNS)
+    for template in load_templates():
+        vocabulary |= set(template.columns)
+    assert not (set(entry["columns"]) & vocabulary)
+
+
+def test_sixteen_document_corpus_bytes_digest_and_counts_unchanged(synthetic_root):
+    # The recorded 16-document corpus digest (2b-1/2b-2 evidence, unchanged by
+    # Slice 3a): the bytes, document count and row counts are pinned.
+    assert corpus_digest(synthetic_root) == (
+        "36c40f7e8409e44e04c6e49f35ff7953e6a8357688167c41e178c2c2fc4fcf12")
+    corpus = load_corpus(synthetic_root)
+    assert len(corpus.documents) == 16
+    assert sum(doc.truth_rows for doc in corpus.documents) == 400
+    assert sum(len(doc.labels.rows) for doc in corpus.documents) == 400
+    assert sum(len(doc.labels.rows) for doc in corpus.documents
+               if doc.expected_outcome == "rows") == 397
+
+
 # ---------------------------------------------------------------------------
 # repository guard: generated corpora are never committed
 # ---------------------------------------------------------------------------

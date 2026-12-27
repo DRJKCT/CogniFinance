@@ -1,0 +1,16 @@
+{"event": "serve", "mode": "omitted", "pid": 23924, "port": 53844}
+{"event": "models"}
+{"event": "chat", "lines": 11, "mode": "omitted", "prompt_chars": 378, "response_format": true}
+{"event": "chat", "lines": 8, "mode": "omitted", "prompt_chars": 263, "response_format": true}
+{"event": "chat", "lines": 11, "mode": "omitted", "prompt_chars": 421, "response_format": true}
+{"event": "chat", "lines": 10, "mode": "omitted", "prompt_chars": 205, "response_format": true}
+{"event": "chat", "lines": 7, "mode": "omitted", "prompt_chars": 219, "response_format": true}
+{"event": "chat", "lines": 6, "mode": "omitted", "prompt_chars": 211, "response_format": true}
+{"event": "serve", "mode": "omitted", "pid": 13256, "port": 53855}
+{"event": "models"}
+{"event": "chat", "lines": 11, "mode": "omitted", "prompt_chars": 378, "response_format": true}
+{"event": "chat", "lines": 8, "mode": "omitted", "prompt_chars": 263, "response_format": true}
+{"event": "chat", "lines": 11, "mode": "omitted", "prompt_chars": 421, "response_format": true}
+{"event": "chat", "lines": 10, "mode": "omitted", "prompt_chars": 205, "response_format": true}
+{"event": "chat", "lines": 7, "mode": "omitted", "prompt_chars": 219, "response_format": true}
+{"event": "chat", "lines": 6, "mode": "omitted", "prompt_chars": 211, "response_format": true}

@@ -1,0 +1,64 @@
+{
+  "closing_balance": "965.00",
+  "document_id": "challenge_headerless_bank",
+  "expected_candidates": 7,
+  "opening_balance": "1000.00",
+  "oracle": "balance_chain",
+  "rows": [
+    {
+      "amount": "-20.00",
+      "balance": "980.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-03",
+      "description": "COFFEE SHOP",
+      "direction": "outflow",
+      "index": 0
+    },
+    {
+      "amount": "-45.00",
+      "balance": "935.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-05",
+      "description": "GROCERY STORE",
+      "direction": "outflow",
+      "index": 1
+    },
+    {
+      "amount": "30.00",
+      "balance": "965.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-07",
+      "description": "PAYROLL DEPOSIT",
+      "direction": "inflow",
+      "index": 2
+    },
+    {
+      "amount": "-15.00",
+      "balance": "950.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-10",
+      "description": "TRANSIT PASS",
+      "direction": "outflow",
+      "index": 3
+    },
+    {
+      "amount": "-25.00",
+      "balance": "925.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-12",
+      "description": "BOOK STORE",
+      "direction": "outflow",
+      "index": 4
+    },
+    {
+      "amount": "40.00",
+      "balance": "965.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-14",
+      "description": "REFUND",
+      "direction": "inflow",
+      "index": 5
+    }
+  ],
+  "schema_version": 1
+}

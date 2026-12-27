@@ -1,0 +1,14 @@
+{
+  "settings": {
+    "date_format": "YYYY-MM-DD",
+    "auto_lock": true,
+    "lock_timeout": "5 minutes",
+    "auto_lock_requires_passphrase": true,
+    "auto_categorize": true,
+    "default_import_account": "Auto-detect",
+    "show_reconcile": false
+  },
+  "theme": "light",
+  "window_width": 800,
+  "window_height": 750
+}

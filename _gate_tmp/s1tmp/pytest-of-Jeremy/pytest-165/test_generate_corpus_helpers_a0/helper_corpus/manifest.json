@@ -1,0 +1,22 @@
+{
+  "corpus_id": "helper_corpus_v1",
+  "documents": [
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/helper_doc.pdf",
+      "id": "helper_doc",
+      "labels": "labels/helper_doc.json",
+      "layout": "headerless",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "265aa7f9b7b8753fc36fb31e3bb28f15a8237fcf9ab563ce53c09c7b74b3421b",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [],
+      "truth_rows": 1
+    }
+  ],
+  "schema_version": 1
+}

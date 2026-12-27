@@ -1,0 +1,28 @@
+{"event": "serve", "mode": "malformed", "pid": 4056, "port": 64298}
+{"event": "models"}
+{"event": "chat", "lines": 11, "mode": "malformed", "prompt_chars": 378, "response_format": true}
+{"event": "chat", "lines": 11, "mode": "malformed", "prompt_chars": 729, "response_format": true}
+{"event": "chat", "lines": 8, "mode": "malformed", "prompt_chars": 263, "response_format": true}
+{"event": "chat", "lines": 8, "mode": "malformed", "prompt_chars": 614, "response_format": true}
+{"event": "chat", "lines": 11, "mode": "malformed", "prompt_chars": 421, "response_format": true}
+{"event": "chat", "lines": 11, "mode": "malformed", "prompt_chars": 772, "response_format": true}
+{"event": "chat", "lines": 10, "mode": "malformed", "prompt_chars": 205, "response_format": true}
+{"event": "chat", "lines": 10, "mode": "malformed", "prompt_chars": 556, "response_format": true}
+{"event": "chat", "lines": 7, "mode": "malformed", "prompt_chars": 219, "response_format": true}
+{"event": "chat", "lines": 7, "mode": "malformed", "prompt_chars": 570, "response_format": true}
+{"event": "chat", "lines": 6, "mode": "malformed", "prompt_chars": 211, "response_format": true}
+{"event": "chat", "lines": 6, "mode": "malformed", "prompt_chars": 562, "response_format": true}
+{"event": "serve", "mode": "malformed", "pid": 7948, "port": 64313}
+{"event": "models"}
+{"event": "chat", "lines": 11, "mode": "malformed", "prompt_chars": 378, "response_format": true}
+{"event": "chat", "lines": 11, "mode": "malformed", "prompt_chars": 729, "response_format": true}
+{"event": "chat", "lines": 8, "mode": "malformed", "prompt_chars": 263, "response_format": true}
+{"event": "chat", "lines": 8, "mode": "malformed", "prompt_chars": 614, "response_format": true}
+{"event": "chat", "lines": 11, "mode": "malformed", "prompt_chars": 421, "response_format": true}
+{"event": "chat", "lines": 11, "mode": "malformed", "prompt_chars": 772, "response_format": true}
+{"event": "chat", "lines": 10, "mode": "malformed", "prompt_chars": 205, "response_format": true}
+{"event": "chat", "lines": 10, "mode": "malformed", "prompt_chars": 556, "response_format": true}
+{"event": "chat", "lines": 7, "mode": "malformed", "prompt_chars": 219, "response_format": true}
+{"event": "chat", "lines": 7, "mode": "malformed", "prompt_chars": 570, "response_format": true}
+{"event": "chat", "lines": 6, "mode": "malformed", "prompt_chars": 211, "response_format": true}
+{"event": "chat", "lines": 6, "mode": "malformed", "prompt_chars": 562, "response_format": true}

@@ -1,0 +1,25 @@
+{
+  "corpus_id": "cognifinance_statements_challenge_v1",
+  "documents": [
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "abstain",
+      "file": "documents/challenge_expected_abstain.pdf",
+      "id": "challenge_expected_abstain",
+      "labels": "labels/challenge_expected_abstain.json",
+      "layout": "headerless",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "70e8cebc54754922f4aa3993818f79d241cf0ff32cc414e42ecf37598a69ef4b",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [
+        "challenge",
+        "abstain"
+      ],
+      "truth_rows": 0
+    }
+  ],
+  "schema_version": 1
+}

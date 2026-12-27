@@ -1,0 +1,28 @@
+﻿........................................................................ [  9%]
+........................................................................ [ 19%]
+........................................................................ [ 28%]
+........................................................................ [ 38%]
+........................................................................ [ 48%]
+........................................................................ [ 57%]
+........................................................................ [ 67%]
+........................................................................ [ 77%]
+........................................................................ [ 86%]
+........................................................................ [ 96%]
+..........................                                               [100%]
+============================== warnings summary ===============================
+test/test_positional_extract.py: 8 warnings
+test/test_auto_row_source.py: 11 warnings
+test/test_statement_eval.py: 28 warnings
+  C:\Users\Jeremy\Project\CogniFinance_working\import_rules.py:58: DeprecationWarning: Parsing dates involving a day of month without a year specified is ambiguous
+  and fails to parse leap day. The default behavior will change in Python 3.15
+  to either always raise an exception or to use a different default year (TBD).
+  To avoid trouble, add a specific year to the input & format.
+  See https://github.com/python/cpython/issues/70647.
+    dt = datetime.strptime(value, fmt)
+
+..\.venv\Lib\site-packages\_pytest\cacheprovider.py:469
+  C:\Users\Jeremy\Project\.venv\Lib\site-packages\_pytest\cacheprovider.py:469: PytestCacheWarning: could not create cache path C:\Users\Jeremy\Project\CogniFinance_working\.pytest_cache\v\cache\nodeids: [WinError 183] Cannot create a file when that file already exists: 'C:\\Users\\Jeremy\\Project\\CogniFinance_working\\.pytest_cache\\v\\cache'
+    config.cache.set("cache/nodeids", sorted(self.cached_nodeids))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+746 passed, 48 warnings in 220.04s (0:03:40)

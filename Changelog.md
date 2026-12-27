@@ -211,6 +211,98 @@ deterministic; no other product file changed.
     stay unchanged and green. No model, no OCR, no new dependency, no run-log
     or ledger-schema change, no commit; the design documents are untouched.
 
+**Local model extraction (experiment)**
+Local AI Slice 3a adds the local-model experiment behind the existing
+`RowSource` seam: the child-process runtime, the selection contract, the
+six-document challenge corpus and the harness decision block. The model is
+**off by default** (absent `STATE_DIR/local_ai.json` = today's behaviour; no
+weights, runtime or new dependency in the base install), selects source words
+only (the reply is letter-coded: no model-authored value and no digit), and in
+the app is tried only after the pre-model chain abstains on a statement with
+text.
+
+*   **Config and runtime:** `model_runtime.py` reads
+    `config.LOCAL_AI_CONFIG_PATH` through the module attribute at call time
+    (`config.PROJECT_ROOT = config.APP_ROOT`, `config.inside_project(path,
+    root=None)`), validates `local_ai.json` and the manifest/weights (streamed
+    SHA-256, `commercial_ok`, `context_tokens` >= 24,096, in-repo config
+    disabled, in-repo weights/manifest -> `MODEL_UNAVAILABLE`), and owns the
+    child: `http.client` to `127.0.0.1` only (no proxy, no redirect), a
+    bind-scope loopback probe, a Windows Job Object (kill-on-close + memory
+    ceiling), a 0.2 s tree-memory sampler (`peak_total_mb`), a single 300 s
+    request timer, a 0.2 s cancel poll, the JSON-mode 400 fallback, the state
+    machine/restart with two-start-failure disable in the row source, and the
+    six `MODEL_*` messages.
+*   **Selection contract:** `model_extract.py` sends one request per document
+    over `line["words"]` with base-26 line ids (caps 150 lines / 60,000 prompt
+    chars; over-cap -> `MODEL_UNRESOLVED` before sending); a digit or
+    unparseable reply is retried once then `MODEL_OUTPUT`; a structural entry
+    problem is a `MODEL_ROW_INVALID` skipped line; the app derives the
+    description (source words strictly between the last `D` word and the first
+    `A`/`B` word, excluding CR/DR markers, plus continuation words), parses
+    every date/amount/balance with the existing code, infers account type,
+    sign rule and currency, runs the balance chain/total checks (the sign loop
+    is duplicated here; `extract_statement` is untouched) and the independent
+    D6 census; zero rows/undeterminable rules -> `MODEL_UNRESOLVED`;
+    `NO_TEXT_LAYER` is unchanged.
+*   **Chain and row source:** `row_source.ModelRowSource` +
+    `build_model_row_source` (lazy `model_extract` import; `ModelFailure` ->
+    `UnsupportedStatementError(message, code)`; `last_diagnostics`; close);
+    `AutoRowSource(parser, model_source)` runs the model as step 4 only on
+    geometry abstention with text and `close()` forwards. No fingerprint
+    change: `attach_statement_ids`, `parser_integration` and `import_rules`
+    are untouched, and two profiles selecting the same `D`/`A` words produce
+    the same id set.
+*   **Challenge corpus and harness:** `statement_challenge.py` builds
+    `cognifinance_statements_challenge_v1` (6 documents, 26 truth rows, 1
+    expected abstain; `auto` abstains on all six); `statement_corpus.py` gains
+    `generate_corpus`, the spec/render/write aliases and the `odd_headers`
+    layout (the 16-document bytes/digest/counts are unchanged).
+    `statement_eval.py` adds the `model`/`model_only` producers around
+    `--local-ai-config`, `--synthetic-challenge`, the census comparison
+    appended to `--validate-corpus` (16/16 and 6/6 ok), the per-document
+    `balance_mismatches` count and `lines_skipped`, and the `model` decision
+    block (13 checks, independent all-document census, latency/cold start,
+    memory, value, reported metrics, status/reason/pass, `decisive`); the
+    challenge `bar` reports `pass: null` with its reason while `build_bar` /
+    `BAR_APPLIES_TO` and their four-key output are unchanged; `--producer`
+    still defaults to the geometry producers only.
+*   **Docs/tests:** `docs/local_model.md` is the owner's setup/run guide;
+    `docs/statement_corpus.md` gains the D6 census formula/vocabulary, the D2
+    description rule, the extended real-corpus composition and the model
+    decision-record section. New tests `test/test_model_runtime.py`,
+    `test/test_model_extract.py`, `test/test_statement_challenge.py` and the
+    scripted fake runtime `test/fake_model_runtime.py`;
+    `test/test_auto_row_source.py`, `test/test_statement_eval.py`,
+    `test/test_statement_corpus.py` and `test/test_row_source.py` extended.
+    No real model run in this card and no app-default change; the
+    `PdfWorksheetThread` wiring is Slice 3b and the real-corpus decision is
+    Slice 3c.
+
+**Local model extraction — Slice 3c real-model challenge (2026-12-27)**
+The real Qwen3.5-4B Q4_K_M and Qwen3.5-9B Q4_K_M models (non-thinking mode;
+llama.cpp `llama-server` b13732; assets outside the repo under
+`C:\Users\Jeremy\AI\local_model\`) were run on the synthetic challenge corpus.
+The first 4B run exposed a defect in `SYSTEM_PROMPT`'s worked example (spaced
+roles `D S S A B` / `I A` against the one-letter-per-word rule), which the 4B
+imitated; that v1 run is historical prompt-defect evidence, not a model
+verdict. The owner-authorised fix corrected the example to `DSSAB` / `IA` with
+a clarifying sentence, bumped `PROMPT_VERSION` to `"2"`, added a regression
+test and bumped the pinned prompt-version expectations. The official v2
+challenge runs **failed for both models** (`decisive: false`, `status: "fail"`,
+`pass: false`): the 4B resolved 3 of 6 documents, extracted 9 of 17 label rows
+and was correct on 5 with 4 silent-wrong rows and 2 `ORACLE_MISMATCH` rows
+(7/13 checks passed); the 9B exceeded the 8192 MB memory ceiling while loading
+(`peak_total_mb` 9135.3, 2 `MODEL_MEMORY` kills, then `MODEL_UNAVAILABLE` x4;
+7/13 checks passed), and compliant diagnostic variants still peaked at
+8319.1–8840.8 MB. No labelled real corpus is on the machine, so the decisive
+real-corpus decision is **deferred — real corpus pending** (Slice 2 hand-off
+D15, not a pass); the model stays off by default and no app enablement
+changed. Reports/logs (v1 historical and v2 official) and the diagnostic
+variant reports are under `_gate_tmp/slice3c/`; the decision is recorded in
+`docs/local_model.md` and `docs/statement_corpus.md`. Only `model_extract.py`
+and the prompt-version expectations/tests changed; no commit.
+
 **Qt binding migration**
 The desktop application now runs on **PySide6 6.12.1 / Qt 6.12.1** instead of
 PyQt6 6.11.0. PySide6 is LGPLv3, so the commercial build can stay closed source

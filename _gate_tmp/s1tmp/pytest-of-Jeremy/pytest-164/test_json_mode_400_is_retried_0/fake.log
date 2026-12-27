@@ -1,0 +1,4 @@
+{"event": "serve", "mode": "json_400", "pid": 16892, "port": 50253}
+{"event": "models"}
+{"event": "chat", "lines": 0, "mode": "json_400", "prompt_chars": 1, "response_format": true}
+{"event": "chat", "lines": 0, "mode": "json_400", "prompt_chars": 1, "response_format": false}

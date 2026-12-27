@@ -1,0 +1,12 @@
+[
+  {
+    "id": "n1",
+    "severity": "warning",
+    "title": "t",
+    "message": "m",
+    "source": "s",
+    "timestamp": "2026-01-01T00:00:00+00:00",
+    "read": false,
+    "resolved": false
+  }
+]

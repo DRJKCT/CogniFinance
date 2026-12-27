@@ -1,0 +1,1 @@
+{"date_order":"dmy","rows":[{"line":"c","kind":"row","date":"a","amount":"b"},{"line":"e","kind":"row","date":"a","amount":"b"},{"line":"g","kind":"row","date":"a","amount":"b"},{"line":"i","kind":"row","date":"a","amount":"b"}]}

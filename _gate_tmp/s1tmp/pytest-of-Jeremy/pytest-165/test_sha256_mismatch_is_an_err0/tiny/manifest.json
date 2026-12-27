@@ -1,0 +1,26 @@
+{
+  "corpus_id": "tiny_test_corpus",
+  "documents": [
+    {
+      "bank": "cibc",
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/cibc_credit_clean.pdf",
+      "id": "cibc_credit_clean",
+      "labels": "labels/cibc_credit_clean.json",
+      "layout": "cibc_credit_card",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "statement_type": "credit_card",
+      "synthetic": true,
+      "tags": [
+        "cibc",
+        "credit_card",
+        "clean"
+      ],
+      "truth_rows": 3
+    }
+  ],
+  "schema_version": 1
+}

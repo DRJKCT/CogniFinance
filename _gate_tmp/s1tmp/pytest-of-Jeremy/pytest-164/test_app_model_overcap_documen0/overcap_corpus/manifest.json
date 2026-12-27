@@ -1,0 +1,22 @@
+{
+  "corpus_id": "overcap_fixture_v1",
+  "documents": [
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/overcap_rows.pdf",
+      "id": "overcap_rows",
+      "labels": "labels/overcap_rows.json",
+      "layout": "headerless",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "87e09dd276c1b1ee839b6f466e919ba2b5e2929ce8be509cfe7987f99b45770d",
+      "statement_type": "bank",
+      "synthetic": true,
+      "tags": [],
+      "truth_rows": 155
+    }
+  ],
+  "schema_version": 1
+}

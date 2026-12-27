@@ -1,0 +1,26 @@
+{
+  "corpus_id": "cognifinance_statements_challenge_v1",
+  "documents": [
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/challenge_headerless_card.pdf",
+      "id": "challenge_headerless_card",
+      "labels": "labels/challenge_headerless_card.json",
+      "layout": "headerless",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "de4df41d7df30ced3389d68ddc7f195ec043abed60a39a9df90cce48c6e44148",
+      "statement_type": "credit_card",
+      "synthetic": true,
+      "tags": [
+        "challenge",
+        "headerless",
+        "credit_card"
+      ],
+      "truth_rows": 5
+    }
+  ],
+  "schema_version": 1
+}

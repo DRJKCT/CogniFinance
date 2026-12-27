@@ -53,10 +53,16 @@ __all__ = [
     "SCHEMA_VERSION",
     "SYNTHETIC_CORPUS_ID",
     "SYNTHETIC_SPECS",
+    "bank_truth",
     "corpus_digest",
+    "credit_truth",
+    "generate_corpus",
     "generate_synthetic_corpus",
     "load_corpus",
+    "make_spec",
+    "render_document",
     "validate_corpus",
+    "write_json",
 ]
 
 SCHEMA_VERSION = 1
@@ -162,6 +168,19 @@ _LAYOUTS: dict[str, dict[str, Any]] = {
             "balance": 452.0,
         },
         "column_order": ("date", "description", "amount", "balance"),
+    },
+    # Local AI Slice 3a (D12): unusual headers that bind no positional column
+    # (none of when/narrative/ref/money/running is in the default vocabulary
+    # or any shipped template), at fixed x positions.
+    "odd_headers": {
+        "columns": {
+            "when": 54.0,
+            "narrative": 150.0,
+            "ref": 340.0,
+            "money": 400.0,
+            "running": 470.0,
+        },
+        "column_order": ("when", "narrative", "ref", "money", "running"),
     },
     "scanned": {"columns": {}, "column_order": ()},
 }
@@ -1460,6 +1479,16 @@ def _write_json(path: Path, data: Any) -> None:
         handle.write(text)
 
 
+# Public aliases (Local AI Slice 3a): the challenge corpus is built through the
+# same spec/render/write path; these names keep the private helpers reachable
+# without renaming them (the 16-document generator still calls the originals).
+make_spec = _spec
+bank_truth = _bank_truth
+credit_truth = _credit_truth
+render_document = _draw_document
+write_json = _write_json
+
+
 def _labels_document(spec: dict) -> dict:
     return {
         "schema_version": SCHEMA_VERSION,
@@ -1507,20 +1536,22 @@ def _manifest_document(spec: dict, pdf_hash: str) -> dict:
     }
 
 
-def generate_synthetic_corpus(root) -> Corpus:
-    """Write the sixteen synthetic documents into ``root`` and return the corpus.
+def generate_corpus(root, specs, corpus_id) -> Corpus:
+    """Write ``specs`` into ``root`` under ``corpus_id`` and return the corpus.
 
-    Writes ``manifest.json``, ``labels/<id>.json`` (indent=2, sort_keys=True)
-    and ``documents/<id>.pdf``; creates ``root`` if needed.  Two generations
-    produce identical bytes.  The corpus is never written into the repository
-    by the harness (``statement_eval`` refuses in-repo fixtures); callers that
-    write it themselves are responsible for keeping it out of the repo.
+    The generalised generation loop behind :func:`generate_synthetic_corpus`
+    (Local AI Slice 3a): writes ``manifest.json``, ``labels/<id>.json``
+    (indent=2, sort_keys=True) and ``documents/<id>.pdf``; creates ``root`` if
+    needed.  Two generations of the same specs produce identical bytes.  The
+    corpus is never written into the repository by the harness
+    (``statement_eval`` refuses in-repo fixtures); callers that write it
+    themselves are responsible for keeping it out of the repo.
     """
     root = Path(root)
     (root / "documents").mkdir(parents=True, exist_ok=True)
     (root / "labels").mkdir(parents=True, exist_ok=True)
     manifest_documents: list[dict] = []
-    for spec in SYNTHETIC_SPECS:
+    for spec in specs:
         pdf_path = root / "documents" / f"{spec['id']}.pdf"
         _draw_document(spec, pdf_path)
         pdf_hash = _sha256_file(pdf_path)
@@ -1528,8 +1559,20 @@ def generate_synthetic_corpus(root) -> Corpus:
         manifest_documents.append(_manifest_document(spec, pdf_hash))
     manifest = {
         "schema_version": SCHEMA_VERSION,
-        "corpus_id": SYNTHETIC_CORPUS_ID,
+        "corpus_id": corpus_id,
         "documents": manifest_documents,
     }
     _write_json(root / "manifest.json", manifest)
     return load_corpus(root)
+
+
+def generate_synthetic_corpus(root) -> Corpus:
+    """Write the sixteen synthetic documents into ``root`` and return the corpus.
+
+    Delegates to :func:`generate_corpus` with :data:`SYNTHETIC_SPECS` and
+    :data:`SYNTHETIC_CORPUS_ID`; the output stays byte-identical (the pinned
+    digest test in ``test/test_statement_corpus.py``).  The corpus is never
+    written into the repository by the harness (``statement_eval`` refuses
+    in-repo fixtures).
+    """
+    return generate_corpus(root, SYNTHETIC_SPECS, SYNTHETIC_CORPUS_ID)

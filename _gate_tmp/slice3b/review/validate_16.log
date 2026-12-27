@@ -1,0 +1,18 @@
+﻿Corpus valid: cognifinance_statements_synthetic_v1 � 16 documents, digest 36c40f7e8409e44e04c6e49f35ff7953e6a8357688167c41e178c2c2fc4fcf12
+cibc_credit_clean: app=3 expected=3 ok
+cibc_credit_wrapped: app=3 expected=3 ok
+tangerine_bank_clean: app=3 expected=3 ok
+tangerine_bank_wrapped: app=3 expected=3 ok
+tangerine_credit_total: app=3 expected=3 ok
+generic_bank_columns: app=4 expected=4 ok
+generic_bank_multipage: app=8 expected=8 ok
+generic_bank_large: app=350 expected=350 ok
+generic_bank_jitter: app=4 expected=4 ok
+european_comma_bank: app=4 expected=4 ok
+cr_dr_bank: app=3 expected=3 ok
+generic_credit_card_columns: app=3 expected=3 ok
+generic_credit_card_mismatch: app=3 expected=3 ok
+generic_credit_card_cibc_payee: app=3 expected=3 ok
+headerless_ambiguous: app=3 expected=3 ok
+scanned_empty: app=0 expected=0 ok
+census 16/16 ok

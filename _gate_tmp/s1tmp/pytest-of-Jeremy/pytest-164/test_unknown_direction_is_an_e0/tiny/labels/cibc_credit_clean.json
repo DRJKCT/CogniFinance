@@ -1,0 +1,37 @@
+{
+  "closing_balance": null,
+  "document_id": "cibc_credit_clean",
+  "expected_candidates": 3,
+  "opening_balance": null,
+  "oracle": "none",
+  "rows": [
+    {
+      "amount": "20.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "11-05",
+      "description": "COFFEE",
+      "direction": "sideways",
+      "index": 0
+    },
+    {
+      "amount": "45.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "11-08",
+      "description": "GROCERY",
+      "direction": "outflow",
+      "index": 1
+    },
+    {
+      "amount": "30.00",
+      "balance": null,
+      "contra_account": "Credit Card",
+      "date": "11-12",
+      "description": "TRANSIT",
+      "direction": "outflow",
+      "index": 2
+    }
+  ],
+  "schema_version": 1
+}

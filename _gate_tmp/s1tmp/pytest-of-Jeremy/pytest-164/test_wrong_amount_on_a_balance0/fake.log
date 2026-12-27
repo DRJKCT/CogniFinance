@@ -1,0 +1,3 @@
+{"event": "serve", "mode": "wrong_amount", "pid": 15316, "port": 56904}
+{"event": "models"}
+{"event": "chat", "lines": 11, "mode": "wrong_amount", "prompt_chars": 378, "response_format": true}

@@ -1,0 +1,357 @@
+PDF Import: challenge_headerless_bank.pdf failed: Unrecognised statement layout. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1182, in parse
+    raise UnsupportedStatementError(
+        LAYOUT_UNRESOLVED_MESSAGE, code="LAYOUT_UNRESOLVED")
+parser_integration.UnsupportedStatementError: Unrecognised statement layout. The PDF was not imported.
+PDF Import: challenge_headerless_card.pdf failed: Unrecognised statement layout. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1182, in parse
+    raise UnsupportedStatementError(
+        LAYOUT_UNRESOLVED_MESSAGE, code="LAYOUT_UNRESOLVED")
+parser_integration.UnsupportedStatementError: Unrecognised statement layout. The PDF was not imported.
+PDF Import: challenge_odd_headers.pdf failed: Unrecognised statement layout. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1182, in parse
+    raise UnsupportedStatementError(
+        LAYOUT_UNRESOLVED_MESSAGE, code="LAYOUT_UNRESOLVED")
+parser_integration.UnsupportedStatementError: Unrecognised statement layout. The PDF was not imported.
+PDF Import: challenge_wrapped_card.pdf failed: Unrecognised statement layout. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1182, in parse
+    raise UnsupportedStatementError(
+        LAYOUT_UNRESOLVED_MESSAGE, code="LAYOUT_UNRESOLVED")
+parser_integration.UnsupportedStatementError: Unrecognised statement layout. The PDF was not imported.
+PDF Import: challenge_cr_dr_bank.pdf failed: Unrecognised statement layout. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1182, in parse
+    raise UnsupportedStatementError(
+        LAYOUT_UNRESOLVED_MESSAGE, code="LAYOUT_UNRESOLVED")
+parser_integration.UnsupportedStatementError: Unrecognised statement layout. The PDF was not imported.
+PDF Import: challenge_expected_abstain.pdf failed: Unrecognised statement layout. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1182, in parse
+    raise UnsupportedStatementError(
+        LAYOUT_UNRESOLVED_MESSAGE, code="LAYOUT_UNRESOLVED")
+parser_integration.UnsupportedStatementError: Unrecognised statement layout. The PDF was not imported.
+PDF Import: challenge_headerless_bank.pdf failed: The local model used too much memory and was stopped. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 289, in parse
+    rows, diagnostics = model_extract.extract_with_model(
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        path, ledger, runtime, bank=bank,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        statement_type=statement_type, cancel=self._cancel,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        notify=self._notify)
+        ^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_extract.py", line 914, in extract_with_model
+    reply = chat(user_prompt)
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_extract.py", line 876, in chat
+    return runtime.chat(SYSTEM_PROMPT, message, int(max_output_tokens))
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_runtime.py", line 1148, in chat
+    self.start()
+    ~~~~~~~~~~^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_runtime.py", line 1066, in start
+    raise ModelFailure(
+        "MODEL_MEMORY",
+        "memory ceiling exceeded while loading the local model")
+model_runtime.ModelFailure: The local model used too much memory and was stopped. The PDF was not imported.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1174, in parse
+    model_rows, model_diagnostics = self._model_source.parse(
+                                    ~~~~~~~~~~~~~~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 308, in parse
+    raise UnsupportedStatementError(message, code=error.code) from error
+parser_integration.UnsupportedStatementError: The local model used too much memory and was stopped. The PDF was not imported.
+PDF Import: challenge_headerless_card.pdf failed: The local model used too much memory and was stopped. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 289, in parse
+    rows, diagnostics = model_extract.extract_with_model(
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        path, ledger, runtime, bank=bank,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        statement_type=statement_type, cancel=self._cancel,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        notify=self._notify)
+        ^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_extract.py", line 914, in extract_with_model
+    reply = chat(user_prompt)
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_extract.py", line 876, in chat
+    return runtime.chat(SYSTEM_PROMPT, message, int(max_output_tokens))
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_runtime.py", line 1148, in chat
+    self.start()
+    ~~~~~~~~~~^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_runtime.py", line 1066, in start
+    raise ModelFailure(
+        "MODEL_MEMORY",
+        "memory ceiling exceeded while loading the local model")
+model_runtime.ModelFailure: The local model used too much memory and was stopped. The PDF was not imported.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1174, in parse
+    model_rows, model_diagnostics = self._model_source.parse(
+                                    ~~~~~~~~~~~~~~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 308, in parse
+    raise UnsupportedStatementError(message, code=error.code) from error
+parser_integration.UnsupportedStatementError: The local model used too much memory and was stopped. The PDF was not imported.
+PDF Import: challenge_odd_headers.pdf failed: The local model is not available. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1174, in parse
+    model_rows, model_diagnostics = self._model_source.parse(
+                                    ~~~~~~~~~~~~~~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 279, in parse
+    raise UnsupportedStatementError(
+        MODEL_MESSAGES["MODEL_UNAVAILABLE"],
+        code="MODEL_UNAVAILABLE")
+parser_integration.UnsupportedStatementError: The local model is not available. The PDF was not imported.
+PDF Import: challenge_wrapped_card.pdf failed: The local model is not available. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1174, in parse
+    model_rows, model_diagnostics = self._model_source.parse(
+                                    ~~~~~~~~~~~~~~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 279, in parse
+    raise UnsupportedStatementError(
+        MODEL_MESSAGES["MODEL_UNAVAILABLE"],
+        code="MODEL_UNAVAILABLE")
+parser_integration.UnsupportedStatementError: The local model is not available. The PDF was not imported.
+PDF Import: challenge_cr_dr_bank.pdf failed: The local model is not available. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1174, in parse
+    model_rows, model_diagnostics = self._model_source.parse(
+                                    ~~~~~~~~~~~~~~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 279, in parse
+    raise UnsupportedStatementError(
+        MODEL_MESSAGES["MODEL_UNAVAILABLE"],
+        code="MODEL_UNAVAILABLE")
+parser_integration.UnsupportedStatementError: The local model is not available. The PDF was not imported.
+PDF Import: challenge_expected_abstain.pdf failed: The local model is not available. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1174, in parse
+    model_rows, model_diagnostics = self._model_source.parse(
+                                    ~~~~~~~~~~~~~~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 279, in parse
+    raise UnsupportedStatementError(
+        MODEL_MESSAGES["MODEL_UNAVAILABLE"],
+        code="MODEL_UNAVAILABLE")
+parser_integration.UnsupportedStatementError: The local model is not available. The PDF was not imported.
+PDF Import: challenge_headerless_bank.pdf failed: The local model used too much memory and was stopped. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 289, in parse
+    rows, diagnostics = model_extract.extract_with_model(
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        path, ledger, runtime, bank=bank,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        statement_type=statement_type, cancel=self._cancel,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        notify=self._notify)
+        ^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_extract.py", line 914, in extract_with_model
+    reply = chat(user_prompt)
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_extract.py", line 876, in chat
+    return runtime.chat(SYSTEM_PROMPT, message, int(max_output_tokens))
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_runtime.py", line 1148, in chat
+    self.start()
+    ~~~~~~~~~~^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_runtime.py", line 1066, in start
+    raise ModelFailure(
+        "MODEL_MEMORY",
+        "memory ceiling exceeded while loading the local model")
+model_runtime.ModelFailure: The local model used too much memory and was stopped. The PDF was not imported.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 308, in parse
+    raise UnsupportedStatementError(message, code=error.code) from error
+parser_integration.UnsupportedStatementError: The local model used too much memory and was stopped. The PDF was not imported.
+PDF Import: challenge_headerless_card.pdf failed: The local model used too much memory and was stopped. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 289, in parse
+    rows, diagnostics = model_extract.extract_with_model(
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        path, ledger, runtime, bank=bank,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        statement_type=statement_type, cancel=self._cancel,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        notify=self._notify)
+        ^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_extract.py", line 914, in extract_with_model
+    reply = chat(user_prompt)
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_extract.py", line 876, in chat
+    return runtime.chat(SYSTEM_PROMPT, message, int(max_output_tokens))
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_runtime.py", line 1148, in chat
+    self.start()
+    ~~~~~~~~~~^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_runtime.py", line 1066, in start
+    raise ModelFailure(
+        "MODEL_MEMORY",
+        "memory ceiling exceeded while loading the local model")
+model_runtime.ModelFailure: The local model used too much memory and was stopped. The PDF was not imported.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 308, in parse
+    raise UnsupportedStatementError(message, code=error.code) from error
+parser_integration.UnsupportedStatementError: The local model used too much memory and was stopped. The PDF was not imported.
+PDF Import: challenge_odd_headers.pdf failed: The local model is not available. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 279, in parse
+    raise UnsupportedStatementError(
+        MODEL_MESSAGES["MODEL_UNAVAILABLE"],
+        code="MODEL_UNAVAILABLE")
+parser_integration.UnsupportedStatementError: The local model is not available. The PDF was not imported.
+PDF Import: challenge_wrapped_card.pdf failed: The local model is not available. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 279, in parse
+    raise UnsupportedStatementError(
+        MODEL_MESSAGES["MODEL_UNAVAILABLE"],
+        code="MODEL_UNAVAILABLE")
+parser_integration.UnsupportedStatementError: The local model is not available. The PDF was not imported.
+PDF Import: challenge_cr_dr_bank.pdf failed: The local model is not available. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 279, in parse
+    raise UnsupportedStatementError(
+        MODEL_MESSAGES["MODEL_UNAVAILABLE"],
+        code="MODEL_UNAVAILABLE")
+parser_integration.UnsupportedStatementError: The local model is not available. The PDF was not imported.
+PDF Import: challenge_expected_abstain.pdf failed: The local model is not available. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 279, in parse
+    raise UnsupportedStatementError(
+        MODEL_MESSAGES["MODEL_UNAVAILABLE"],
+        code="MODEL_UNAVAILABLE")
+parser_integration.UnsupportedStatementError: The local model is not available. The PDF was not imported.
+Statement measurement report — corpus cognifinance_statements_challenge_v1 (digest 789d633ac00866b1f8e3141d42bbdc271b30dce50a8e3072c7559bd9f954b9b4)
+6 documents: 5 expected rows, 1 expected abstain
+templates digest: fb60415d7833a73d69d7e90a9e43c966d5cedf8bfdb533dff70a3c83ba065fb1; tools: reportlab 5.0.1, pdfplumber 0.11.10
+
+Producer summary
+Producer    Attempted  Label  Extracted  Paired  Correct  Recall  Precision  RowAcc  SilentWrong  SilentDocs  Flagged  AbstainOK  AbstainUnexp  AbstainMissing  CensusOK  CensusUnknown  OracleChecked  OracleMismatch  Ready  Unverified  CannotPost
+----------  ---------  -----  ---------  ------  -------  ------  ---------  ------  -----------  ----------  -------  ---------  ------------  --------------  --------  -------------  -------------  --------------  -----  ----------  ----------
+auto        0          0      0          0       0        null    null       null    0            0           0        1          5             0               0         0              0              0               0      0           0
+model       0          0      0          0       0        null    null       null    0            0           0        1          5             0               0         0              0              0               0      0           0
+model_only  0          0      0          0       0        null    null       null    0            0           0        1          5             0               0         0              0              0               0      0           0
+
+auto: failure counts: LAYOUT_UNRESOLVED=6; missed-row causes: none
+auto: latency total 447.98 ms, max 98.55 ms, large doc 98.55 ms; peak Python memory 2.07 MB
+model: failure counts: MODEL_MEMORY=2, MODEL_UNAVAILABLE=4; missed-row causes: none
+model: latency total 12047.29 ms, max 7781.96 ms, large doc 7781.96 ms; peak Python memory 3.54 MB
+model_only: failure counts: MODEL_MEMORY=2, MODEL_UNAVAILABLE=4; missed-row causes: none
+model_only: latency total 8240.93 ms, max 4391.04 ms, large doc 4391.04 ms; peak Python memory 0.80 MB
+Bar: pass=null (the challenge corpus is the model decision set)
+Model decision: evaluated=true, decisive=false, status=fail, pass=false
+Wrote JSON report: C:\Users\Jeremy\Project\CogniFinance_working\_gate_tmp\slice3c\diag\variants\report_none_c24k.json
+Wrote Markdown report: C:\Users\Jeremy\Project\CogniFinance_working\_gate_tmp\slice3c\diag\variants\report_none_c24k.md

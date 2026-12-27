@@ -1,0 +1,26 @@
+{
+  "corpus_id": "real_auto_resolved_v1",
+  "documents": [
+    {
+      "bank": null,
+      "currency": "CAD",
+      "expected_outcome": "rows",
+      "file": "documents/generic_bank_columns.pdf",
+      "id": "generic_bank_columns",
+      "labels": "labels/generic_bank_columns.json",
+      "layout": "generic_bank_columns",
+      "locale": "en-CA",
+      "pages": 1,
+      "sha256": "df4f35e4ba14b50ea74d0eed164cdfe6d4e3809d83a1879011755216aae4c6ce",
+      "statement_type": "bank",
+      "synthetic": false,
+      "tags": [
+        "generic",
+        "bank",
+        "balance_chain"
+      ],
+      "truth_rows": 4
+    }
+  ],
+  "schema_version": 1
+}

@@ -1,0 +1,3 @@
+{"event": "serve", "mode": "hog", "pid": 26568, "port": 64566}
+{"event": "models"}
+{"event": "chat", "lines": 11, "mode": "hog", "prompt_chars": 378, "response_format": true}

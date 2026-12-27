@@ -50,6 +50,23 @@ TAX_TEMPLATES_DIR = BASE_DIR / "TaxTemplates"
 #: file's directory otherwise.  Used only for data bundled into the app; the
 #: per-user data directories above stay under BASE_DIR.
 APP_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+#: The app/repository root used by the privacy refusals (Local AI Slice 3a,
+#: D10): one value, the frozen-aware ``APP_ROOT`` -- no second ``__file__``
+#: root.  The local-model config, weights and manifest must stay outside it.
+PROJECT_ROOT = APP_ROOT
+
+
+def inside_project(path, root=None) -> bool:
+    """True when ``path`` resolves inside the project root.
+
+    ``root`` defaults to :data:`PROJECT_ROOT` (read at call time, so tests and
+    the harness can monkeypatch it).  Both sides are resolved with
+    :meth:`pathlib.Path.resolve`, following symlinks, exactly as the harness's
+    privacy check always has; a path equal to the root counts as inside.
+    """
+    resolved = Path(path).expanduser().resolve()
+    root_path = Path(root if root is not None else PROJECT_ROOT).expanduser().resolve()
+    return resolved == root_path or root_path in resolved.parents
 
 
 def statement_templates_dir(app_root=None) -> Path:
@@ -84,6 +101,10 @@ BACKUP_STATUS_PATH = STATE_DIR / "backup_status.json"
 UI_CONFIG_PATH = STATE_DIR / "ui_config.json"
 # Pre-write import worksheet run log: one JSON line per terminal outcome.
 IMPORT_RUN_LOG_PATH = STATE_DIR / "import_runs.jsonl"
+# Local model extraction (experiment): absent by default; a config resolving
+# inside PROJECT_ROOT is refused (disabled).  Read through the module attribute
+# at call time so tests and the harness can monkeypatch it (D11).
+LOCAL_AI_CONFIG_PATH = STATE_DIR / "local_ai.json"
 
 # ---------------------------------------------------------------------------
 # Security (all live in .SecurityBackup/)

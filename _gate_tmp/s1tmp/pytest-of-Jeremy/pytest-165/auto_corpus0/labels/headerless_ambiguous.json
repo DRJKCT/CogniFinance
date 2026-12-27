@@ -1,0 +1,37 @@
+{
+  "closing_balance": null,
+  "document_id": "headerless_ambiguous",
+  "expected_candidates": 3,
+  "opening_balance": null,
+  "oracle": "none",
+  "rows": [
+    {
+      "amount": "-20.00",
+      "balance": "980.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-05",
+      "description": "COFFEE SHOP",
+      "direction": "outflow",
+      "index": 0
+    },
+    {
+      "amount": "-45.00",
+      "balance": "935.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-08",
+      "description": "GROCERY STORE",
+      "direction": "outflow",
+      "index": 1
+    },
+    {
+      "amount": "30.00",
+      "balance": "965.00",
+      "contra_account": "Checking Account",
+      "date": "2025-11-12",
+      "description": "PAYROLL DEPOSIT",
+      "direction": "inflow",
+      "index": 2
+    }
+  ],
+  "schema_version": 1
+}

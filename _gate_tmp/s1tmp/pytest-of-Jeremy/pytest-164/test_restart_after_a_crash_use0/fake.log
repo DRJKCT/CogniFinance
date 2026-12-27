@@ -1,0 +1,6 @@
+{"event": "serve", "mode": "crash_once", "pid": 6772, "port": 50269}
+{"event": "models"}
+{"event": "chat", "lines": 0, "mode": "crash_once", "prompt_chars": 1, "response_format": true}
+{"event": "serve", "mode": "crash_once", "pid": 10800, "port": 50273}
+{"event": "models"}
+{"event": "chat", "lines": 0, "mode": "crash_once", "prompt_chars": 1, "response_format": true}

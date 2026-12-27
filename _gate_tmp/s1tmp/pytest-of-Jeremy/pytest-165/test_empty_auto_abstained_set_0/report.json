@@ -1,0 +1,601 @@
+{
+  "schema_version": 1,
+  "evaluator": "statement_eval/1",
+  "corpus": {
+    "id": "real_auto_resolved_v1",
+    "digest": "0ff7273ce2dab474636d8db31a28de5456f15f8b2e814ef4360cc369a81ee153",
+    "documents": [
+      {
+        "id": "generic_bank_columns",
+        "layout": "generic_bank_columns",
+        "expected_outcome": "rows"
+      }
+    ],
+    "expected_abstain_docs": 0,
+    "expected_rows_docs": 1
+  },
+  "tools": {
+    "reportlab": "5.0.1",
+    "pdfplumber": "0.11.10"
+  },
+  "templates_digest": "fb60415d7833a73d69d7e90a9e43c966d5cedf8bfdb533dff70a3c83ba065fb1",
+  "producers": {
+    "auto": {
+      "summary": {
+        "documents": 1,
+        "expected_abstain_docs": 0,
+        "expected_rows_docs": 1,
+        "attempted_docs": 1,
+        "abstained_docs": 0,
+        "label_rows": 4,
+        "extracted_rows": 4,
+        "paired": 4,
+        "missed": 0,
+        "extra": 0,
+        "correct_rows": 4,
+        "recall": 1.0,
+        "precision": 1.0,
+        "f1": 1.0,
+        "row_accuracy": 1.0,
+        "row_accuracy_min_doc": 1.0,
+        "silent_wrong_rows": 0,
+        "silent_wrong_docs": 0,
+        "silent_wrong_rate": 0.0,
+        "flagged_wrong_rows": 0,
+        "abstention_ok": 0,
+        "abstention_unexpected": 0,
+        "abstention_missing": 0,
+        "census_ok": 1,
+        "census_mismatch": 0,
+        "census_unknown": 0,
+        "oracle_checked": 1,
+        "oracle_mismatch": 0,
+        "state_counts": {
+          "Ready": 4,
+          "Unverified": 0,
+          "Needs a check": 0,
+          "Cannot post": 0,
+          "Already imported": 0,
+          "Possible match": 0
+        },
+        "failure_counts": {},
+        "cause_counts": {},
+        "latency_ms": {
+          "total": 113.09,
+          "median": 113.09,
+          "max": 113.09,
+          "large_doc": 113.09
+        },
+        "peak_python_mb": {
+          "max": 0.87
+        }
+      },
+      "documents": {
+        "generic_bank_columns": {
+          "id": "generic_bank_columns",
+          "layout": "generic_bank_columns",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "rows",
+          "failure_code": null,
+          "producer": "template:generic_bank_columns",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "balance_chain",
+          "label_rows": 4,
+          "extracted_rows": 4,
+          "paired": 4,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 4,
+          "recall": 1.0,
+          "precision": 1.0,
+          "row_accuracy": 1.0,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": 0.0,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 4,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 4,
+            "reported": 4,
+            "rows_parsed": 4,
+            "shortfall": 0,
+            "status": "ok"
+          },
+          "latency_ms": 113.09,
+          "peak_python_mb": 0.87,
+          "codes": {},
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        }
+      }
+    },
+    "model": {
+      "summary": {
+        "documents": 1,
+        "expected_abstain_docs": 0,
+        "expected_rows_docs": 1,
+        "attempted_docs": 1,
+        "abstained_docs": 0,
+        "label_rows": 4,
+        "extracted_rows": 4,
+        "paired": 4,
+        "missed": 0,
+        "extra": 0,
+        "correct_rows": 4,
+        "recall": 1.0,
+        "precision": 1.0,
+        "f1": 1.0,
+        "row_accuracy": 1.0,
+        "row_accuracy_min_doc": 1.0,
+        "silent_wrong_rows": 0,
+        "silent_wrong_docs": 0,
+        "silent_wrong_rate": 0.0,
+        "flagged_wrong_rows": 0,
+        "abstention_ok": 0,
+        "abstention_unexpected": 0,
+        "abstention_missing": 0,
+        "census_ok": 1,
+        "census_mismatch": 0,
+        "census_unknown": 0,
+        "oracle_checked": 1,
+        "oracle_mismatch": 0,
+        "state_counts": {
+          "Ready": 4,
+          "Unverified": 0,
+          "Needs a check": 0,
+          "Cannot post": 0,
+          "Already imported": 0,
+          "Possible match": 0
+        },
+        "failure_counts": {},
+        "cause_counts": {},
+        "latency_ms": {
+          "total": 97.77,
+          "median": 97.77,
+          "max": 97.77,
+          "large_doc": 97.77
+        },
+        "peak_python_mb": {
+          "max": 0.88
+        }
+      },
+      "documents": {
+        "generic_bank_columns": {
+          "id": "generic_bank_columns",
+          "layout": "generic_bank_columns",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "rows",
+          "failure_code": null,
+          "producer": "template:generic_bank_columns",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "balance_chain",
+          "label_rows": 4,
+          "extracted_rows": 4,
+          "paired": 4,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 4,
+          "recall": 1.0,
+          "precision": 1.0,
+          "row_accuracy": 1.0,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": 0.0,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 4,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 4,
+            "reported": 4,
+            "rows_parsed": 4,
+            "shortfall": 0,
+            "status": "ok"
+          },
+          "latency_ms": 97.77,
+          "peak_python_mb": 0.88,
+          "codes": {},
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        }
+      }
+    },
+    "model_only": {
+      "summary": {
+        "documents": 1,
+        "expected_abstain_docs": 0,
+        "expected_rows_docs": 1,
+        "attempted_docs": 1,
+        "abstained_docs": 0,
+        "label_rows": 4,
+        "extracted_rows": 4,
+        "paired": 4,
+        "missed": 0,
+        "extra": 0,
+        "correct_rows": 4,
+        "recall": 1.0,
+        "precision": 1.0,
+        "f1": 1.0,
+        "row_accuracy": 1.0,
+        "row_accuracy_min_doc": 1.0,
+        "silent_wrong_rows": 0,
+        "silent_wrong_docs": 0,
+        "silent_wrong_rate": 0.0,
+        "flagged_wrong_rows": 0,
+        "abstention_ok": 0,
+        "abstention_unexpected": 0,
+        "abstention_missing": 0,
+        "census_ok": 1,
+        "census_mismatch": 0,
+        "census_unknown": 0,
+        "oracle_checked": 1,
+        "oracle_mismatch": 0,
+        "state_counts": {
+          "Ready": 4,
+          "Unverified": 0,
+          "Needs a check": 0,
+          "Cannot post": 0,
+          "Already imported": 0,
+          "Possible match": 0
+        },
+        "failure_counts": {},
+        "cause_counts": {},
+        "latency_ms": {
+          "total": 1058.01,
+          "median": 1058.01,
+          "max": 1058.01,
+          "large_doc": 1058.01
+        },
+        "peak_python_mb": {
+          "max": 1.52
+        }
+      },
+      "documents": {
+        "generic_bank_columns": {
+          "id": "generic_bank_columns",
+          "layout": "generic_bank_columns",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "rows",
+          "failure_code": null,
+          "producer": "model",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "balance_chain",
+          "label_rows": 4,
+          "extracted_rows": 4,
+          "paired": 4,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 4,
+          "recall": 1.0,
+          "precision": 1.0,
+          "row_accuracy": 1.0,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": 0.0,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 4,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 4,
+            "reported": 4,
+            "rows_parsed": 4,
+            "shortfall": 0,
+            "status": "ok"
+          },
+          "latency_ms": 1058.01,
+          "peak_python_mb": 1.52,
+          "codes": {},
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        }
+      }
+    }
+  },
+  "bar": {
+    "applies_to": [
+      "template",
+      "positional",
+      "auto"
+    ],
+    "thresholds": {
+      "silent_wrong_rows": 0,
+      "silent_wrong_docs": 0,
+      "row_accuracy_min_doc": 0.95,
+      "recall": 0.98,
+      "precision": 0.98,
+      "abstention_unexpected": 0,
+      "abstention_missing": 0,
+      "abstention_ok": "expected_abstain_docs",
+      "state_counts": {
+        "Ready": 376,
+        "Unverified": 18,
+        "Cannot post": 3
+      },
+      "forbidden_codes": [
+        "CENSUS_MISMATCH",
+        "ORACLE_MISMATCH",
+        "CURRENCY_MISMATCH",
+        "PARSE_ERROR"
+      ]
+    },
+    "producers": {
+      "auto": {
+        "checks": {
+          "silent_wrong_rows": {
+            "value": 0,
+            "threshold": 0,
+            "pass": true
+          },
+          "silent_wrong_docs": {
+            "value": 0,
+            "threshold": 0,
+            "pass": true
+          },
+          "row_accuracy_min_doc": {
+            "value": 1.0,
+            "threshold": 0.95,
+            "pass": true
+          },
+          "recall": {
+            "value": 1.0,
+            "threshold": 0.98,
+            "pass": true
+          },
+          "precision": {
+            "value": 1.0,
+            "threshold": 0.98,
+            "pass": true
+          },
+          "abstention_unexpected": {
+            "value": 0,
+            "threshold": 0,
+            "pass": true
+          },
+          "abstention_missing": {
+            "value": 0,
+            "threshold": 0,
+            "pass": true
+          },
+          "abstention_ok": {
+            "value": 0,
+            "threshold": "expected_abstain_docs",
+            "pass": true
+          },
+          "state_counts": {
+            "value": {
+              "Ready": 4,
+              "Unverified": 0,
+              "Needs a check": 0,
+              "Cannot post": 0,
+              "Already imported": 0,
+              "Possible match": 0
+            },
+            "threshold": {
+              "Ready": 376,
+              "Unverified": 18,
+              "Cannot post": 3
+            },
+            "pass": false
+          },
+          "forbidden_codes": {
+            "value": [],
+            "threshold": [
+              "CENSUS_MISMATCH",
+              "ORACLE_MISMATCH",
+              "CURRENCY_MISMATCH",
+              "PARSE_ERROR"
+            ],
+            "pass": true
+          }
+        },
+        "pass": false
+      }
+    },
+    "pass": false
+  },
+  "model": {
+    "evaluated": true,
+    "decisive": true,
+    "corpus_id": "real_auto_resolved_v1",
+    "model": {
+      "id": "fake-model",
+      "manifest_sha256": "3ae63d501d854aba83a720676cb49642c6fc2b8c55d070f7cef27ebb5a264024",
+      "prompt_version": "2"
+    },
+    "census": {
+      "checked": 1,
+      "ok": 1,
+      "mismatched": 0
+    },
+    "checks": [
+      {
+        "check": "silent_wrong_rows",
+        "value": 0,
+        "threshold": 0,
+        "pass": true
+      },
+      {
+        "check": "row_accuracy",
+        "value": 1.0,
+        "threshold": 0.95,
+        "pass": true
+      },
+      {
+        "check": "abstention_unexpected",
+        "value": 0,
+        "threshold": 0,
+        "pass": true
+      },
+      {
+        "check": "abstention_ok",
+        "value": 0,
+        "threshold": 0,
+        "pass": true
+      },
+      {
+        "check": "failed_expected_abstain",
+        "value": 0,
+        "threshold": 0,
+        "pass": true
+      },
+      {
+        "check": "shortfall",
+        "value": {
+          "total": 0,
+          "balance_chain": 0
+        },
+        "threshold": {
+          "budget": 0,
+          "balance_chain": 0
+        },
+        "pass": true
+      },
+      {
+        "check": "cannot_post",
+        "value": 0,
+        "threshold": 0,
+        "pass": true
+      },
+      {
+        "check": "balance_mismatches",
+        "value": 0,
+        "threshold": 0,
+        "pass": true
+      },
+      {
+        "check": "forbidden_codes",
+        "value": [],
+        "threshold": [
+          "ORACLE_MISMATCH",
+          "CURRENCY_MISMATCH",
+          "PARSE_ERROR"
+        ],
+        "pass": true
+      },
+      {
+        "check": "max_chat_s",
+        "value": null,
+        "threshold": 300,
+        "pass": true
+      },
+      {
+        "check": "cold_start_s",
+        "value": null,
+        "threshold": 90,
+        "pass": true
+      },
+      {
+        "check": "memory",
+        "value": {
+          "peak_total_mb": null,
+          "memory_kills": 0
+        },
+        "threshold": {
+          "ceiling_mb": 8192,
+          "memory_kills": 0
+        },
+        "pass": true
+      },
+      {
+        "check": "value",
+        "value": {
+          "expected_rows_docs": 1,
+          "expected_rows_docs_resolved": 1,
+          "auto_abstained_expected_rows_docs": 0,
+          "model_resolved_docs": 0
+        },
+        "threshold": {
+          "auto_abstained_expected_rows_docs": ">= 1",
+          "model_resolved_docs": ">= 1"
+        },
+        "pass": false
+      }
+    ],
+    "latency": {
+      "median_chat_s": null,
+      "max_chat_s": null,
+      "budget_s": 300,
+      "cold_start_s": null
+    },
+    "memory": {
+      "peak_total_mb": null,
+      "peak_commit_mb": null,
+      "peak_working_set_mb": null,
+      "ceiling_mb": 8192,
+      "interval_s": 0.2,
+      "gpu_vram": "not measured"
+    },
+    "value": {
+      "expected_rows_docs": 1,
+      "expected_rows_docs_resolved": 1,
+      "auto_abstained_expected_rows_docs": 0,
+      "model_resolved_docs": 0,
+      "partial_geometry_docs": 0
+    },
+    "reported": {
+      "silent_wrong_docs": 0,
+      "recall": 1.0,
+      "precision": 1.0,
+      "balance_mismatches": 0
+    },
+    "status": "inconclusive",
+    "reason": "corpus has no geometry-abstained readable document",
+    "pass": null
+  },
+  "taxonomy": {
+    "row_codes": [
+      "MISSED_ROW",
+      "EXTRA_ROW",
+      "DATE_MISMATCH",
+      "AMOUNT_MISMATCH",
+      "AMOUNT_SIGN",
+      "DESCRIPTION_MISMATCH",
+      "DESCRIPTION_TRUNCATED",
+      "DIRECTION_MISMATCH",
+      "CONTRA_MISMATCH",
+      "CURRENCY_MISMATCH"
+    ],
+    "document_codes": [
+      "UNSUPPORTED_FORMAT",
+      "LAYOUT_UNRESOLVED",
+      "NO_TEXT_LAYER",
+      "PARSE_ERROR",
+      "CENSUS_MISMATCH",
+      "ORACLE_MISMATCH",
+      "CURRENCY_MISMATCH"
+    ],
+    "causes": [
+      "WRAPPED_DESCRIPTION",
+      "DATE_FORMAT",
+      "AMOUNT_FORMAT",
+      "UNSUPPORTED_CREDIT_ROW",
+      "UNMATCHED_LINES",
+      "NO_ROWS",
+      "OTHER"
+    ]
+  }
+}

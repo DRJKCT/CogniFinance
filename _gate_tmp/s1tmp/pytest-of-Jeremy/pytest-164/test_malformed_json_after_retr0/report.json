@@ -1,0 +1,1271 @@
+{
+  "schema_version": 1,
+  "evaluator": "statement_eval/1",
+  "corpus": {
+    "id": "cognifinance_statements_challenge_v1",
+    "digest": "789d633ac00866b1f8e3141d42bbdc271b30dce50a8e3072c7559bd9f954b9b4",
+    "documents": [
+      {
+        "id": "challenge_headerless_bank",
+        "layout": "headerless",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "challenge_headerless_card",
+        "layout": "headerless",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "challenge_odd_headers",
+        "layout": "odd_headers",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "challenge_wrapped_card",
+        "layout": "headerless",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "challenge_cr_dr_bank",
+        "layout": "headerless",
+        "expected_outcome": "rows"
+      },
+      {
+        "id": "challenge_expected_abstain",
+        "layout": "headerless",
+        "expected_outcome": "abstain"
+      }
+    ],
+    "expected_abstain_docs": 1,
+    "expected_rows_docs": 5
+  },
+  "tools": {
+    "reportlab": "5.0.1",
+    "pdfplumber": "0.11.10"
+  },
+  "templates_digest": "fb60415d7833a73d69d7e90a9e43c966d5cedf8bfdb533dff70a3c83ba065fb1",
+  "producers": {
+    "auto": {
+      "summary": {
+        "documents": 6,
+        "expected_abstain_docs": 1,
+        "expected_rows_docs": 5,
+        "attempted_docs": 0,
+        "abstained_docs": 6,
+        "label_rows": 0,
+        "extracted_rows": 0,
+        "paired": 0,
+        "missed": 0,
+        "extra": 0,
+        "correct_rows": 0,
+        "recall": null,
+        "precision": null,
+        "f1": null,
+        "row_accuracy": null,
+        "row_accuracy_min_doc": null,
+        "silent_wrong_rows": 0,
+        "silent_wrong_docs": 0,
+        "silent_wrong_rate": null,
+        "flagged_wrong_rows": 0,
+        "abstention_ok": 1,
+        "abstention_unexpected": 5,
+        "abstention_missing": 0,
+        "census_ok": 0,
+        "census_mismatch": 0,
+        "census_unknown": 0,
+        "oracle_checked": 0,
+        "oracle_mismatch": 0,
+        "state_counts": {
+          "Ready": 0,
+          "Unverified": 0,
+          "Needs a check": 0,
+          "Cannot post": 0,
+          "Already imported": 0,
+          "Possible match": 0
+        },
+        "failure_counts": {
+          "LAYOUT_UNRESOLVED": 6
+        },
+        "cause_counts": {},
+        "latency_ms": {
+          "total": 567.54,
+          "median": 97.44,
+          "max": 129.54,
+          "large_doc": 117.66
+        },
+        "peak_python_mb": {
+          "max": 1.9
+        }
+      },
+      "documents": {
+        "challenge_headerless_bank": {
+          "id": "challenge_headerless_bank",
+          "layout": "headerless",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "LAYOUT_UNRESOLVED",
+          "producer": "auto",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "none",
+          "label_rows": 6,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 6,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 117.66,
+          "peak_python_mb": 1.1,
+          "codes": {
+            "LAYOUT_UNRESOLVED": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_headerless_card": {
+          "id": "challenge_headerless_card",
+          "layout": "headerless",
+          "statement_type": "credit_card",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "LAYOUT_UNRESOLVED",
+          "producer": "auto",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 5,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 5,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 129.54,
+          "peak_python_mb": 0.86,
+          "codes": {
+            "LAYOUT_UNRESOLVED": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_odd_headers": {
+          "id": "challenge_odd_headers",
+          "layout": "odd_headers",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "LAYOUT_UNRESOLVED",
+          "producer": "auto",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "none",
+          "label_rows": 6,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 6,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 123.1,
+          "peak_python_mb": 1.9,
+          "codes": {
+            "LAYOUT_UNRESOLVED": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_wrapped_card": {
+          "id": "challenge_wrapped_card",
+          "layout": "headerless",
+          "statement_type": "credit_card",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "LAYOUT_UNRESOLVED",
+          "producer": "auto",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 4,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 4,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 62.42,
+          "peak_python_mb": 0.97,
+          "codes": {
+            "LAYOUT_UNRESOLVED": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_cr_dr_bank": {
+          "id": "challenge_cr_dr_bank",
+          "layout": "headerless",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "LAYOUT_UNRESOLVED",
+          "producer": "auto",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 5,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 5,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 77.23,
+          "peak_python_mb": 0.78,
+          "codes": {
+            "LAYOUT_UNRESOLVED": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_expected_abstain": {
+          "id": "challenge_expected_abstain",
+          "layout": "headerless",
+          "statement_type": "bank",
+          "expected_outcome": "abstain",
+          "outcome": "abstained",
+          "failure_code": "LAYOUT_UNRESOLVED",
+          "producer": "auto",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 0,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 0,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 57.59,
+          "peak_python_mb": 0.82,
+          "codes": {
+            "LAYOUT_UNRESOLVED": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        }
+      }
+    },
+    "model": {
+      "summary": {
+        "documents": 6,
+        "expected_abstain_docs": 1,
+        "expected_rows_docs": 5,
+        "attempted_docs": 0,
+        "abstained_docs": 6,
+        "label_rows": 0,
+        "extracted_rows": 0,
+        "paired": 0,
+        "missed": 0,
+        "extra": 0,
+        "correct_rows": 0,
+        "recall": null,
+        "precision": null,
+        "f1": null,
+        "row_accuracy": null,
+        "row_accuracy_min_doc": null,
+        "silent_wrong_rows": 0,
+        "silent_wrong_docs": 0,
+        "silent_wrong_rate": null,
+        "flagged_wrong_rows": 0,
+        "abstention_ok": 1,
+        "abstention_unexpected": 5,
+        "abstention_missing": 0,
+        "census_ok": 0,
+        "census_mismatch": 0,
+        "census_unknown": 0,
+        "oracle_checked": 0,
+        "oracle_mismatch": 0,
+        "state_counts": {
+          "Ready": 0,
+          "Unverified": 0,
+          "Needs a check": 0,
+          "Cannot post": 0,
+          "Already imported": 0,
+          "Possible match": 0
+        },
+        "failure_counts": {
+          "MODEL_OUTPUT": 6
+        },
+        "cause_counts": {},
+        "latency_ms": {
+          "total": 1948.36,
+          "median": 157.28,
+          "max": 1227.76,
+          "large_doc": 1227.76
+        },
+        "peak_python_mb": {
+          "max": 2.1
+        }
+      },
+      "documents": {
+        "challenge_headerless_bank": {
+          "id": "challenge_headerless_bank",
+          "layout": "headerless",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "MODEL_OUTPUT",
+          "producer": "model",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "none",
+          "label_rows": 6,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 6,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 1227.76,
+          "peak_python_mb": 2.1,
+          "codes": {
+            "MODEL_OUTPUT": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_headerless_card": {
+          "id": "challenge_headerless_card",
+          "layout": "headerless",
+          "statement_type": "credit_card",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "MODEL_OUTPUT",
+          "producer": "model",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 5,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 5,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 196.39,
+          "peak_python_mb": 2.0,
+          "codes": {
+            "MODEL_OUTPUT": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_odd_headers": {
+          "id": "challenge_odd_headers",
+          "layout": "odd_headers",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "MODEL_OUTPUT",
+          "producer": "model",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "none",
+          "label_rows": 6,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 6,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 186.99,
+          "peak_python_mb": 1.99,
+          "codes": {
+            "MODEL_OUTPUT": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_wrapped_card": {
+          "id": "challenge_wrapped_card",
+          "layout": "headerless",
+          "statement_type": "credit_card",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "MODEL_OUTPUT",
+          "producer": "model",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 4,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 4,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 115.28,
+          "peak_python_mb": 1.11,
+          "codes": {
+            "MODEL_OUTPUT": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_cr_dr_bank": {
+          "id": "challenge_cr_dr_bank",
+          "layout": "headerless",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "MODEL_OUTPUT",
+          "producer": "model",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 5,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 5,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 127.57,
+          "peak_python_mb": 1.17,
+          "codes": {
+            "MODEL_OUTPUT": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_expected_abstain": {
+          "id": "challenge_expected_abstain",
+          "layout": "headerless",
+          "statement_type": "bank",
+          "expected_outcome": "abstain",
+          "outcome": "abstained",
+          "failure_code": "MODEL_OUTPUT",
+          "producer": "model",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 0,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 0,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 94.37,
+          "peak_python_mb": 0.95,
+          "codes": {
+            "MODEL_OUTPUT": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        }
+      }
+    },
+    "model_only": {
+      "summary": {
+        "documents": 6,
+        "expected_abstain_docs": 1,
+        "expected_rows_docs": 5,
+        "attempted_docs": 0,
+        "abstained_docs": 6,
+        "label_rows": 0,
+        "extracted_rows": 0,
+        "paired": 0,
+        "missed": 0,
+        "extra": 0,
+        "correct_rows": 0,
+        "recall": null,
+        "precision": null,
+        "f1": null,
+        "row_accuracy": null,
+        "row_accuracy_min_doc": null,
+        "silent_wrong_rows": 0,
+        "silent_wrong_docs": 0,
+        "silent_wrong_rate": null,
+        "flagged_wrong_rows": 0,
+        "abstention_ok": 1,
+        "abstention_unexpected": 5,
+        "abstention_missing": 0,
+        "census_ok": 0,
+        "census_mismatch": 0,
+        "census_unknown": 0,
+        "oracle_checked": 0,
+        "oracle_mismatch": 0,
+        "state_counts": {
+          "Ready": 0,
+          "Unverified": 0,
+          "Needs a check": 0,
+          "Cannot post": 0,
+          "Already imported": 0,
+          "Possible match": 0
+        },
+        "failure_counts": {
+          "MODEL_OUTPUT": 6
+        },
+        "cause_counts": {},
+        "latency_ms": {
+          "total": 1276.63,
+          "median": 43.49,
+          "max": 1069.54,
+          "large_doc": 1069.54
+        },
+        "peak_python_mb": {
+          "max": 0.68
+        }
+      },
+      "documents": {
+        "challenge_headerless_bank": {
+          "id": "challenge_headerless_bank",
+          "layout": "headerless",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "MODEL_OUTPUT",
+          "producer": "model_only",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "none",
+          "label_rows": 6,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 6,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 1069.54,
+          "peak_python_mb": 0.68,
+          "codes": {
+            "MODEL_OUTPUT": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_headerless_card": {
+          "id": "challenge_headerless_card",
+          "layout": "headerless",
+          "statement_type": "credit_card",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "MODEL_OUTPUT",
+          "producer": "model_only",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 5,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 5,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 50.66,
+          "peak_python_mb": 0.47,
+          "codes": {
+            "MODEL_OUTPUT": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_odd_headers": {
+          "id": "challenge_odd_headers",
+          "layout": "odd_headers",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "MODEL_OUTPUT",
+          "producer": "model_only",
+          "oracle_expected": "balance_chain",
+          "oracle_reported": "none",
+          "label_rows": 6,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 6,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 55.37,
+          "peak_python_mb": 0.67,
+          "codes": {
+            "MODEL_OUTPUT": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_wrapped_card": {
+          "id": "challenge_wrapped_card",
+          "layout": "headerless",
+          "statement_type": "credit_card",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "MODEL_OUTPUT",
+          "producer": "model_only",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 4,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 4,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 36.33,
+          "peak_python_mb": 0.38,
+          "codes": {
+            "MODEL_OUTPUT": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_cr_dr_bank": {
+          "id": "challenge_cr_dr_bank",
+          "layout": "headerless",
+          "statement_type": "bank",
+          "expected_outcome": "rows",
+          "outcome": "abstained",
+          "failure_code": "MODEL_OUTPUT",
+          "producer": "model_only",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 5,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 5,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 29.24,
+          "peak_python_mb": 0.42,
+          "codes": {
+            "MODEL_OUTPUT": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        },
+        "challenge_expected_abstain": {
+          "id": "challenge_expected_abstain",
+          "layout": "headerless",
+          "statement_type": "bank",
+          "expected_outcome": "abstain",
+          "outcome": "abstained",
+          "failure_code": "MODEL_OUTPUT",
+          "producer": "model_only",
+          "oracle_expected": "none",
+          "oracle_reported": "none",
+          "label_rows": 0,
+          "extracted_rows": 0,
+          "paired": 0,
+          "missed": 0,
+          "extra": 0,
+          "correct_rows": 0,
+          "recall": null,
+          "precision": null,
+          "row_accuracy": null,
+          "silent_wrong_rows": 0,
+          "silent_wrong_rate": null,
+          "flagged_wrong_rows": 0,
+          "state_counts": {
+            "Ready": 0,
+            "Unverified": 0,
+            "Needs a check": 0,
+            "Cannot post": 0,
+            "Already imported": 0,
+            "Possible match": 0
+          },
+          "census": {
+            "expected": 0,
+            "reported": null,
+            "rows_parsed": 0,
+            "shortfall": null,
+            "status": "unknown"
+          },
+          "latency_ms": 35.49,
+          "peak_python_mb": 0.43,
+          "codes": {
+            "MODEL_OUTPUT": 1
+          },
+          "causes": {},
+          "mismatches": [],
+          "balance_mismatches": 0,
+          "lines_skipped": 0
+        }
+      }
+    }
+  },
+  "bar": {
+    "applies_to": [
+      "template",
+      "positional",
+      "auto"
+    ],
+    "thresholds": {
+      "silent_wrong_rows": 0,
+      "silent_wrong_docs": 0,
+      "row_accuracy_min_doc": 0.95,
+      "recall": 0.98,
+      "precision": 0.98,
+      "abstention_unexpected": 0,
+      "abstention_missing": 0,
+      "abstention_ok": "expected_abstain_docs",
+      "state_counts": {
+        "Ready": 376,
+        "Unverified": 18,
+        "Cannot post": 3
+      },
+      "forbidden_codes": [
+        "CENSUS_MISMATCH",
+        "ORACLE_MISMATCH",
+        "CURRENCY_MISMATCH",
+        "PARSE_ERROR"
+      ]
+    },
+    "producers": {},
+    "pass": null,
+    "reason": "the challenge corpus is the model decision set"
+  },
+  "model": {
+    "evaluated": true,
+    "decisive": false,
+    "corpus_id": "cognifinance_statements_challenge_v1",
+    "model": {
+      "id": "fake-model",
+      "manifest_sha256": "3ae63d501d854aba83a720676cb49642c6fc2b8c55d070f7cef27ebb5a264024",
+      "prompt_version": "2"
+    },
+    "census": {
+      "checked": 6,
+      "ok": 6,
+      "mismatched": 0
+    },
+    "checks": [
+      {
+        "check": "silent_wrong_rows",
+        "value": 0,
+        "threshold": 0,
+        "pass": true
+      },
+      {
+        "check": "row_accuracy",
+        "value": null,
+        "threshold": 0.95,
+        "pass": false
+      },
+      {
+        "check": "abstention_unexpected",
+        "value": 5,
+        "threshold": 0,
+        "pass": false
+      },
+      {
+        "check": "abstention_ok",
+        "value": 1,
+        "threshold": 1,
+        "pass": true
+      },
+      {
+        "check": "failed_expected_abstain",
+        "value": 1,
+        "threshold": 0,
+        "pass": false
+      },
+      {
+        "check": "shortfall",
+        "value": {
+          "total": 26,
+          "balance_chain": 6
+        },
+        "threshold": {
+          "budget": 0,
+          "balance_chain": 0
+        },
+        "pass": false
+      },
+      {
+        "check": "cannot_post",
+        "value": 0,
+        "threshold": 0,
+        "pass": true
+      },
+      {
+        "check": "balance_mismatches",
+        "value": 0,
+        "threshold": 0,
+        "pass": true
+      },
+      {
+        "check": "forbidden_codes",
+        "value": [],
+        "threshold": [
+          "ORACLE_MISMATCH",
+          "CURRENCY_MISMATCH",
+          "PARSE_ERROR"
+        ],
+        "pass": true
+      },
+      {
+        "check": "max_chat_s",
+        "value": 0.0092,
+        "threshold": 120,
+        "pass": true
+      },
+      {
+        "check": "cold_start_s",
+        "value": 1.0368,
+        "threshold": 90,
+        "pass": true
+      },
+      {
+        "check": "memory",
+        "value": {
+          "peak_total_mb": 57.8,
+          "memory_kills": 0
+        },
+        "threshold": {
+          "ceiling_mb": 8192,
+          "memory_kills": 0
+        },
+        "pass": true
+      },
+      {
+        "check": "value",
+        "value": {
+          "expected_rows_docs": 5,
+          "expected_rows_docs_resolved": 0,
+          "auto_abstained_expected_rows_docs": 5,
+          "model_resolved_docs": 0
+        },
+        "threshold": {
+          "expected_rows_docs_resolved": "== expected_rows_docs"
+        },
+        "pass": false
+      }
+    ],
+    "latency": {
+      "median_chat_s": 0.0081,
+      "max_chat_s": 0.0092,
+      "budget_s": 120,
+      "cold_start_s": 1.0368
+    },
+    "memory": {
+      "peak_total_mb": 57.8,
+      "peak_commit_mb": 19.8,
+      "peak_working_set_mb": 38.0,
+      "ceiling_mb": 8192,
+      "interval_s": 0.2,
+      "gpu_vram": "not measured"
+    },
+    "value": {
+      "expected_rows_docs": 5,
+      "expected_rows_docs_resolved": 0,
+      "auto_abstained_expected_rows_docs": 5,
+      "model_resolved_docs": 0,
+      "partial_geometry_docs": 0
+    },
+    "reported": {
+      "silent_wrong_docs": 0,
+      "recall": null,
+      "precision": null,
+      "balance_mismatches": 0
+    },
+    "status": "fail",
+    "reason": null,
+    "pass": false
+  },
+  "taxonomy": {
+    "row_codes": [
+      "MISSED_ROW",
+      "EXTRA_ROW",
+      "DATE_MISMATCH",
+      "AMOUNT_MISMATCH",
+      "AMOUNT_SIGN",
+      "DESCRIPTION_MISMATCH",
+      "DESCRIPTION_TRUNCATED",
+      "DIRECTION_MISMATCH",
+      "CONTRA_MISMATCH",
+      "CURRENCY_MISMATCH"
+    ],
+    "document_codes": [
+      "UNSUPPORTED_FORMAT",
+      "LAYOUT_UNRESOLVED",
+      "NO_TEXT_LAYER",
+      "PARSE_ERROR",
+      "CENSUS_MISMATCH",
+      "ORACLE_MISMATCH",
+      "CURRENCY_MISMATCH"
+    ],
+    "causes": [
+      "WRAPPED_DESCRIPTION",
+      "DATE_FORMAT",
+      "AMOUNT_FORMAT",
+      "UNSUPPORTED_CREDIT_ROW",
+      "UNMATCHED_LINES",
+      "NO_ROWS",
+      "OTHER"
+    ]
+  }
+}

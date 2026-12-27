@@ -1,0 +1,8 @@
+﻿GREEN GATE START 2026-12-26 21:52:25
+files=493 tree_sha256=ce3d7ce522854fa24798c494a2920190ce73768ccf512de0dbbf8c90d188cde2
+manifest=C:\Users\Jeremy\Project\CogniFinance_working\_gate_tmp\slice3b\review\tree_fingerprint_before.txt
+gate1_green_gate exit=0 end=2026-12-26 22:01:20
+gate2_green_gate exit=0 end=2026-12-26 22:08:21
+files=493 tree_sha256=ce3d7ce522854fa24798c494a2920190ce73768ccf512de0dbbf8c90d188cde2
+manifest=C:\Users\Jeremy\Project\CogniFinance_working\_gate_tmp\slice3b\review\tree_fingerprint_after.txt
+GREEN GATE DONE gate1=0 gate2=0 end=2026-12-26 22:08:22

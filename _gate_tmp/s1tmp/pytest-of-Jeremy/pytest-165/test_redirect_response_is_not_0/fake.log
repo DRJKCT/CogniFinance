@@ -1,0 +1,3 @@
+{"event": "serve", "mode": "redirect", "pid": 2868, "port": 62748}
+{"event": "models"}
+{"event": "chat", "lines": 0, "mode": "redirect", "prompt_chars": 1, "response_format": true}

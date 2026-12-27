@@ -1,0 +1,8 @@
+{"event": "serve", "mode": "normal", "pid": 12048, "port": 64253}
+{"event": "models"}
+{"event": "chat", "lines": 11, "mode": "normal", "prompt_chars": 378, "response_format": true}
+{"event": "chat", "lines": 8, "mode": "normal", "prompt_chars": 263, "response_format": true}
+{"event": "chat", "lines": 11, "mode": "normal", "prompt_chars": 421, "response_format": true}
+{"event": "chat", "lines": 10, "mode": "normal", "prompt_chars": 205, "response_format": true}
+{"event": "chat", "lines": 7, "mode": "normal", "prompt_chars": 219, "response_format": true}
+{"event": "chat", "lines": 6, "mode": "normal", "prompt_chars": 211, "response_format": true}

@@ -1,0 +1,8 @@
+bar.keys=['applies_to', 'thresholds', 'producers', 'pass'] bar.pass=True reason=None
+model.evaluated=False decisive=False status=not_evaluated pass=None reason='the 16-document corpus is the geometry bar corpus; the model decision is not evaluated'
+model.census={'checked': 16, 'ok': 16, 'mismatched': 0} model.value={'expected_rows_docs': 14, 'expected_rows_docs_resolved': 14, 'auto_abstained_expected_rows_docs': 0, 'model_resolved_docs': 0, 'partial_geometry_docs': 0}
+auto: attempted=14 label=397 extracted=397 state_counts={'Ready': 376, 'Unverified': 18, 'Needs a check': 0, 'Cannot post': 3, 'Already imported': 0, 'Possible match': 0} failures={'LAYOUT_UNRESOLVED': 1, 'NO_TEXT_LAYER': 1}
+deterministic: attempted=6 label=18 extracted=15 correct=13 silent_wrong=2 state_counts={'Ready': 6, 'Unverified': 9, 'Needs a check': 0, 'Cannot post': 0, 'Already imported': 0, 'Possible match': 0} failures={'DESCRIPTION_TRUNCATED': 2, 'MISSED_ROW': 3, 'ORACLE_MISMATCH': 1, 'UNSUPPORTED_FORMAT': 10}
+same rows/producer/state for auto-resolved docs: True (14/14)
+headerless_ambiguous: auto outcome=abstained code=LAYOUT_UNRESOLVED; model outcome=rows code=None rows=3 states={'Ready': 0, 'Unverified': 3, 'Needs a check': 0, 'Cannot post': 0, 'Already imported': 0, 'Possible match': 0}
+scanned_empty: auto outcome=abstained code=NO_TEXT_LAYER; model outcome=abstained code=NO_TEXT_LAYER rows=0 states={'Ready': 0, 'Unverified': 0, 'Needs a check': 0, 'Cannot post': 0, 'Already imported': 0, 'Possible match': 0}

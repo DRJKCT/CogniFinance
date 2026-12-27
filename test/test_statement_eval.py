@@ -2374,6 +2374,323 @@ class TestCompensatingErrorProducer:
 
 
 # ===========================================================================
+# Local AI Slice 3a: per-document fields, lifetime/sequentiality, the
+# --producer default, model CLI errors, the bar override and the census check
+# ===========================================================================
+
+def _local_ai_setup(tmp_path, monkeypatch, *, enabled=True,
+                    bad_json=False, config_in_repo=False,
+                    weights_in_repo=False, manifest_in_repo=False):
+    """Write a valid fake local-AI config/weights/manifest for CLI tests."""
+    import hashlib
+
+    import config as config_module
+
+    fake_root = tmp_path / "fake_project"
+    fake_root.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(config_module, "PROJECT_ROOT", fake_root)
+    monkeypatch.setattr(statement_eval, "PROJECT_ROOT", fake_root)
+    weights = (fake_root if weights_in_repo else tmp_path) / "weights.gguf"
+    weights.write_bytes(b"weights")
+    sha = hashlib.sha256(weights.read_bytes()).hexdigest()
+    manifest = (fake_root if manifest_in_repo else tmp_path) / "manifest.json"
+    manifest.write_text(json.dumps({
+        "id": "fake-model", "family": "fake", "revision": "fake@1",
+        "quantisation": "Q4_K_M", "sha256": sha,
+        "size_bytes": weights.stat().st_size, "license_spdx": "Apache-2.0",
+        "commercial_ok": True, "context_tokens": 24096,
+    }), encoding="utf-8")
+    data = {
+        "enabled": enabled,
+        "runtime": {"command": [
+            "runtime.exe", "--host", "{host}", "--port", "{port}",
+            "-m", "{weights}"]},
+        "weights": {"path": str(weights), "manifest": str(manifest)},
+    }
+    cfg_path = (fake_root if config_in_repo else tmp_path) / "local_ai.json"
+    cfg_path.write_text(
+        "{not json" if bad_json else json.dumps(data), encoding="utf-8")
+    return cfg_path
+
+
+class TestLocalModelHarness:
+    def test_per_document_result_keys_include_the_two_new_count_fields(
+            self, tmp_path):
+        labels = _labels(_label())
+        rows = [_raw_row()]
+        diagnostics = {
+            "skipped_lines": [
+                {"line": "SKIPPED LINE", "code": "UNMATCHED_LINE",
+                 "reason": "did not match"}],
+            "balance_mismatches": [
+                {"date": "2025-11-05", "description": "COFFEE SHOP",
+                 "detail": "moved by 10.00"},
+                {"date": "2025-11-06", "description": "TEA HOUSE",
+                 "detail": "moved by 20.00"},
+            ],
+        }
+        result, _source = _run_document(
+            tmp_path, labels, rows=rows, diagnostics=diagnostics)
+        assert result["balance_mismatches"] == 2
+        assert result["lines_skipped"] == 1
+        expected_keys = {
+            "id", "layout", "statement_type", "expected_outcome", "outcome",
+            "failure_code", "producer", "oracle_expected", "oracle_reported",
+            "label_rows", "extracted_rows", "paired", "missed", "extra",
+            "correct_rows", "recall", "precision", "row_accuracy",
+            "silent_wrong_rows", "silent_wrong_rate", "flagged_wrong_rows",
+            "state_counts", "census", "latency_ms", "peak_python_mb", "codes",
+            "causes", "mismatches", "balance_mismatches", "lines_skipped",
+        }
+        assert set(result) == expected_keys
+        # The count only: the per-document result carries no mismatch entries
+        # and no skipped-line text (they carry row descriptions).
+        text = json.dumps(result)
+        assert "COFFEE SHOP" not in text
+        assert "TEA HOUSE" not in text
+        assert "SKIPPED LINE" not in text
+
+    def test_producer_default_is_geometry_only_and_ignores_local_ai_config(
+            self, synthetic_root, tmp_path, monkeypatch, capsys):
+        fake_root = tmp_path / "fake_project"
+        fake_root.mkdir()
+        monkeypatch.setattr(statement_eval, "PROJECT_ROOT", fake_root)
+        tiny = _write_tiny_corpus(
+            synthetic_root, tmp_path / "tiny_default", synthetic=True,
+            corpus_id="tiny_default")
+        report_path = tmp_path / "default.json"
+        exit_code = main([
+            "--corpus", str(tiny), "--local-ai-config",
+            str(tmp_path / "does_not_exist.json"), "--json", str(report_path)])
+        captured = capsys.readouterr()
+        assert exit_code == 0, captured.err
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        assert list(report["producers"]) == [
+            "auto", "deterministic", "positional", "template"]
+        assert "model" not in report["producers"]
+        assert "model_only" not in report["producers"]
+        block = report["model"]
+        assert block["evaluated"] is False
+        assert block["decisive"] is False
+        assert block["status"] == "not_evaluated"
+        assert block["pass"] is None
+        assert block["reason"] == "model producer not run"
+        assert block["checks"] == []
+        # The bar stays the plain four-key block on the non-challenge corpus.
+        assert set(report["bar"]) == {
+            "applies_to", "thresholds", "producers", "pass"}
+        assert "reason" not in report["bar"]
+
+    @pytest.mark.parametrize("producer", ["model", "model_only", "auto,model"])
+    def test_model_producer_without_config_exits_3_and_lists_the_union(
+            self, producer, capsys):
+        assert main(["--synthetic", "--producer", producer]) == 3
+        captured = capsys.readouterr()
+        assert "requires --local-ai-config PATH" in captured.err
+        for name in ("auto", "deterministic", "model", "model_only",
+                     "positional", "template"):
+            assert name in captured.err, name
+
+    def test_model_producer_with_missing_bad_disabled_or_in_repo_config_exits_2(
+            self, tmp_path, monkeypatch, capsys):
+        import config as config_module
+        from statement_eval import main as harness_main
+
+        cases = []
+        # Missing config path.
+        cases.append(tmp_path / "missing.json")
+        # Malformed JSON.
+        cases.append(_local_ai_setup(tmp_path / "bad", monkeypatch,
+                                     bad_json=True))
+        # Disabled config.
+        cases.append(_local_ai_setup(tmp_path / "disabled", monkeypatch,
+                                     enabled=False))
+        # In-repo config (load returns None -> exit 2).
+        cases.append(_local_ai_setup(tmp_path / "inrepo", monkeypatch,
+                                     config_in_repo=True))
+        for index, cfg_path in enumerate(cases):
+            out = tmp_path / f"out_{index}.json"
+            assert harness_main([
+                "--synthetic", "--producer", "auto,model",
+                "--local-ai-config", str(cfg_path), "--json", str(out)]) == 2
+            captured = capsys.readouterr()
+            assert "local AI config" in captured.err
+            assert "refusing to run the model producer" in captured.err
+            assert not out.exists()
+
+    @pytest.mark.parametrize("which", ["weights", "manifest"])
+    def test_in_repo_weights_or_manifest_exits_2_with_no_run(
+            self, tmp_path, monkeypatch, capsys, which):
+        cfg = _local_ai_setup(
+            tmp_path / which, monkeypatch,
+            weights_in_repo=(which == "weights"),
+            manifest_in_repo=(which == "manifest"))
+        out = tmp_path / f"out_{which}.json"
+        assert statement_eval.main([
+            "--synthetic", "--producer", "model",
+            "--local-ai-config", str(cfg), "--json", str(out)]) == 2
+        captured = capsys.readouterr()
+        assert f"local AI {which} path inside the project root" in captured.err
+        assert not out.exists()
+
+    def test_synthetic_challenge_conflicts_exit_2(self, tmp_path, capsys):
+        assert statement_eval.main(["--synthetic-challenge", "--synthetic"]) == 2
+        captured = capsys.readouterr()
+        assert "synthetic-challenge" in captured.err
+        assert statement_eval.main([
+            "--synthetic-challenge", "--corpus", str(tmp_path)]) == 2
+        captured = capsys.readouterr()
+        assert "synthetic-challenge" in captured.err
+
+    def test_producers_run_sequentially_one_source_each_and_close(self, tmp_path):
+        events = []
+        factory_calls = []
+
+        class _RecordingSource:
+            def __init__(self, name):
+                self.name = name
+
+            def parse(self, path, ledger, bank=None, statement_type="auto"):
+                events.append(
+                    f"{self.name}:parse:{os.path.basename(str(path))}")
+                return [], {"skipped_lines": [], "balance_mismatches": []}
+
+            def close(self):
+                events.append(f"{self.name}:close")
+
+        def factory(name):
+            def _factory():
+                factory_calls.append(name)
+                return _RecordingSource(name)
+
+            return _factory
+
+        labels = _labels(_label())
+        root = tmp_path / "seq_corpus"
+        doc_a = _make_doc(root, labels, doc_id="doc_a")
+        doc_b = _make_doc(root, labels, doc_id="doc_b")
+        corpus = Corpus(root=root, id="seq_corpus",
+                        documents=[doc_a, doc_b], digest="seq-digest")
+        evaluate_corpus(
+            corpus, ["beta", "alpha"],
+            producers={"alpha": factory("alpha"), "beta": factory("beta")})
+        # One factory call and one source per producer; producers are
+        # sequential (alpha's two documents and close before beta starts).
+        assert factory_calls == ["alpha", "beta"]
+        assert events == [
+            "alpha:parse:doc_a.pdf", "alpha:parse:doc_b.pdf", "alpha:close",
+            "beta:parse:doc_a.pdf", "beta:parse:doc_b.pdf", "beta:close",
+        ]
+
+    def test_close_runs_in_finally_when_a_document_aborts(self, tmp_path):
+        closed = []
+
+        class _AbortingSource:
+            def parse(self, path, ledger, bank=None, statement_type="auto"):
+                raise KeyboardInterrupt("simulated abort")
+
+            def close(self):
+                closed.append("closed")
+
+        labels = _labels(_label())
+        root = tmp_path / "abort_corpus"
+        doc = _make_doc(root, labels, doc_id="abort_doc")
+        corpus = Corpus(root=root, id="abort_corpus", documents=[doc],
+                        digest="abort-digest")
+        with pytest.raises(KeyboardInterrupt):
+            evaluate_corpus(
+                corpus, ["scripted"],
+                producers={"scripted": lambda: _AbortingSource()})
+        assert closed == ["closed"]
+
+    def test_census_report_textless_pdf_is_zero_of_zero(
+            self, synthetic_root, tmp_path, monkeypatch, capsys):
+        from statement_corpus import load_corpus as load_corpus_fn
+
+        target = tmp_path / "textless_corpus"
+        (target / "documents").mkdir(parents=True)
+        (target / "labels").mkdir(parents=True)
+        manifest = json.loads(
+            (synthetic_root / "manifest.json").read_text(encoding="utf-8"))
+        doc = next(d for d in manifest["documents"] if d["id"] == "scanned_empty")
+        for key in ("file", "labels"):
+            (target / doc[key]).write_bytes((synthetic_root / doc[key]).read_bytes())
+        manifest["documents"] = [doc]
+        manifest["corpus_id"] = "textless_corpus"
+        (target / "manifest.json").write_text(
+            json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8")
+        corpus = load_corpus_fn(target)
+        lines, ok, total = statement_eval._census_report(corpus)
+        assert lines == [
+            "scanned_empty: app=0 expected=0 ok", "census 1/1 ok"]
+        assert (ok, total) == (1, 1)
+        fake_root = tmp_path / "fake_project"
+        fake_root.mkdir()
+        monkeypatch.setattr(statement_eval, "PROJECT_ROOT", fake_root)
+        exit_code = main(["--corpus", str(target), "--validate-corpus"])
+        captured = capsys.readouterr()
+        assert exit_code == 0, captured.err
+        assert "scanned_empty: app=0 expected=0 ok" in captured.out
+        assert "census 1/1 ok" in captured.out
+
+    def test_bar_is_overridden_for_the_challenge_corpus_even_without_the_model(
+            self, tmp_path):
+        from statement_challenge import generate_challenge_corpus as generate
+
+        corpus = generate(tmp_path / "challenge_bar")
+        source = _Source(rows=[])
+        report = evaluate_corpus(
+            corpus, ["auto"], producers={"auto": lambda: source})
+        assert report["bar"] == {
+            "applies_to": ["template", "positional", "auto"],
+            "thresholds": BAR_THRESHOLDS,
+            "producers": {},
+            "pass": None,
+            "reason": statement_eval.CHALLENGE_BAR_REASON,
+        }
+        block = report["model"]
+        assert block["evaluated"] is False
+        assert block["decisive"] is False
+        assert block["census"] == {"checked": 6, "ok": 6, "mismatched": 0}
+        assert block["status"] == "not_evaluated"
+        assert block["reason"] == "model producer not run"
+        assert block["checks"] == []
+        markdown = render_markdown(report)
+        assert "Bar not applicable: the challenge corpus is the model decision set." in markdown
+        assert "Overall bar pass" not in markdown
+
+    def test_model_block_reports_not_evaluated_on_the_16_document_corpus(
+            self, baseline_report):
+        # The baseline deterministic-only report is not evaluated even though
+        # it is the synthetic corpus: no model producer ran.
+        block = baseline_report["model"]
+        assert block["evaluated"] is False
+        assert block["decisive"] is False
+        assert block["corpus_id"] == "cognifinance_statements_synthetic_v1"
+        assert block["census"] == {"checked": 16, "ok": 16, "mismatched": 0}
+        assert block["model"] == {
+            "id": None, "manifest_sha256": None, "prompt_version": "2"}
+        assert block["status"] == "not_evaluated"
+        assert block["pass"] is None
+        assert block["reason"] == "model producer not run"
+        assert block["checks"] == []
+        assert block["value"]["expected_rows_docs"] == 14
+        assert block["value"]["expected_rows_docs_resolved"] == 0
+        assert block["value"]["auto_abstained_expected_rows_docs"] is None
+        assert block["reported"] == {
+            "silent_wrong_docs": 0, "recall": None, "precision": None,
+            "balance_mismatches": 0}
+        assert block["latency"] == {
+            "median_chat_s": None, "max_chat_s": None, "budget_s": 300,
+            "cold_start_s": None}
+        assert block["memory"] == {
+            "peak_total_mb": None, "peak_commit_mb": None,
+            "peak_working_set_mb": None, "ceiling_mb": 8192,
+            "interval_s": 0.2, "gpu_vram": "not measured"}
+
+
+# ===========================================================================
 # Qt-free import (the harness never imports Qt) and PRODUCERS registry
 # ===========================================================================
 

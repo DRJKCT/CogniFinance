@@ -1,0 +1,47 @@
+﻿F                                                                        [100%]
+================================== FAILURES ===================================
+_____ TestFailingModes.test_hog_runtime_hits_the_memory_ceiling_and_fails _____
+test\test_statement_challenge.py:1035: in test_hog_runtime_hits_the_memory_ceiling_and_fails
+    assert checks["memory"]["value"]["peak_total_mb"] > 300
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   TypeError: '>' not supported between instances of 'NoneType' and 'int'
+------------------------------ Captured log call ------------------------------
+ERROR    worksheet:worksheet.py:605 PDF Import: challenge_headerless_bank.pdf failed: The local model used too much memory and was stopped. The PDF was not imported.
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 284, in parse
+    rows, diagnostics = model_extract.extract_with_model(
+                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        path, ledger, runtime, bank=bank,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        statement_type=statement_type, cancel=self._cancel,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        notify=self._notify)
+        ^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_extract.py", line 910, in extract_with_model
+    reply = chat(user_prompt)
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_extract.py", line 872, in chat
+    return runtime.chat(SYSTEM_PROMPT, message, int(max_output_tokens))
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\model_runtime.py", line 1194, in chat
+    raise failure
+model_runtime.ModelFailure: The local model used too much memory and was stopped. The PDF was not imported.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\Users\Jeremy\Project\CogniFinance_working\worksheet.py", line 432, in prepare_worksheet
+    parsed_rows, diagnostics = row_source.parse(
+                               ~~~~~~~~~~~~~~~~^
+        raw_path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\positional_extract.py", line 1174, in parse
+    model_rows, model_diagnostics = self._model_source.parse(
+                                    ~~~~~~~~~~~~~~~~~~~~~~~~^
+        path, ledger, bank=bank, statement_type=statement_type)
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Jeremy\Project\CogniFinance_working\row_source.py", line 303, in parse
+    raise UnsupportedStatementError(message, code=error.code) from error
+parser_integration.UnsupportedStatementError: The local model used too much memory and was stopped. The PDF was not imported.
+=========================== short test summary info ===========================
+FAILED test/test_statement_challenge.py::TestFailingModes::test_hog_runtime_hits_the_memory_ceiling_and_fails
+1 failed, 24 deselected in 2.73s
